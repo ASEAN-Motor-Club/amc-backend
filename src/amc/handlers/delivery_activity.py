@@ -47,6 +47,14 @@ KIND_PICKED_UP = "picked_up"
 ACCEPT_DEDUPE_WINDOW_HOURS = 12
 
 
+def _optional_str(value: Any) -> Optional[str]:
+    """Normalise an optional webhook string field (missing/empty -> None)."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
 async def resolve_points(*guids: Optional[str]) -> list[Optional[DeliveryPoint]]:
     """Map game delivery-point guids (any case) to DeliveryPoint rows."""
     wanted = {str(g).upper() for g in guids if g}
@@ -94,26 +102,44 @@ async def record_activity(
     character: Any,
     delivery_id: Optional[int],
     cargo_key: Optional[str] = None,
+    sender_guid: Optional[str] = None,
+    receiver_guid: Optional[str] = None,
     payment: Optional[int] = None,
     weight: Optional[float] = None,
     data: Optional[dict[str, Any]] = None,
 ) -> Optional[DeliveryActivityLog]:
-    """Write one activity row, enriching it from the live delivery snapshot."""
+    """Write one activity row, enriching it from the live delivery snapshot.
+
+    Route context from the webhook payload wins over telemetry: the game's
+    accept event knows the route it actually registered, while in-flight
+    deliveries are absent from the telemetry snapshot.  Telemetry stays a
+    fallback for fields the payload did not supply.
+    """
     if not delivery_id or delivery_id <= 0:
         return None
 
-    telemetry = delivery_telemetry.telemetry_for_delivery(
-        delivery_id,
-        cargo_key=cargo_key,
-        weight=weight,
-        character_guid=str(character.guid) if character is not None else None,
-    )
     sender = destination = None
+    if sender_guid or receiver_guid:
+        sender, destination = await resolve_points(sender_guid, receiver_guid)
+
+    telemetry = None
+    # Do not fetch telemetry just to re-find points already known from the
+    # event; it can still supply a missing cargo key or unresolved point.
+    if not cargo_key or sender is None or destination is None:
+        telemetry = delivery_telemetry.telemetry_for_delivery(
+            delivery_id,
+            cargo_key=cargo_key,
+            weight=weight,
+            character_guid=str(character.guid) if character is not None else None,
+        )
     if telemetry:
         cargo_key = cargo_key or telemetry.get("cargo_key")
-        sender, destination = await resolve_points(
-            telemetry.get("sender_point"), telemetry.get("receiver_point")
-        )
+        if sender is None or destination is None:
+            fallback_sender, fallback_destination = await resolve_points(
+                telemetry.get("sender_point"), telemetry.get("receiver_point")
+            )
+            sender = sender or fallback_sender
+            destination = destination or fallback_destination
     job = await match_job(cargo_key, sender, destination, character)
 
     return await DeliveryActivityLog.objects.acreate(
@@ -158,6 +184,9 @@ async def record_accept_delivery(event, player, character) -> None:
         player=player,
         character=character,
         delivery_id=delivery_id,
+        cargo_key=_optional_str(payload.get("CargoKey")),
+        sender_guid=_optional_str(payload.get("SenderPoint")),
+        receiver_guid=_optional_str(payload.get("ReceiverPoint")),
         data={"raw": payload},
     )
 
