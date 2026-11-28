@@ -180,6 +180,53 @@ class DeliveryActivityTests(_ActivityTestBase):
         self.assertEqual(row.destination_point_id, receiver.pk)
         self.assertEqual(row.job_id, job.pk)
 
+    def test_accept_attributes_job_from_event_payload_without_snapshot(self):
+        asyncio.run(self._accept_attributes_job_from_event_payload_without_snapshot())
+
+    async def _accept_attributes_job_from_event_payload_without_snapshot(self):
+        """The enriched accept event alone must attribute a job on prod.
+
+        In-flight deliveries are absent from the telemetry snapshot, so the
+        route/cargo fields on the event are the only attribution context.
+        Deliberately no ``apply_snapshot`` here.
+        """
+        player, character = await self._character()
+        sender, receiver = await self._points()
+        job = await self._job(sender, receiver)
+
+        event = self._accept_event(5008, player)
+        event["data"].update(
+            {
+                "CargoKey": "Milk",
+                "SenderPoint": sender.guid,
+                "ReceiverPoint": receiver.guid,
+            }
+        )
+        await handle_accept_delivery(event, player, character, None)
+
+        row = await DeliveryActivityLog.objects.filter(delivery_id=5008).aget()
+        self.assertEqual(row.kind, "accepted")
+        self.assertEqual(row.job_id, job.pk)
+        self.assertEqual(row.cargo_key, "Milk")
+        self.assertEqual(row.sender_point_id, sender.pk)
+        self.assertEqual(row.destination_point_id, receiver.pk)
+
+    def test_accept_with_legacy_payload_still_logs(self):
+        asyncio.run(self._accept_with_legacy_payload_still_logs())
+
+    async def _accept_with_legacy_payload_still_logs(self):
+        """The currently deployed two-field mod payload stays observational."""
+        player, character = await self._character()
+        await handle_accept_delivery(
+            self._accept_event(5009, player), player, character, None
+        )
+
+        row = await DeliveryActivityLog.objects.filter(delivery_id=5009).aget()
+        self.assertIsNone(row.job_id)
+        self.assertIsNone(row.cargo_key)
+        self.assertIsNone(row.sender_point_id)
+        self.assertIsNone(row.destination_point_id)
+
     def test_accept_is_deduped_within_window(self):
         asyncio.run(self._accept_is_deduped_within_window())
 
