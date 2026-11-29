@@ -69,6 +69,8 @@ api.add_router("/auth/", "amc.api.auth_routes.auth_router")
 
 # Authenticated, read-only dashboard API
 api.add_router("/dashboard/", "amc.api.dashboard_routes.dashboard_router")
+# Dashboard bank write API (separate router keeps the read-only one intact)
+api.add_router("/dashboard/", "amc.api.dashboard_bank_routes.dashboard_bank_router")
 
 # Auction System — private balance endpoint
 api.add_router("/auction/", "amc.api.auction_routes.router")

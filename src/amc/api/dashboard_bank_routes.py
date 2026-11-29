@@ -1,0 +1,337 @@
+"""Online-only bank withdrawal for the authenticated dashboard.
+
+Kept in a SEPARATE router from ``dashboard_routes`` so the existing dashboard
+router stays read-only. The endpoint mirrors the in-game ``/withdraw`` command
+(register_player_withdrawal -> transfer_money) but refuses offline characters
+and adds idempotency, a daily cap and an audit row for every attempt.
+
+Two-phase safety reuses ``PendingWalletPayout``: the balance-guarded ledger leg
+is booked first (``booked_at``), then the in-game wallet transfer runs
+(``paid_at``). A transfer failure after booking leaves a row the login hook can
+retry WITHOUT withdrawing from the bank a second time.
+"""
+
+import logging
+
+import aiohttp
+from django.conf import settings
+from django.db import IntegrityError
+from django.db.models import F, Sum
+from django.utils import timezone
+from ninja import Router, Schema
+
+from amc.api.player_positions_common import get_players_mod
+from amc.mod_server import transfer_money
+from amc.models import PendingWalletPayout
+from amc.utils import with_verification_code
+from amc_backend.dashboard_auth import DashboardJWTBearer
+from amc_finance.loans import get_player_bank_balance
+from amc_finance.models import DashboardWithdrawal
+from amc_finance.services import register_player_withdrawal
+
+logger = logging.getLogger(__name__)
+
+dashboard_bank_router = Router(tags=["dashboard"])
+
+# A character counts as live when it appears in the mod roster; if the roster
+# read fails we fall back to the same 60 s last_online window used by the
+# police / criminal online helpers.
+ONLINE_WINDOW_SECONDS = 60
+CONFIRMATION_THRESHOLD = 1_000_000
+# Chosen default for the per-character UTC-day cap; operator-tunable policy
+# would belong on a singleton, but no such knob exists yet.
+DAILY_WITHDRAWAL_CAP = 5_000_000
+MAX_IDEMPOTENCY_KEY_LENGTH = 255
+
+
+class WithdrawRequest(Schema):
+    character_guid: str
+    amount: str | int
+    confirmation_code: str | None = None
+
+
+class ErrorResponse(Schema):
+    error: str
+    confirmation_code: str | None = None
+
+
+class WithdrawalResponse(Schema):
+    character_id: int
+    character_name: str
+    character_guid: str
+    amount: int
+    balance_after: int
+    journal_id: int | None = None
+    status: str
+
+
+def _parse_amount(value) -> int | None:
+    """Mirrors the in-game ``_parse_amount`` guard: positive integer only."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        amount = value
+    elif isinstance(value, str):
+        try:
+            amount = int(value.replace(",", "").strip())
+        except ValueError:
+            return None
+    else:
+        return None
+    return amount if amount > 0 else None
+
+
+async def _bump_replay(key: str) -> None:
+    await DashboardWithdrawal.objects.filter(idempotency_key=key).aupdate(
+        replay_count=F("replay_count") + 1
+    )
+
+
+async def _start_attempt(
+    key: str, player, character_guid: str, amount: int
+) -> tuple[DashboardWithdrawal | None, tuple[int, dict] | None]:
+    """Open the audit row, or return the original result for a replayed key."""
+    try:
+        row = await DashboardWithdrawal.objects.acreate(
+            idempotency_key=key,
+            player=player,
+            character_guid=character_guid,
+            amount=amount,
+        )
+        return row, None
+    except IntegrityError:
+        # Concurrent duplicate: the UNIQUE key decides the winner.
+        existing = await DashboardWithdrawal.objects.aget(idempotency_key=key)
+        await _bump_replay(key)
+        return None, (existing.http_status, existing.response)
+
+
+async def _finish(
+    audit: DashboardWithdrawal,
+    *,
+    http_status: int,
+    error_code: str,
+    response: dict,
+    status: str = DashboardWithdrawal.Status.FAILED,
+    character=None,
+    journal_pk: int | None = None,
+    balance_after: int | None = None,
+    confirmation_code: str = "",
+) -> tuple[int, dict]:
+    fields = {
+        "status": status,
+        "http_status": http_status,
+        "error_code": error_code,
+        "response": response,
+    }
+    if character is not None:
+        fields["character"] = character
+    if journal_pk is not None:
+        fields["journal_id"] = journal_pk
+    if balance_after is not None:
+        fields["balance_after"] = balance_after
+    if confirmation_code:
+        fields["confirmation_code"] = confirmation_code
+    await DashboardWithdrawal.objects.filter(pk=audit.pk).aupdate(**fields)
+    return http_status, response
+
+
+async def _is_character_online(session, character, player) -> bool:
+    """Live roster first; 60 s last_online fallback only when roster is down."""
+    try:
+        roster = await get_players_mod(session, use_cache=False)
+    except Exception:
+        logger.warning(
+            "Mod roster unavailable for withdrawal online check", exc_info=True
+        )
+        roster = None
+
+    if roster is not None:
+        guid = (character.guid or "").upper()
+        for entry in roster:
+            if not isinstance(entry, dict):
+                continue
+            if str(entry.get("CharacterGuid") or "").upper() == guid:
+                return True
+            raw_uid = entry.get("UniqueID")
+            if raw_uid is not None:
+                try:
+                    if int(raw_uid) == player.unique_id:
+                        return True
+                except (TypeError, ValueError):
+                    continue
+        return False
+
+    last_online = character.last_online
+    return bool(
+        last_online
+        and (timezone.now() - last_online).total_seconds() <= ONLINE_WINDOW_SECONDS
+    )
+
+
+@dashboard_bank_router.post(
+    "/bank/withdraw",
+    response={
+        200: WithdrawalResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        429: ErrorResponse,
+    },
+    auth=DashboardJWTBearer(),
+    exclude_none=True,
+    summary="Withdraw bank funds to the wallet (online characters only)",
+)
+async def withdraw(request, payload: WithdrawRequest):
+    """Withdraw from the signed-in member's own character, once per key."""
+    user = getattr(request, "auth", None)
+    if user is None or user.player is None:
+        return 403, {"error": "not_linked"}
+    if not user.member:
+        return 403, {"error": "not_member"}
+    player = user.player
+
+    key = (request.headers.get("Idempotency-Key") or "").strip()
+    if not key:
+        return 400, {"error": "idempotency_key_required"}
+    if len(key) > MAX_IDEMPOTENCY_KEY_LENGTH:
+        return 400, {"error": "invalid_idempotency_key"}
+
+    guid = (payload.character_guid or "").strip()
+    amount = _parse_amount(payload.amount)
+
+    # Duplicate keys return the stored result before ANY side effect, even if
+    # the replay carries a different body.
+    existing = await DashboardWithdrawal.objects.filter(idempotency_key=key).afirst()
+    if existing is not None:
+        await _bump_replay(key)
+        return existing.http_status, existing.response
+
+    audit, replay = await _start_attempt(key, player, guid, amount or 0)
+    if replay is not None:
+        return replay
+    assert audit is not None
+
+    if amount is None:
+        return await _finish(
+            audit,
+            http_status=422,
+            error_code="invalid_amount",
+            response={"error": "invalid_amount"},
+        )
+
+    character = await player.characters.filter(guid=guid).afirst()
+    if character is None:
+        return await _finish(
+            audit,
+            http_status=403,
+            error_code="invalid_character",
+            response={"error": "invalid_character"},
+        )
+
+    code, verified = with_verification_code(
+        (amount, character.guid), payload.confirmation_code or ""
+    )
+    if amount >= CONFIRMATION_THRESHOLD and not verified:
+        return await _finish(
+            audit,
+            http_status=400,
+            error_code="confirmation_required",
+            response={"error": "confirmation_required", "confirmation_code": code},
+            character=character,
+            confirmation_code=code,
+        )
+
+    today_start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    used_today = (
+        await DashboardWithdrawal.objects.filter(
+            character=character,
+            status=DashboardWithdrawal.Status.COMPLETED,
+            created_at__gte=today_start,
+        ).aaggregate(total=Sum("amount"))
+    )["total"] or 0
+    if used_today + amount > DAILY_WITHDRAWAL_CAP:
+        return await _finish(
+            audit,
+            http_status=429,
+            error_code="rate_limited",
+            response={"error": "rate_limited"},
+            character=character,
+        )
+
+    async with aiohttp.ClientSession(base_url=settings.MOD_SERVER_API_URL) as session:
+        if not await _is_character_online(session, character, player):
+            return await _finish(
+                audit,
+                http_status=409,
+                error_code="offline",
+                response={"error": "offline"},
+                character=character,
+            )
+
+        payout = await PendingWalletPayout.objects.acreate(
+            player=player,
+            amount=amount,
+            reason=f"{key[:12]} Dashboard withdrawal",
+        )
+        try:
+            # Phase 1 — balance-guarded ledger leg, booked exactly once.
+            journal = await register_player_withdrawal(
+                amount,
+                character,
+                player,
+                description="Dashboard Withdrawal",
+            )
+            payout.booked_at = timezone.now()
+            await payout.asave(update_fields=["booked_at"])
+
+            # Phase 2 — the actual in-game wallet credit.
+            await transfer_money(
+                session, amount, "Bank Withdrawal", str(player.unique_id)
+            )
+            payout.paid_at = timezone.now()
+            await payout.asave(update_fields=["paid_at"])
+        except ValueError:
+            # Insufficient balance: nothing was booked, drop the queued row.
+            if payout.booked_at is None:
+                await payout.adelete()
+            return await _finish(
+                audit,
+                http_status=409,
+                error_code="insufficient_funds",
+                response={"error": "insufficient_funds"},
+                character=character,
+            )
+        except Exception:
+            # Booked but not paid: leave the row for the login hook to retry.
+            logger.exception("Dashboard withdrawal wallet transfer failed for %s", guid)
+            return await _finish(
+                audit,
+                http_status=409,
+                error_code="transfer_failed",
+                response={"error": "transfer_failed"},
+                character=character,
+            )
+
+        balance_after = int(await get_player_bank_balance(character))
+        journal_pk = getattr(journal, "pk", None) or getattr(journal, "id", None)
+        result = {
+            "character_id": character.pk,
+            "character_name": character.name,
+            "character_guid": character.guid,
+            "amount": amount,
+            "balance_after": balance_after,
+            "journal_id": journal_pk,
+            "status": DashboardWithdrawal.Status.COMPLETED,
+        }
+        return await _finish(
+            audit,
+            http_status=200,
+            error_code="",
+            response=result,
+            status=DashboardWithdrawal.Status.COMPLETED,
+            character=character,
+            journal_pk=journal_pk,
+            balance_after=balance_after,
+        )

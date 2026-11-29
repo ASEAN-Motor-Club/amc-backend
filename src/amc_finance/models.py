@@ -244,3 +244,63 @@ class BankPolicy(models.Model):
     @classmethod
     def get_wealth_tax_multiplier(cls) -> Decimal:
         return cls.load().wealth_tax_multiplier
+
+
+class DashboardWithdrawal(models.Model):
+    """Audit + idempotency record for online-only dashboard bank withdrawals.
+
+    One row per unique ``Idempotency-Key``: the first request records the
+    outcome and a replay returns that stored outcome (with ``replay_count``
+    incremented). This keeps the key UNIQUE while still auditing replays and
+    every failed attempt (offline, insufficient, confirmation, rate limit).
+
+    ``status`` is the HTTP-level outcome: ``pending`` while the two-phase
+    payout is in flight, ``completed`` after the wallet transfer, ``failed``
+    for a rejected attempt. The ledger leg is additionally tracked by the
+    linked ``PendingWalletPayout`` row (booked_at then paid_at).
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        COMPLETED = "completed", "Completed"
+        FAILED = "failed", "Failed"
+
+    idempotency_key = models.CharField(max_length=255, unique=True, db_index=True)
+    player = models.ForeignKey(
+        "amc.Player",
+        on_delete=models.CASCADE,
+        related_name="dashboard_withdrawals",
+    )
+    character = models.ForeignKey(
+        "amc.Character",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="dashboard_withdrawals",
+    )
+    # Preserve the attempted GUID even when it resolves to no character.
+    character_guid = models.CharField(max_length=64)
+    amount = models.PositiveBigIntegerField()
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING
+    )
+    http_status = models.PositiveSmallIntegerField(default=200)
+    error_code = models.CharField(max_length=64, blank=True, default="")
+    # Remembered so a confirmation_required replay returns the same code.
+    confirmation_code = models.CharField(max_length=16, blank=True, default="")
+    balance_after = models.BigIntegerField(null=True, blank=True)
+    # Plain id (not an FK): an audit row must survive even if the ledger row
+    # is later archived, and the id is all the API echoes back to the client.
+    journal_id = models.BigIntegerField(null=True, blank=True)
+    response = models.JSONField(default=dict, blank=True)
+    replay_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return (
+            f"DashboardWithdrawal: {self.character_guid} {self.amount} ({self.status})"
+        )
