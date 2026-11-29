@@ -38,6 +38,11 @@ class WithdrawalTests(TestCase):
         asyncio.run(self._cleanup())
 
     async def _cleanup(self):
+        # Scoped keys start with the player id, not our test prefix, so also
+        # delete audit rows by the players this test created.
+        await DashboardWithdrawal.objects.filter(
+            player_id__in=self.fixtures.tracked_players
+        ).adelete()
         await DashboardWithdrawal.objects.filter(
             idempotency_key__startswith=self.prefix
         ).adelete()
@@ -160,7 +165,9 @@ class WithdrawalTests(TestCase):
             )
             self.assertIsNotNone(payout.booked_at)
             self.assertIsNotNone(payout.paid_at)
-            audit = await DashboardWithdrawal.objects.aget(idempotency_key=key)
+            audit = await DashboardWithdrawal.objects.aget(
+                idempotency_key=MODULE._storage_key(player, key)
+            )
             self.assertEqual(audit.status, DashboardWithdrawal.Status.COMPLETED)
             self.assertEqual(audit.journal_id, JOURNAL_ID)
 
@@ -183,7 +190,7 @@ class WithdrawalTests(TestCase):
             self.assertEqual(response.json(), {"error": "offline"})
             register.assert_not_awaited()
             audit = await DashboardWithdrawal.objects.aget(
-                idempotency_key=self._key("offline")
+                idempotency_key=MODULE._storage_key(player, self._key("offline"))
             )
             self.assertEqual(audit.error_code, "offline")
 
@@ -299,7 +306,7 @@ class WithdrawalTests(TestCase):
             register.assert_awaited_once()
             transfer.assert_awaited_once()
             audit = await DashboardWithdrawal.objects.aget(
-                idempotency_key=self._key("dup")
+                idempotency_key=MODULE._storage_key(player, self._key("dup"))
             )
             self.assertEqual(audit.replay_count, 1)
 
@@ -354,7 +361,7 @@ class WithdrawalTests(TestCase):
                 ).aexists()
             )
             audit = await DashboardWithdrawal.objects.aget(
-                idempotency_key=self._key("poor")
+                idempotency_key=MODULE._storage_key(player, self._key("poor"))
             )
             self.assertEqual(audit.error_code, "insufficient_funds")
 
@@ -381,6 +388,117 @@ class WithdrawalTests(TestCase):
             )
             self.assertIsNotNone(payout.booked_at)
             self.assertIsNone(payout.paid_at)
+
+        asyncio.run(body())
+
+    def test_idempotency_key_is_scoped_to_the_authenticated_player(self):
+        """A key used by another member must not replay this member's result."""
+
+        async def body():
+            player, character, token = await self._setup()
+            other = await self.fixtures.make_member(character_names=["Other"])
+            other_character = await other.characters.filter(name="Other").afirst()
+            assert other_character is not None
+            other_token = signed_token(other, member=True)
+            roster = [
+                {"UniqueID": player.unique_id, "CharacterGuid": character.guid},
+                {"UniqueID": other.unique_id, "CharacterGuid": other_character.guid},
+            ]
+            stack, register, transfer = self._mocks(roster=roster)
+            with stack:
+                first = await self._post(
+                    token, character.guid, 500_000, self._key("scope")
+                )
+                second = await self._post(
+                    other_token, other_character.guid, 500_000, self._key("scope")
+                )
+            self.assertEqual((first.status_code, second.status_code), (200, 200))
+            self.assertEqual(first.json()["character_guid"], character.guid)
+            self.assertEqual(second.json()["character_guid"], other_character.guid)
+            rows = [
+                row
+                async for row in DashboardWithdrawal.objects.filter(
+                    player_id__in=[player.pk, other.pk]
+                )
+            ]
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(register.await_count, 2)
+            self.assertEqual(transfer.await_count, 2)
+
+        asyncio.run(body())
+
+    def test_sibling_online_does_not_make_offline_character_withdrawable(self):
+        """UniqueID is the account, not the selected character."""
+
+        async def body():
+            player = await self.fixtures.make_member(
+                character_names=["Withdrawer", "Sibling"]
+            )
+            character = await player.characters.filter(name="Withdrawer").afirst()
+            sibling = await player.characters.filter(name="Sibling").afirst()
+            assert character is not None and sibling is not None
+            await Character.objects.filter(pk=character.pk).aupdate(
+                last_online=timezone.now() - timedelta(minutes=10)
+            )
+            token = signed_token(player, member=True)
+            roster = [
+                {"UniqueID": player.unique_id, "CharacterGuid": sibling.guid},
+            ]
+            stack, register, _transfer = self._mocks(roster=roster)
+            with stack:
+                response = await self._post(
+                    token, character.guid, 100, self._key("sibling")
+                )
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.json(), {"error": "offline"})
+            register.assert_not_awaited()
+
+        asyncio.run(body())
+
+    def test_pending_payout_blocks_a_second_bank_debit(self):
+        """A queued wallet payout must not be followed by a second withdrawal."""
+
+        async def body():
+            player, character, token = await self._setup()
+            await PendingWalletPayout.objects.acreate(
+                player=player,
+                amount=100,
+                reason=f"{self.prefix}queued",
+                booked_at=timezone.now(),
+            )
+            roster = [{"UniqueID": player.unique_id, "CharacterGuid": character.guid}]
+            stack, register, _transfer = self._mocks(roster=roster)
+            with stack:
+                response = await self._post(
+                    token, character.guid, 100, self._key("queued")
+                )
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.json(), {"error": "pending_payout"})
+            register.assert_not_awaited()
+
+        asyncio.run(body())
+
+    def test_pending_audit_row_replays_as_in_progress_not_empty_200(self):
+        """The IntegrityError path must never echo an unfinished result."""
+
+        async def body():
+            player, character, token = await self._setup()
+            await DashboardWithdrawal.objects.acreate(
+                idempotency_key=MODULE._storage_key(player, self._key("racing")),
+                player=player,
+                character=character,
+                character_guid=character.guid,
+                amount=100,
+            )
+            roster = [{"UniqueID": player.unique_id, "CharacterGuid": character.guid}]
+            stack, register, _transfer = self._mocks(roster=roster)
+            with stack:
+                response = await self._post(
+                    token, character.guid, 100, self._key("racing")
+                )
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.json(), {"error": "withdrawal_in_progress"})
+            register.assert_not_awaited()
 
         asyncio.run(body())
 

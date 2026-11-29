@@ -41,7 +41,24 @@ CONFIRMATION_THRESHOLD = 1_000_000
 # Chosen default for the per-character UTC-day cap; operator-tunable policy
 # would belong on a singleton, but no such knob exists yet.
 DAILY_WITHDRAWAL_CAP = 5_000_000
-MAX_IDEMPOTENCY_KEY_LENGTH = 255
+MAX_IDEMPOTENCY_KEY_LENGTH = 200
+
+
+def _storage_key(player, key: str) -> str:
+    """Namespace the client key by player so one account cannot replay another's.
+
+    ``DashboardWithdrawal.idempotency_key`` is globally unique, so the stored
+    value carries the player prefix. Legacy unprefixed rows are still matched
+    below, but only when their ``player`` matches the authenticated caller.
+    """
+    return f"{player.unique_id}:{key}"[:255]
+
+
+async def _pending_replay(player, key: str):
+    """Return a row for either the scoped key or a legacy unprefixed key."""
+    return await DashboardWithdrawal.objects.filter(
+        player=player, idempotency_key__in=[_storage_key(player, key), key]
+    ).afirst()
 
 
 class WithdrawRequest(Schema):
@@ -91,18 +108,27 @@ async def _start_attempt(
     key: str, player, character_guid: str, amount: int
 ) -> tuple[DashboardWithdrawal | None, tuple[int, dict] | None]:
     """Open the audit row, or return the original result for a replayed key."""
+    storage_key = _storage_key(player, key)
     try:
         row = await DashboardWithdrawal.objects.acreate(
-            idempotency_key=key,
+            idempotency_key=storage_key,
             player=player,
             character_guid=character_guid,
             amount=amount,
         )
         return row, None
     except IntegrityError:
-        # Concurrent duplicate: the UNIQUE key decides the winner.
-        existing = await DashboardWithdrawal.objects.aget(idempotency_key=key)
-        await _bump_replay(key)
+        # Concurrent duplicate: the UNIQUE key decides the winner. Never
+        # echo an unfinished row — that would be HTTP 200 with an empty body.
+        existing = await _pending_replay(player, key)
+        if existing is None:
+            return None, (409, {"error": "withdrawal_in_progress"})
+        await _bump_replay(storage_key)
+        if (
+            existing.status == DashboardWithdrawal.Status.PENDING
+            or not existing.response
+        ):
+            return None, (409, {"error": "withdrawal_in_progress"})
         return None, (existing.http_status, existing.response)
 
 
@@ -151,17 +177,14 @@ async def _is_character_online(session, character, player) -> bool:
         for entry in roster:
             if not isinstance(entry, dict):
                 continue
+            # Only the CHARACTER counts as online. A UniqueID is the player
+            # account and is shared by every character on it; matching it
+            # would let an offline character withdraw because a sibling is on.
             if str(entry.get("CharacterGuid") or "").upper() == guid:
                 return True
-            raw_uid = entry.get("UniqueID")
-            if raw_uid is not None:
-                try:
-                    if int(raw_uid) == player.unique_id:
-                        return True
-                except (TypeError, ValueError):
-                    continue
-        return False
 
+    # Character-level fallback, also when the roster is up but this GUID is
+    # absent. last_online belongs to the selected character only.
     last_online = character.last_online
     return bool(
         last_online
@@ -203,9 +226,14 @@ async def withdraw(request, payload: WithdrawRequest):
 
     # Duplicate keys return the stored result before ANY side effect, even if
     # the replay carries a different body.
-    existing = await DashboardWithdrawal.objects.filter(idempotency_key=key).afirst()
+    existing = await _pending_replay(player, key)
     if existing is not None:
-        await _bump_replay(key)
+        await _bump_replay(_storage_key(player, key))
+        if (
+            existing.status == DashboardWithdrawal.Status.PENDING
+            or not existing.response
+        ):
+            return 409, {"error": "withdrawal_in_progress"}
         return existing.http_status, existing.response
 
     audit, replay = await _start_attempt(key, player, guid, amount or 0)
@@ -267,6 +295,19 @@ async def withdraw(request, payload: WithdrawRequest):
                 http_status=409,
                 error_code="offline",
                 response={"error": "offline"},
+                character=character,
+            )
+
+        # A queued payout means money is already moving. A fresh withdrawal
+        # here would book a second bank debit and a second wallet credit.
+        if await PendingWalletPayout.objects.filter(
+            player=player, paid_at__isnull=True
+        ).aexists():
+            return await _finish(
+                audit,
+                http_status=409,
+                error_code="pending_payout",
+                response={"error": "pending_payout"},
                 character=character,
             )
 
