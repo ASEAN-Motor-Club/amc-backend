@@ -8,11 +8,12 @@ state-changing commands stay out of v1.
 
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from asgiref.sync import sync_to_async
 from django.db.models import Count, F, Sum
-from django.db.models.functions import TruncMonth
+from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
 from ninja import Query, Router, Schema
 
@@ -23,6 +24,7 @@ dashboard_router = Router(tags=["dashboard"])
 BANGKOK = ZoneInfo("Asia/Bangkok")
 MAX_DAYS = 365
 MAX_LIMIT = 200
+MAX_LEDGER_LIMIT = 100
 # Only read-only commands that have a feature page get a web badge. Anything
 # mutating (/withdraw, /donate, /tp*, admin, ...) stays in-game only.
 WEB_PANEL: dict[str, str] = {
@@ -182,6 +184,7 @@ async def bank(request, character_guid: str | None = Query(None)):
 
     from amc.subsidies import DEFAULT_SAVING_RATE
     from amc_finance.loans import (
+        NPL_MIN_BALANCE,
         get_character_max_loan,
         get_character_npl_status,
         get_credit_score_label,
@@ -210,9 +213,14 @@ async def bank(request, character_guid: str | None = Query(None)):
         }
 
     balance = int(await get_player_bank_balance(character))
-    loan_balance = int(await get_player_loan_balance(character))
+    loan_balance = await get_player_loan_balance(character)
     max_loan, reason = await get_character_max_loan(character)
-    npl_status = await get_character_npl_status(character)
+    # get_character_npl_status re-reads the same loan account and returns None
+    # below the threshold; the balance we already have proves that outcome, so
+    # skip the redundant query for the common (no qualifying loan) case.
+    npl_status = None
+    if loan_balance >= NPL_MIN_BALANCE:
+        npl_status = await get_character_npl_status(character)
     saving_rate = (
         character.saving_rate
         if character.saving_rate is not None
@@ -247,7 +255,7 @@ async def bank(request, character_guid: str | None = Query(None)):
         "character_guid": character.guid,
         "character_name": character.name,
         "balance": balance,
-        "loan_balance": loan_balance,
+        "loan_balance": int(loan_balance),
         "max_loan": int(max_loan),
         "max_loan_reason": str(reason) if reason is not None else None,
         "credit_score": character.credit_score,
@@ -259,6 +267,228 @@ async def bank(request, character_guid: str | None = Query(None)):
         "interest_rate": float(
             await sync_to_async(BankPolicy.get_daily_interest_rate)()
         ),
+    }
+
+
+class LedgerItemOut(Schema):
+    id: int
+    journal_id: int
+    date: date
+    created_at: datetime
+    description: str
+    debit: str
+    credit: str
+    amount: int
+    account_name: str
+
+
+class BankLedgerResponse(CharacterContext):
+    items: list[LedgerItemOut]
+    page: int
+    limit: int
+    total: int
+    has_more: bool
+
+
+@dashboard_router.get(
+    "/bank/ledger",
+    response={200: BankLedgerResponse, 403: ErrorResponse},
+    auth=DashboardJWTBearer(),
+    summary="Full paginated bank ledger for the selected character",
+)
+async def bank_ledger(
+    request,
+    character_guid: str | None = Query(None),
+    page: int = Query(1),
+    limit: int = Query(50),
+    direction: Literal["all", "debit", "credit"] = Query("all"),
+    date_from: date | None = Query(None),
+    date_to: date | None = Query(None),
+):
+    """Full ledger history with stable paging, filters and a total count."""
+    user, error = await _require_member(request)
+    if error:
+        return 403, {"error": error}
+    player = user.player
+    assert player is not None
+
+    character = await _resolve_character_by_guid(player, character_guid)
+    if character is None and character_guid is not None:
+        return 403, {"error": "invalid_character"}
+
+    page = max(1, page)
+    limit = _clamp(limit, 1, MAX_LEDGER_LIMIT)
+    if character is None:
+        return {
+            "character_id": None,
+            "character_guid": None,
+            "character_name": None,
+            "items": [],
+            "page": page,
+            "limit": limit,
+            "total": 0,
+            "has_more": False,
+        }
+
+    from amc_finance.models import Account, LedgerEntry
+
+    rows = LedgerEntry.objects.filter(
+        account__character=character,
+        account__book=Account.Book.BANK,
+    ).select_related("journal_entry", "account")
+    if direction == "debit":
+        rows = rows.filter(debit__gt=0)
+    elif direction == "credit":
+        rows = rows.filter(credit__gt=0)
+    if date_from is not None:
+        rows = rows.filter(journal_entry__date__gte=date_from)
+    if date_to is not None:
+        rows = rows.filter(journal_entry__date__lte=date_to)
+
+    total = await rows.acount()
+    offset = (page - 1) * limit
+    items = [
+        {
+            "id": row.pk,
+            "journal_id": row.journal_entry_id,
+            "date": row.journal_entry.date,
+            "created_at": row.journal_entry.created_at,
+            "description": row.journal_entry.description,
+            "debit": str(row.debit),
+            "credit": str(row.credit),
+            "amount": int(row.credit - row.debit),
+            "account_name": row.account.name,
+        }
+        async for row in rows.order_by("-journal_entry__created_at", "-id")[
+            offset : offset + limit
+        ]
+    ]
+    return {
+        "character_id": character.pk,
+        "character_guid": character.guid,
+        "character_name": character.name,
+        "items": items,
+        "page": page,
+        "limit": limit,
+        "total": total,
+        "has_more": offset + len(items) < total,
+    }
+
+
+# --- Graph series ---------------------------------------------------------
+
+
+class SeriesPointOut(Schema):
+    date: str
+    value: str
+
+
+class SeriesResponse(CharacterContext):
+    metric: str
+    days: int
+    points: list[SeriesPointOut]
+
+
+SeriesMetric = Literal["bank_balance", "deliveries", "gov", "jobs"]
+
+
+@dashboard_router.get(
+    "/series",
+    response={200: SeriesResponse, 403: ErrorResponse},
+    auth=DashboardJWTBearer(),
+    summary="Daily metric series for graphs in Bangkok local dates",
+)
+async def series(
+    request,
+    metric: SeriesMetric = Query("bank_balance"),
+    character_guid: str | None = Query(None),
+    days: int = Query(30),
+):
+    """Aggregate one metric per Bangkok day using SQL, not row-by-row Python."""
+    user, error = await _require_member(request)
+    if error:
+        return 403, {"error": error}
+    player = user.player
+    assert player is not None
+
+    character = await _resolve_character_by_guid(player, character_guid)
+    if character is None and character_guid is not None:
+        return 403, {"error": "invalid_character"}
+
+    days = _clamp(days, 1, MAX_DAYS)
+    if character is None:
+        return {
+            "character_id": None,
+            "character_guid": None,
+            "character_name": None,
+            "metric": metric,
+            "days": days,
+            "points": [],
+        }
+
+    from amc.models import Delivery, GovContributionLog
+    from amc_finance.models import Account, LedgerEntry
+
+    cutoff = timezone.now() - timedelta(days=days)
+    if metric == "bank_balance":
+        # Net daily change in the player's bank accounts; the journal's
+        # created_at (not its business date) decides the Bangkok day.
+        rows = (
+            LedgerEntry.objects.filter(
+                account__character=character,
+                account__book=Account.Book.BANK,
+                journal_entry__created_at__gte=cutoff,
+            )
+            .annotate(day=TruncDate("journal_entry__created_at", tzinfo=BANGKOK))
+            .values("day")
+            .annotate(value=Sum(F("credit") - F("debit")))
+            .order_by("day")
+        )
+    elif metric == "gov":
+        rows = (
+            GovContributionLog.objects.filter(
+                character=character, timestamp__gte=cutoff
+            )
+            .annotate(day=TruncDate("timestamp", tzinfo=BANGKOK))
+            .values("day")
+            .annotate(value=Sum("contribution"))
+            .order_by("day")
+        )
+    elif metric == "jobs":
+        rows = (
+            Delivery.objects.filter(
+                character=character,
+                timestamp__gte=cutoff,
+                job__isnull=False,
+            )
+            .annotate(day=TruncDate("timestamp", tzinfo=BANGKOK))
+            .values("day")
+            .annotate(value=Sum(F("payment") + F("subsidy")))
+            .order_by("day")
+        )
+    else:  # deliveries
+        rows = (
+            Delivery.objects.filter(character=character, timestamp__gte=cutoff)
+            .annotate(day=TruncDate("timestamp", tzinfo=BANGKOK))
+            .values("day")
+            .annotate(value=Sum(F("payment") + F("subsidy")))
+            .order_by("day")
+        )
+
+    points = [
+        {
+            "date": row["day"].isoformat(),
+            "value": str(row["value"] if row["value"] is not None else 0),
+        }
+        async for row in rows
+    ]
+    return {
+        "character_id": character.pk,
+        "character_guid": character.guid,
+        "character_name": character.name,
+        "metric": metric,
+        "days": days,
+        "points": points,
     }
 
 
