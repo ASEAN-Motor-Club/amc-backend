@@ -283,6 +283,55 @@ class DashboardFeatureTests(TestCase):
         player = await self._member()
         return await self._get("/bank", player, member=False)
 
+    def test_ch_api_01_bank_selects_second_character(self):
+        """CH-API-01: an explicit own id swaps bank values and context."""
+        response, beta_pk = asyncio.run(self._bank_second_character_body())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["character_id"], beta_pk)
+        self.assertEqual(data["character_name"], "Beta")
+        self.assertEqual(data["balance"], 22222)
+        self.assertEqual(data["credit_score"], 120)
+        descriptions = [row["description"] for row in data["ledger"]]
+        self.assertIn("Beta ledger", descriptions)
+        self.assertNotIn("Alpha canary", descriptions)
+
+    async def _bank_second_character_body(self):
+        player = await self._member()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        alpha_account = await self.fixtures.add_account(alpha, 111)
+        beta_account = await self.fixtures.add_account(beta, 22222)
+        await self.fixtures.add_ledger(alpha_account, "Alpha canary", 111)
+        await self.fixtures.add_ledger(beta_account, "Beta ledger", 22222)
+        alpha.credit_score = 50
+        await alpha.asave(update_fields=["credit_score"])
+        beta.credit_score = 120
+        await beta.asave(update_fields=["credit_score"])
+        response = await self._get(f"/bank?character_id={beta.pk}", player)
+        return response, beta.pk
+
+    def test_ch_api_02_bank_rejects_foreign_and_unknown_character(self):
+        """CH-API-02: foreign/unknown ids are 403; own response has no canary."""
+        foreign, unknown, own = asyncio.run(self._bank_invalid_character_body())
+        for response in (foreign, unknown):
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.json(), {"error": "invalid_character"})
+        self.assertEqual(own.status_code, 200)
+        self.assertNotIn("Canary secret", str(own.json()))
+
+    async def _bank_invalid_character_body(self):
+        player = await self._member()
+        other = await self._other()
+        canary = await Character.objects.aget(player=other, name="Canary")
+        own_char = await Character.objects.aget(player=player, name="Alpha")
+        account = await self.fixtures.add_account(own_char, 500)
+        await self.fixtures.add_ledger(account, "Own credit", 10)
+        foreign = await self._get(f"/bank?character_id={canary.pk}", player)
+        unknown = await self._get("/bank?character_id=-1", player)
+        own = await self._get(f"/bank?character_id={own_char.pk}", player)
+        return foreign, unknown, own
+
     # --- Deliveries -------------------------------------------------------
 
     def test_deliveries_scoped_and_labeled(self):

@@ -146,7 +146,7 @@ class NplOut(Schema):
     required: int
 
 
-class BankResponse(Schema):
+class BankResponse(CharacterContext):
     balance: int
     loan_balance: int
     max_loan: int
@@ -165,13 +165,17 @@ class BankResponse(Schema):
     auth=DashboardJWTBearer(),
     summary="Current player's bank account (read-only)",
 )
-async def bank(request):
-    """Mirror the in-game /bank view for the signed-in member only."""
+async def bank(request, character_id: int | None = Query(None)):
+    """Mirror the in-game /bank view for the signed-in member's character."""
     user, error = await _require_member(request)
     if error:
         return 403, {"error": error}
     player = user.player
     assert player is not None
+
+    character = await _resolve_character(player, character_id)
+    if character is None and character_id is not None:
+        return 403, {"error": "invalid_character"}
 
     from amc.subsidies import DEFAULT_SAVING_RATE
     from amc_finance.loans import (
@@ -183,9 +187,10 @@ async def bank(request):
     )
     from amc_finance.models import Account, BankPolicy, LedgerEntry
 
-    character = await _primary_character(player)
     if character is None:
         return {
+            "character_id": None,
+            "character_name": None,
             "balance": 0,
             "loan_balance": 0,
             "max_loan": 0,
@@ -234,6 +239,8 @@ async def bank(request):
         }
 
     return {
+        "character_id": character.pk,
+        "character_name": character.name,
         "balance": balance,
         "loan_balance": loan_balance,
         "max_loan": int(max_loan),
