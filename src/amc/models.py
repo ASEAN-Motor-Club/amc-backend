@@ -106,6 +106,11 @@ class Player(models.Model):
     # different character row must not restart the streak.
     login_streak = models.PositiveIntegerField(default=0)
     last_login_reward_date = models.DateField(null=True, blank=True)
+    # Job-completion streak is ACCOUNT-level (SteamID64): one account owns
+    # several characters and a completion on any of them continues the streak.
+    job_streak = models.PositiveIntegerField(default=0)
+    last_job_streak_date = models.DateField(null=True, blank=True)
+    longest_job_streak = models.PositiveIntegerField(default=0)
     language = models.CharField(
         max_length=10,
         default="en-gb",
