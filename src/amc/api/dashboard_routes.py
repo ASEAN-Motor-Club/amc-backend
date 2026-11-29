@@ -426,62 +426,96 @@ async def series(
             "points": [],
         }
 
-    from amc.models import Delivery, GovContributionLog
-    from amc_finance.models import Account, LedgerEntry
-
-    cutoff = timezone.now() - timedelta(days=days)
     if metric == "bank_balance":
-        # Net daily change in the player's bank accounts; the journal's
-        # created_at (not its business date) decides the Bangkok day.
-        rows = (
-            LedgerEntry.objects.filter(
-                account__character=character,
-                account__book=Account.Book.BANK,
-                journal_entry__created_at__gte=cutoff,
+        # "Balance" means the SAME checking account /bank shows, not the sum of
+        # all BANK-book accounts (which would mix in the loan account). Build a
+        # proper daily closing balance: derive the opening balance from the
+        # live account balance minus every flow inside the window, then walk
+        # Bangkok calendar days so flat days are represented too. The closing
+        # point therefore always equals the current /bank balance.
+        from amc_finance.models import Account, LedgerEntry
+
+        account, _ = await Account.objects.aget_or_create(
+            account_type=Account.AccountType.LIABILITY,
+            book=Account.Book.BANK,
+            character=character,
+            defaults={"name": "Checking Account"},
+        )
+        now = timezone.now()
+        today = now.astimezone(BANGKOK).date()
+        start = today - timedelta(days=days - 1)
+        start_dt = datetime(start.year, start.month, start.day, tzinfo=BANGKOK)
+        flows = {
+            row["day"]: row["value"] or Decimal(0)
+            async for row in LedgerEntry.objects.filter(
+                account=account,
+                journal_entry__created_at__gte=start_dt,
+                journal_entry__created_at__lte=now,
             )
             .annotate(day=TruncDate("journal_entry__created_at", tzinfo=BANGKOK))
             .values("day")
             .annotate(value=Sum(F("credit") - F("debit")))
-            .order_by("day")
-        )
-    elif metric == "gov":
+        }
+        running = account.balance - sum(flows.values(), Decimal(0))
+        points = []
+        for offset in range(days):
+            day = start + timedelta(days=offset)
+            running += flows.get(day, Decimal(0))
+            points.append({"date": day.isoformat(), "value": str(running)})
+        return {
+            "character_id": character.pk,
+            "character_guid": character.guid,
+            "character_name": character.name,
+            "metric": metric,
+            "days": days,
+            "points": points,
+        }
+
+    from amc.models import Delivery, GovContributionLog
+
+    now = timezone.now()
+    today = now.astimezone(BANGKOK).date()
+    start = today - timedelta(days=days - 1)
+    start_dt = datetime(start.year, start.month, start.day, tzinfo=BANGKOK)
+
+    if metric == "gov":
         rows = (
             GovContributionLog.objects.filter(
-                character=character, timestamp__gte=cutoff
+                character=character, timestamp__gte=start_dt, timestamp__lte=now
             )
             .annotate(day=TruncDate("timestamp", tzinfo=BANGKOK))
             .values("day")
             .annotate(value=Sum("contribution"))
-            .order_by("day")
         )
     elif metric == "jobs":
         rows = (
             Delivery.objects.filter(
                 character=character,
-                timestamp__gte=cutoff,
+                timestamp__gte=start_dt,
+                timestamp__lte=now,
                 job__isnull=False,
             )
             .annotate(day=TruncDate("timestamp", tzinfo=BANGKOK))
             .values("day")
             .annotate(value=Sum(F("payment") + F("subsidy")))
-            .order_by("day")
         )
     else:  # deliveries
         rows = (
-            Delivery.objects.filter(character=character, timestamp__gte=cutoff)
+            Delivery.objects.filter(
+                character=character, timestamp__gte=start_dt, timestamp__lte=now
+            )
             .annotate(day=TruncDate("timestamp", tzinfo=BANGKOK))
             .values("day")
             .annotate(value=Sum(F("payment") + F("subsidy")))
-            .order_by("day")
         )
 
-    points = [
-        {
-            "date": row["day"].isoformat(),
-            "value": str(row["value"] if row["value"] is not None else 0),
-        }
-        async for row in rows
-    ]
+    # Bar/flow charts must show every calendar day, including zero days;
+    # otherwise the x-axis is indexed by non-empty days and time is distorted.
+    buckets = {row["day"]: (row["value"] or 0) async for row in rows}
+    points = []
+    for offset in range(days):
+        day = start + timedelta(days=offset)
+        points.append({"date": day.isoformat(), "value": str(buckets.get(day, 0))})
     return {
         "character_id": character.pk,
         "character_guid": character.guid,
