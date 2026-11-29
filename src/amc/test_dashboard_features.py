@@ -178,14 +178,14 @@ class DashboardFeatureTests(TestCase):
     # --- Character resolution --------------------------------------------
 
     def test_ch_api_00_resolve_character_ownership_and_fallback(self):
-        """CH-API-00: only own ids resolve; foreign/unknown do not; None -> primary."""
-        own, foreign, unknown, fallback, alpha_pk, beta_pk = asyncio.run(
+        """CH-API-00/CH-ID-01: only own GUIDs resolve; None -> lowest-id GUID char."""
+        own, foreign, unknown, fallback, alpha_guid, beta_guid = asyncio.run(
             self._resolve_character_body()
         )
-        self.assertEqual(own.pk, beta_pk)
+        self.assertEqual(own.guid, beta_guid)
         self.assertIsNone(foreign)
         self.assertIsNone(unknown)
-        self.assertEqual(fallback.pk, alpha_pk)
+        self.assertEqual(fallback.guid, alpha_guid)
 
     async def _resolve_character_body(self):
         player = await self._member()
@@ -193,14 +193,14 @@ class DashboardFeatureTests(TestCase):
         alpha = await Character.objects.aget(player=player, name="Alpha")
         beta = await Character.objects.aget(player=player, name="Beta")
         canary = await Character.objects.aget(player=other, name="Canary")
-        resolve = MODULE._resolve_character
+        resolve = MODULE._resolve_character_by_guid
         return (
-            await resolve(player, beta.pk),
-            await resolve(player, canary.pk),
-            await resolve(player, -1),
+            await resolve(player, beta.guid),
+            await resolve(player, canary.guid),
+            await resolve(player, "NO-SUCH-GUID"),
             await resolve(player, None),
-            alpha.pk,
-            beta.pk,
+            alpha.guid,
+            beta.guid,
         )
 
     # --- Bank -------------------------------------------------------------
@@ -284,11 +284,11 @@ class DashboardFeatureTests(TestCase):
         return await self._get("/bank", player, member=False)
 
     def test_ch_api_01_bank_selects_second_character(self):
-        """CH-API-01: an explicit own id swaps bank values and context."""
-        response, beta_pk = asyncio.run(self._bank_second_character_body())
+        """CH-API-01/CH-ID-01: an explicit own GUID swaps bank values and context."""
+        response, beta_guid = asyncio.run(self._bank_second_character_body())
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(data["character_id"], beta_pk)
+        self.assertEqual(data["character_guid"], beta_guid)
         self.assertEqual(data["character_name"], "Beta")
         self.assertEqual(data["balance"], 22222)
         self.assertEqual(data["credit_score"], 120)
@@ -308,11 +308,11 @@ class DashboardFeatureTests(TestCase):
         await alpha.asave(update_fields=["credit_score"])
         beta.credit_score = 120
         await beta.asave(update_fields=["credit_score"])
-        response = await self._get(f"/bank?character_id={beta.pk}", player)
-        return response, beta.pk
+        response = await self._get(f"/bank?character_guid={beta.guid}", player)
+        return response, beta.guid
 
     def test_ch_api_02_bank_rejects_foreign_and_unknown_character(self):
-        """CH-API-02: foreign/unknown ids are 403; own response has no canary."""
+        """CH-API-02/CH-ID-01: foreign/unknown GUIDs are 403; own has no canary."""
         foreign, unknown, own = asyncio.run(self._bank_invalid_character_body())
         for response in (foreign, unknown):
             self.assertEqual(response.status_code, 403)
@@ -327,9 +327,9 @@ class DashboardFeatureTests(TestCase):
         own_char = await Character.objects.aget(player=player, name="Alpha")
         account = await self.fixtures.add_account(own_char, 500)
         await self.fixtures.add_ledger(account, "Own credit", 10)
-        foreign = await self._get(f"/bank?character_id={canary.pk}", player)
-        unknown = await self._get("/bank?character_id=-1", player)
-        own = await self._get(f"/bank?character_id={own_char.pk}", player)
+        foreign = await self._get(f"/bank?character_guid={canary.guid}", player)
+        unknown = await self._get("/bank?character_guid=NO-SUCH-GUID", player)
+        own = await self._get(f"/bank?character_guid={own_char.guid}", player)
         return foreign, unknown, own
 
     # --- Deliveries -------------------------------------------------------
@@ -454,10 +454,10 @@ class DashboardFeatureTests(TestCase):
 
     def test_ch_api_03_deliveries_scoped_to_selected_character(self):
         """CH-API-03: only the selected character's rows and totals appear."""
-        response, foreign, beta_pk = asyncio.run(self._deliveries_character_body())
+        response, foreign, beta_guid = asyncio.run(self._deliveries_character_body())
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(data["character_id"], beta_pk)
+        self.assertEqual(data["character_guid"], beta_guid)
         self.assertEqual(data["character_name"], "Beta")
         self.assertEqual(
             data["totals"],
@@ -491,9 +491,9 @@ class DashboardFeatureTests(TestCase):
             payment=777,
             subsidy=7,
         )
-        response = await self._get(f"/deliveries?character_id={beta.pk}", player)
-        foreign = await self._get(f"/deliveries?character_id={canary.pk}", player)
-        return response, foreign, beta.pk
+        response = await self._get(f"/deliveries?character_guid={beta.guid}", player)
+        foreign = await self._get(f"/deliveries?character_guid={canary.guid}", player)
+        return response, foreign, beta.guid
 
     # --- Jobs -------------------------------------------------------------
 
@@ -625,10 +625,10 @@ class DashboardFeatureTests(TestCase):
 
     def test_ch_api_04_jobs_history_scoped_to_selected_character(self):
         """CH-API-04: history is per-character; active jobs stay server-wide."""
-        response, foreign, beta_pk = asyncio.run(self._jobs_character_body())
+        response, foreign, beta_guid = asyncio.run(self._jobs_character_body())
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(data["character_id"], beta_pk)
+        self.assertEqual(data["character_guid"], beta_guid)
         self.assertEqual(data["character_name"], "Beta")
         self.assertEqual(len(data["history"]), 1)
         self.assertEqual(data["history"][0]["fulfilled"], 4)
@@ -664,9 +664,9 @@ class DashboardFeatureTests(TestCase):
             payment=777,
             job=job,
         )
-        response = await self._get(f"/jobs?character_id={beta.pk}", player)
-        foreign = await self._get(f"/jobs?character_id={canary.pk}", player)
-        return response, foreign, beta.pk
+        response = await self._get(f"/jobs?character_guid={beta.guid}", player)
+        foreign = await self._get(f"/jobs?character_guid={canary.guid}", player)
+        return response, foreign, beta.guid
 
     # --- Gov --------------------------------------------------------------
 
@@ -742,12 +742,12 @@ class DashboardFeatureTests(TestCase):
 
     def test_ch_api_05_gov_scoped_to_selected_character(self):
         """CH-API-05: an employee character and a non-employee stay separate."""
-        beta, alpha, foreign, alpha_pk, beta_pk = asyncio.run(
+        beta, alpha, foreign, alpha_guid, beta_guid = asyncio.run(
             self._gov_character_body()
         )
         beta_data = beta.json()
         self.assertEqual(beta.status_code, 200)
-        self.assertEqual(beta_data["character_id"], beta_pk)
+        self.assertEqual(beta_data["character_guid"], beta_guid)
         self.assertEqual(beta_data["character_name"], "Beta")
         self.assertFalse(beta_data["is_employee"])
         self.assertEqual(beta_data["contributions"], 0)
@@ -756,7 +756,7 @@ class DashboardFeatureTests(TestCase):
         self.assertEqual(beta_data["recent"], [])
         alpha_data = alpha.json()
         self.assertEqual(alpha.status_code, 200)
-        self.assertEqual(alpha_data["character_id"], alpha_pk)
+        self.assertEqual(alpha_data["character_guid"], alpha_guid)
         self.assertTrue(alpha_data["is_employee"])
         self.assertEqual(alpha_data["contributions"], 100)
         self.assertEqual(foreign.status_code, 403)
@@ -776,10 +776,10 @@ class DashboardFeatureTests(TestCase):
         await self.fixtures.add_gov_log(
             character=alpha, contribution=100, timestamp=timezone.now()
         )
-        beta_response = await self._get(f"/gov?character_id={beta.pk}", player)
-        alpha_response = await self._get(f"/gov?character_id={alpha.pk}", player)
-        foreign = await self._get(f"/gov?character_id={canary.pk}", player)
-        return beta_response, alpha_response, foreign, alpha.pk, beta.pk
+        beta_response = await self._get(f"/gov?character_guid={beta.guid}", player)
+        alpha_response = await self._get(f"/gov?character_guid={alpha.guid}", player)
+        foreign = await self._get(f"/gov?character_guid={canary.guid}", player)
+        return beta_response, alpha_response, foreign, alpha.guid, beta.guid
 
     # --- Summary and commands ---------------------------------------------
 
@@ -842,14 +842,14 @@ class DashboardFeatureTests(TestCase):
 
     def test_ch_api_06_summary_values_are_character_scoped(self):
         """CH-API-06: counts stay player-level; amounts follow the selection."""
-        response, foreign, beta_pk = asyncio.run(self._summary_character_body())
+        response, foreign, beta_guid = asyncio.run(self._summary_character_body())
         data = response.json()
         self.assertEqual(response.status_code, 200)
         self.assertEqual(data["characters"], 2)
         self.assertEqual(data["deliveries_30d"], 2)
         self.assertEqual(data["loan_balance"], 5000)
         self.assertTrue(data["is_gov_employee"])
-        self.assertEqual(data["character_id"], beta_pk)
+        self.assertEqual(data["character_guid"], beta_guid)
         self.assertEqual(data["character_name"], "Beta")
         self.assertEqual(foreign.status_code, 403)
         self.assertEqual(foreign.json(), {"error": "invalid_character"})
@@ -886,20 +886,20 @@ class DashboardFeatureTests(TestCase):
             quantity=1,
             payment=10,
         )
-        response = await self._get(f"/summary?character_id={beta.pk}", player)
-        foreign = await self._get(f"/summary?character_id={canary.pk}", player)
-        return response, foreign, beta.pk
+        response = await self._get(f"/summary?character_guid={beta.guid}", player)
+        foreign = await self._get(f"/summary?character_guid={canary.guid}", player)
+        return response, foreign, beta.guid
 
     def test_ch_api_07_summary_omission_falls_back_to_primary(self):
-        """CH-API-07: an omitted id keeps the old primary-character behaviour."""
-        response, alpha_pk = asyncio.run(self._summary_fallback_body())
+        """CH-API-07/CH-ID-01: an omitted GUID picks the lowest-id GUID char."""
+        response, alpha_guid = asyncio.run(self._summary_fallback_body())
         data = response.json()
         self.assertEqual(response.status_code, 200)
         self.assertEqual(data["characters"], 2)
         self.assertEqual(data["deliveries_30d"], 1)
         self.assertEqual(data["loan_balance"], 100)
         self.assertFalse(data["is_gov_employee"])
-        self.assertEqual(data["character_id"], alpha_pk)
+        self.assertEqual(data["character_guid"], alpha_guid)
         self.assertEqual(data["character_name"], "Alpha")
 
     async def _summary_fallback_body(self):
@@ -925,7 +925,7 @@ class DashboardFeatureTests(TestCase):
                 quantity=1,
                 payment=10,
             )
-        return await self._get("/summary", player), alpha.pk
+        return await self._get("/summary", player), alpha.guid
 
     def test_web_panel_map_has_only_read_only_commands(self):
         """CMD-U-01: no mutating command can advertise a web badge."""
@@ -964,3 +964,212 @@ class DashboardFeatureTests(TestCase):
     async def _commands_body(self):
         player = await self._member()
         return await self._get("/commands", player)
+
+    # --- CH-ID-01: GUID identity contract --------------------------------
+
+    def test_ch_id_01_me_exposes_guid_for_every_character(self):
+        """CH-ID-01: /me character summaries carry an addressable GUID."""
+        data, expected_guids = asyncio.run(self._me_guid_body())
+        self.assertEqual(len(data["characters"]), 2)
+        self.assertEqual({row["guid"] for row in data["characters"]}, expected_guids)
+        for row in data["characters"]:
+            self.assertIn("id", row)
+            self.assertIn("name", row)
+            self.assertTrue(row["guid"])
+
+    async def _me_guid_body(self):
+        player = await self._member()
+        response = await self._get("/me", player)
+        expected_guids = {
+            row["guid"]
+            async for row in Character.objects.filter(player=player).values("guid")
+        }
+        return response.json(), expected_guids
+
+    async def _per_character_responses(self, player, guid: str | None):
+        suffix = f"?character_guid={guid}" if guid is not None else ""
+        return {
+            name: await self._get(f"/{name}{suffix}", player)
+            for name in ("bank", "deliveries", "jobs", "gov", "summary")
+        }
+
+    def test_ch_id_01_own_foreign_unknown_and_omitted_guid(self):
+        """CH-ID-01: own GUID resolves everywhere; foreign/unknown are 403."""
+        own, foreign, unknown, omitted, beta_guid, alpha_guid = asyncio.run(
+            self._guid_selection_body()
+        )
+        for name, response in own.items():
+            self.assertEqual(response.status_code, 200, name)
+            data = response.json()
+            self.assertEqual(data["character_guid"], beta_guid, name)
+            self.assertEqual(data["character_name"], "Beta", name)
+        for response_set in (foreign, unknown):
+            for name, response in response_set.items():
+                self.assertEqual(response.status_code, 403, name)
+                self.assertEqual(response.json(), {"error": "invalid_character"}, name)
+        for name, response in omitted.items():
+            self.assertEqual(response.status_code, 200, name)
+            self.assertEqual(response.json()["character_guid"], alpha_guid, name)
+
+    async def _guid_selection_body(self):
+        player = await self._member()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        other = await self._other()
+        canary = await Character.objects.aget(player=other, name="Canary")
+        return (
+            await self._per_character_responses(player, beta.guid),
+            await self._per_character_responses(player, canary.guid),
+            await self._per_character_responses(player, "NO-SUCH-GUID"),
+            await self._per_character_responses(player, None),
+            beta.guid,
+            alpha.guid,
+        )
+
+    def test_ch_id_01_legacy_character_id_is_not_an_alias(self):
+        """CH-ID-01: the dropped character_id parameter selects nothing."""
+        responses, alpha_guid = asyncio.run(self._legacy_character_id_body())
+        for name, response in responses.items():
+            self.assertEqual(response.status_code, 200, name)
+            self.assertEqual(response.json()["character_guid"], alpha_guid, name)
+
+    async def _legacy_character_id_body(self):
+        player = await self._member()
+        beta = await Character.objects.aget(player=player, name="Beta")
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        return (
+            {
+                name: await self._get(f"/{name}?character_id={beta.pk}", player)
+                for name in ("bank", "deliveries", "jobs", "gov", "summary")
+            },
+            alpha.guid,
+        )
+
+    def test_ch_id_01_same_name_characters_return_distinct_data(self):
+        """CH-ID-01: identical display names must not merge two characters."""
+        responses, first_guid, second_guid = asyncio.run(self._twin_canary_body())
+        data_keys = {
+            "bank": "ledger",
+            "deliveries": "totals",
+            "jobs": "history",
+            "gov": "contributions",
+            "summary": "loan_balance",
+        }
+        for name, (first, second) in responses.items():
+            self.assertEqual(first.status_code, 200, name)
+            self.assertEqual(second.status_code, 200, name)
+            first_data, second_data = first.json(), second.json()
+            self.assertEqual(first_data["character_name"], "Twin", name)
+            self.assertEqual(second_data["character_name"], "Twin", name)
+            self.assertEqual(first_data["character_guid"], first_guid, name)
+            self.assertEqual(second_data["character_guid"], second_guid, name)
+            self.assertNotEqual(
+                first_data[data_keys[name]], second_data[data_keys[name]], name
+            )
+
+    async def _twin_canary_body(self):
+        player = await self.fixtures.make_member(character_names=())
+        first = await Character.objects.acreate(
+            player=player, guid=uuid4().hex[:12].upper(), name="Twin"
+        )
+        second = await Character.objects.acreate(
+            player=player, guid=uuid4().hex[:12].upper(), name="Twin"
+        )
+        self.fixtures.tracked_characters.extend([first.pk, second.pk])
+
+        first_account = await self.fixtures.add_account(first, 1111)
+        second_account = await self.fixtures.add_account(second, 2222)
+        await self.fixtures.add_ledger(first_account, "Twin A ledger", 1111)
+        await self.fixtures.add_ledger(second_account, "Twin B ledger", 2222)
+        for character, payment in ((first, 111), (second, 222)):
+            await self.fixtures.add_delivery(
+                timestamp=timezone.now(),
+                character=character,
+                cargo_key=CargoKey.SmallBox,
+                quantity=1,
+                payment=payment,
+                subsidy=1,
+            )
+        job = await self.fixtures.add_job(
+            name="Twin job",
+            quantity_requested=100,
+            expired_at=timezone.now() + timedelta(days=1),
+        )
+        for character, payment in ((first, 111), (second, 222)):
+            await self.fixtures.add_delivery(
+                timestamp=timezone.now(),
+                character=character,
+                cargo_key=CargoKey.SmallBox,
+                quantity=1,
+                payment=payment,
+                job=job,
+            )
+        first.gov_employee_contributions = 111
+        second.gov_employee_contributions = 222
+        await first.asave(update_fields=["gov_employee_contributions"])
+        await second.asave(update_fields=["gov_employee_contributions"])
+        await self._add_loan_account(first, 111)
+        await self._add_loan_account(second, 222)
+
+        responses = {}
+        for name in ("bank", "deliveries", "jobs", "gov", "summary"):
+            responses[name] = (
+                await self._get(f"/{name}?character_guid={first.guid}", player),
+                await self._get(f"/{name}?character_guid={second.guid}", player),
+            )
+        return responses, first.guid, second.guid
+
+    def test_ch_id_01_null_guid_characters_get_zero_state(self):
+        """CH-ID-01: a player with only null-GUID characters gets zero state."""
+        responses, resolver_result = asyncio.run(self._null_guid_body())
+        self.assertIsNone(resolver_result)
+        for name, response in responses.items():
+            self.assertEqual(response.status_code, 200, name)
+            data = response.json()
+            self.assertIsNone(data["character_guid"], name)
+            self.assertIsNone(data["character_name"], name)
+        bank = responses["bank"].json()
+        self.assertEqual(bank["balance"], 0)
+        self.assertEqual(bank["loan_balance"], 0)
+        self.assertEqual(bank["ledger"], [])
+        deliveries = responses["deliveries"].json()
+        self.assertEqual(
+            deliveries["totals"],
+            {"count": 0, "payment": 0, "subsidy": 0, "quantity": 0},
+        )
+        self.assertEqual(deliveries["deliveries"], [])
+        self.assertEqual(responses["jobs"].json()["history"], [])
+        gov = responses["gov"].json()
+        self.assertFalse(gov["is_employee"])
+        self.assertEqual(gov["contributions"], 0)
+        self.assertEqual(gov["recent"], [])
+        summary = responses["summary"].json()
+        self.assertEqual(summary["characters"], 2)
+        self.assertEqual(summary["deliveries_30d"], 0)
+        self.assertEqual(summary["loan_balance"], 0)
+        self.assertFalse(summary["is_gov_employee"])
+
+    async def _null_guid_body(self):
+        player = await self.fixtures.make_member(character_names=("Null A", "Null B"))
+        async for character in Character.objects.filter(player=player):
+            await Character.objects.filter(pk=character.pk).aupdate(guid=None)
+        resolver_result = await MODULE._resolve_character_by_guid(player, None)
+        return await self._per_character_responses(player, None), resolver_result
+
+    def test_ch_id_01_omitted_guid_skips_null_guid_character(self):
+        """CH-ID-01: the fallback is the lowest-id character WITH a GUID."""
+        null_guid, selected_guid = asyncio.run(self._skip_null_body())
+        self.assertIsNone(null_guid)
+        self.assertTrue(selected_guid)
+
+    async def _skip_null_body(self):
+        player = await self.fixtures.make_member(character_names=())
+        unverified = await Character.objects.acreate(
+            player=player, guid=None, name="Unverified"
+        )
+        verified = await Character.objects.acreate(
+            player=player, guid=uuid4().hex[:12].upper(), name="Verified"
+        )
+        self.fixtures.tracked_characters.extend([unverified.pk, verified.pk])
+        response = await self._get("/summary", player)
+        return unverified.guid, response.json()["character_guid"]
