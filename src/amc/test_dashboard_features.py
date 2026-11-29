@@ -175,6 +175,34 @@ class DashboardFeatureTests(TestCase):
     async def _other(self, names=("Canary",)):
         return await self.fixtures.make_other_player(character_names=list(names))
 
+    # --- Character resolution --------------------------------------------
+
+    def test_ch_api_00_resolve_character_ownership_and_fallback(self):
+        """CH-API-00: only own ids resolve; foreign/unknown do not; None -> primary."""
+        own, foreign, unknown, fallback, alpha_pk, beta_pk = asyncio.run(
+            self._resolve_character_body()
+        )
+        self.assertEqual(own.pk, beta_pk)
+        self.assertIsNone(foreign)
+        self.assertIsNone(unknown)
+        self.assertEqual(fallback.pk, alpha_pk)
+
+    async def _resolve_character_body(self):
+        player = await self._member()
+        other = await self._other()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        canary = await Character.objects.aget(player=other, name="Canary")
+        resolve = MODULE._resolve_character
+        return (
+            await resolve(player, beta.pk),
+            await resolve(player, canary.pk),
+            await resolve(player, -1),
+            await resolve(player, None),
+            alpha.pk,
+            beta.pk,
+        )
+
     # --- Bank -------------------------------------------------------------
 
     def test_bank_own_balance_and_ledger(self):
@@ -254,6 +282,55 @@ class DashboardFeatureTests(TestCase):
     async def _bank_guard_body(self):
         player = await self._member()
         return await self._get("/bank", player, member=False)
+
+    def test_ch_api_01_bank_selects_second_character(self):
+        """CH-API-01: an explicit own id swaps bank values and context."""
+        response, beta_pk = asyncio.run(self._bank_second_character_body())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["character_id"], beta_pk)
+        self.assertEqual(data["character_name"], "Beta")
+        self.assertEqual(data["balance"], 22222)
+        self.assertEqual(data["credit_score"], 120)
+        descriptions = [row["description"] for row in data["ledger"]]
+        self.assertIn("Beta ledger", descriptions)
+        self.assertNotIn("Alpha canary", descriptions)
+
+    async def _bank_second_character_body(self):
+        player = await self._member()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        alpha_account = await self.fixtures.add_account(alpha, 111)
+        beta_account = await self.fixtures.add_account(beta, 22222)
+        await self.fixtures.add_ledger(alpha_account, "Alpha canary", 111)
+        await self.fixtures.add_ledger(beta_account, "Beta ledger", 22222)
+        alpha.credit_score = 50
+        await alpha.asave(update_fields=["credit_score"])
+        beta.credit_score = 120
+        await beta.asave(update_fields=["credit_score"])
+        response = await self._get(f"/bank?character_id={beta.pk}", player)
+        return response, beta.pk
+
+    def test_ch_api_02_bank_rejects_foreign_and_unknown_character(self):
+        """CH-API-02: foreign/unknown ids are 403; own response has no canary."""
+        foreign, unknown, own = asyncio.run(self._bank_invalid_character_body())
+        for response in (foreign, unknown):
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.json(), {"error": "invalid_character"})
+        self.assertEqual(own.status_code, 200)
+        self.assertNotIn("Canary secret", str(own.json()))
+
+    async def _bank_invalid_character_body(self):
+        player = await self._member()
+        other = await self._other()
+        canary = await Character.objects.aget(player=other, name="Canary")
+        own_char = await Character.objects.aget(player=player, name="Alpha")
+        account = await self.fixtures.add_account(own_char, 500)
+        await self.fixtures.add_ledger(account, "Own credit", 10)
+        foreign = await self._get(f"/bank?character_id={canary.pk}", player)
+        unknown = await self._get("/bank?character_id=-1", player)
+        own = await self._get(f"/bank?character_id={own_char.pk}", player)
+        return foreign, unknown, own
 
     # --- Deliveries -------------------------------------------------------
 
@@ -374,6 +451,49 @@ class DashboardFeatureTests(TestCase):
     async def _deliveries_cap_body(self):
         player = await self._member()
         return await self._get("/deliveries?days=9999&limit=9999", player)
+
+    def test_ch_api_03_deliveries_scoped_to_selected_character(self):
+        """CH-API-03: only the selected character's rows and totals appear."""
+        response, foreign, beta_pk = asyncio.run(self._deliveries_character_body())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["character_id"], beta_pk)
+        self.assertEqual(data["character_name"], "Beta")
+        self.assertEqual(
+            data["totals"],
+            {"count": 1, "payment": 777, "subsidy": 7, "quantity": 4},
+        )
+        self.assertEqual(len(data["deliveries"]), 1)
+        self.assertEqual(data["deliveries"][0]["cargo"], "Small Box")
+        self.assertNotIn("Carrots", str(data))
+        self.assertEqual(foreign.status_code, 403)
+        self.assertEqual(foreign.json(), {"error": "invalid_character"})
+
+    async def _deliveries_character_body(self):
+        player = await self._member()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        other = await self._other()
+        canary = await Character.objects.aget(player=other, name="Canary")
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=alpha,
+            cargo_key=CargoKey.CarrotBox,
+            quantity=2,
+            payment=111,
+            subsidy=1,
+        )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=beta,
+            cargo_key=CargoKey.SmallBox,
+            quantity=4,
+            payment=777,
+            subsidy=7,
+        )
+        response = await self._get(f"/deliveries?character_id={beta.pk}", player)
+        foreign = await self._get(f"/deliveries?character_id={canary.pk}", player)
+        return response, foreign, beta.pk
 
     # --- Jobs -------------------------------------------------------------
 
@@ -503,6 +623,51 @@ class DashboardFeatureTests(TestCase):
             )
         return len(calls)
 
+    def test_ch_api_04_jobs_history_scoped_to_selected_character(self):
+        """CH-API-04: history is per-character; active jobs stay server-wide."""
+        response, foreign, beta_pk = asyncio.run(self._jobs_character_body())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["character_id"], beta_pk)
+        self.assertEqual(data["character_name"], "Beta")
+        self.assertEqual(len(data["history"]), 1)
+        self.assertEqual(data["history"][0]["fulfilled"], 4)
+        self.assertEqual(data["history"][0]["payment"], 777)
+        self.assertIn("Shared job", [row["name"] for row in data["active"]])
+        self.assertEqual(foreign.status_code, 403)
+        self.assertEqual(foreign.json(), {"error": "invalid_character"})
+
+    async def _jobs_character_body(self):
+        player = await self._member()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        other = await self._other()
+        canary = await Character.objects.aget(player=other, name="Canary")
+        job = await self.fixtures.add_job(
+            name="Shared job",
+            quantity_requested=100,
+            expired_at=timezone.now() + timedelta(days=1),
+        )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=alpha,
+            cargo_key=CargoKey.SmallBox,
+            quantity=2,
+            payment=111,
+            job=job,
+        )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=beta,
+            cargo_key=CargoKey.SmallBox,
+            quantity=4,
+            payment=777,
+            job=job,
+        )
+        response = await self._get(f"/jobs?character_id={beta.pk}", player)
+        foreign = await self._get(f"/jobs?character_id={canary.pk}", player)
+        return response, foreign, beta.pk
+
     # --- Gov --------------------------------------------------------------
 
     def test_gov_level_ignores_stale_stored_level(self):
@@ -575,6 +740,47 @@ class DashboardFeatureTests(TestCase):
         )
         return await self._get("/gov", player)
 
+    def test_ch_api_05_gov_scoped_to_selected_character(self):
+        """CH-API-05: an employee character and a non-employee stay separate."""
+        beta, alpha, foreign, alpha_pk, beta_pk = asyncio.run(
+            self._gov_character_body()
+        )
+        beta_data = beta.json()
+        self.assertEqual(beta.status_code, 200)
+        self.assertEqual(beta_data["character_id"], beta_pk)
+        self.assertEqual(beta_data["character_name"], "Beta")
+        self.assertFalse(beta_data["is_employee"])
+        self.assertEqual(beta_data["contributions"], 0)
+        self.assertEqual(len(beta_data["monthly"]), 12)
+        self.assertTrue(all(row["contribution"] == 0 for row in beta_data["monthly"]))
+        self.assertEqual(beta_data["recent"], [])
+        alpha_data = alpha.json()
+        self.assertEqual(alpha.status_code, 200)
+        self.assertEqual(alpha_data["character_id"], alpha_pk)
+        self.assertTrue(alpha_data["is_employee"])
+        self.assertEqual(alpha_data["contributions"], 100)
+        self.assertEqual(foreign.status_code, 403)
+        self.assertEqual(foreign.json(), {"error": "invalid_character"})
+
+    async def _gov_character_body(self):
+        player = await self._member()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        other = await self._other()
+        canary = await Character.objects.aget(player=other, name="Canary")
+        alpha.gov_employee_until = timezone.now() + timedelta(days=1)
+        alpha.gov_employee_contributions = 100
+        await alpha.asave(
+            update_fields=["gov_employee_until", "gov_employee_contributions"]
+        )
+        await self.fixtures.add_gov_log(
+            character=alpha, contribution=100, timestamp=timezone.now()
+        )
+        beta_response = await self._get(f"/gov?character_id={beta.pk}", player)
+        alpha_response = await self._get(f"/gov?character_id={alpha.pk}", player)
+        foreign = await self._get(f"/gov?character_id={canary.pk}", player)
+        return beta_response, alpha_response, foreign, alpha.pk, beta.pk
+
     # --- Summary and commands ---------------------------------------------
 
     def test_summary_counts_are_player_scoped(self):
@@ -623,6 +829,103 @@ class DashboardFeatureTests(TestCase):
             expired_at=timezone.now() + timedelta(days=1),
         )
         return await self._get("/summary", player)
+
+    async def _add_loan_account(self, character, balance: int) -> None:
+        account = await Account.objects.acreate(
+            character=character,
+            book=Account.Book.BANK,
+            account_type=Account.AccountType.ASSET,
+            name=f"Loan #{character.pk}",
+            balance=Decimal(balance),
+        )
+        self.fixtures.accounts.append(account.pk)
+
+    def test_ch_api_06_summary_values_are_character_scoped(self):
+        """CH-API-06: counts stay player-level; amounts follow the selection."""
+        response, foreign, beta_pk = asyncio.run(self._summary_character_body())
+        data = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(data["characters"], 2)
+        self.assertEqual(data["deliveries_30d"], 2)
+        self.assertEqual(data["loan_balance"], 5000)
+        self.assertTrue(data["is_gov_employee"])
+        self.assertEqual(data["character_id"], beta_pk)
+        self.assertEqual(data["character_name"], "Beta")
+        self.assertEqual(foreign.status_code, 403)
+        self.assertEqual(foreign.json(), {"error": "invalid_character"})
+
+    async def _summary_character_body(self):
+        player = await self._member()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        other = await self._other()
+        canary = await Character.objects.aget(player=other, name="Canary")
+        beta.gov_employee_until = timezone.now() + timedelta(days=1)
+        await beta.asave(update_fields=["gov_employee_until"])
+        await self._add_loan_account(alpha, 100)
+        await self._add_loan_account(beta, 5000)
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=alpha,
+            cargo_key=CargoKey.SmallBox,
+            quantity=1,
+            payment=10,
+        )
+        for _ in range(2):
+            await self.fixtures.add_delivery(
+                timestamp=timezone.now(),
+                character=beta,
+                cargo_key=CargoKey.SmallBox,
+                quantity=1,
+                payment=10,
+            )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now() - timedelta(days=40),
+            character=beta,
+            cargo_key=CargoKey.SmallBox,
+            quantity=1,
+            payment=10,
+        )
+        response = await self._get(f"/summary?character_id={beta.pk}", player)
+        foreign = await self._get(f"/summary?character_id={canary.pk}", player)
+        return response, foreign, beta.pk
+
+    def test_ch_api_07_summary_omission_falls_back_to_primary(self):
+        """CH-API-07: an omitted id keeps the old primary-character behaviour."""
+        response, alpha_pk = asyncio.run(self._summary_fallback_body())
+        data = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(data["characters"], 2)
+        self.assertEqual(data["deliveries_30d"], 1)
+        self.assertEqual(data["loan_balance"], 100)
+        self.assertFalse(data["is_gov_employee"])
+        self.assertEqual(data["character_id"], alpha_pk)
+        self.assertEqual(data["character_name"], "Alpha")
+
+    async def _summary_fallback_body(self):
+        player = await self._member()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        beta.gov_employee_until = timezone.now() + timedelta(days=1)
+        await beta.asave(update_fields=["gov_employee_until"])
+        await self._add_loan_account(alpha, 100)
+        await self._add_loan_account(beta, 5000)
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=alpha,
+            cargo_key=CargoKey.SmallBox,
+            quantity=1,
+            payment=10,
+        )
+        for _ in range(3):
+            await self.fixtures.add_delivery(
+                timestamp=timezone.now(),
+                character=beta,
+                cargo_key=CargoKey.SmallBox,
+                quantity=1,
+                payment=10,
+            )
+        return await self._get("/summary", player), alpha.pk
 
     def test_web_panel_map_has_only_read_only_commands(self):
         """CMD-U-01: no mutating command can advertise a web badge."""

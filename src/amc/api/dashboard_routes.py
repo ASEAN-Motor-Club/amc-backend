@@ -63,13 +63,19 @@ async def _require_member(request) -> tuple[DashboardUser | None, str | None]:
     return user, None
 
 
-async def _primary_character(player):
-    """The player's first linked character (bank/gov data is per-character).
+async def _resolve_character(player, character_id: int | None):
+    """Resolve an explicitly chosen character, or the primary one.
 
-    Stable, player-scoped and deterministic: the in-game /bank and gov record
-    are character-level views, so the dashboard shows the primary character.
+    A caller may only ever select a character that belongs to the JWT player.
     """
-    return await player.characters.order_by("id").afirst()
+    if character_id is None:
+        return await player.characters.order_by("id").afirst()
+    return await player.characters.filter(pk=character_id).afirst()
+
+
+class CharacterContext(Schema):
+    character_id: int | None = None
+    character_name: str | None = None
 
 
 def _cargo_label(key: str | None) -> str:
@@ -135,7 +141,7 @@ class NplOut(Schema):
     required: int
 
 
-class BankResponse(Schema):
+class BankResponse(CharacterContext):
     balance: int
     loan_balance: int
     max_loan: int
@@ -154,13 +160,17 @@ class BankResponse(Schema):
     auth=DashboardJWTBearer(),
     summary="Current player's bank account (read-only)",
 )
-async def bank(request):
-    """Mirror the in-game /bank view for the signed-in member only."""
+async def bank(request, character_id: int | None = Query(None)):
+    """Mirror the in-game /bank view for the signed-in member's character."""
     user, error = await _require_member(request)
     if error:
         return 403, {"error": error}
     player = user.player
     assert player is not None
+
+    character = await _resolve_character(player, character_id)
+    if character is None and character_id is not None:
+        return 403, {"error": "invalid_character"}
 
     from amc.subsidies import DEFAULT_SAVING_RATE
     from amc_finance.loans import (
@@ -172,9 +182,10 @@ async def bank(request):
     )
     from amc_finance.models import Account, BankPolicy, LedgerEntry
 
-    character = await _primary_character(player)
     if character is None:
         return {
+            "character_id": None,
+            "character_name": None,
             "balance": 0,
             "loan_balance": 0,
             "max_loan": 0,
@@ -223,6 +234,8 @@ async def bank(request):
         }
 
     return {
+        "character_id": character.pk,
+        "character_name": character.name,
         "balance": balance,
         "loan_balance": loan_balance,
         "max_loan": int(max_loan),
@@ -263,7 +276,7 @@ class DeliveryTotals(Schema):
     quantity: int
 
 
-class DeliveriesResponse(Schema):
+class DeliveriesResponse(CharacterContext):
     days: int
     limit: int
     totals: DeliveryTotals
@@ -280,13 +293,18 @@ async def deliveries(
     request,
     days: int = Query(30),
     limit: int = Query(50),
+    character_id: int | None = Query(None),
 ):
-    """Return this player's deliveries in a bounded time window."""
+    """Return the selected character's deliveries in a bounded time window."""
     user, error = await _require_member(request)
     if error:
         return 403, {"error": error}
     player = user.player
     assert player is not None
+
+    character = await _resolve_character(player, character_id)
+    if character is None:
+        return 403, {"error": "invalid_character"}
 
     from amc.models import Delivery
 
@@ -294,7 +312,7 @@ async def deliveries(
     limit = _clamp(limit, 1, MAX_LIMIT)
     cutoff = timezone.now() - timedelta(days=days)
     window = Delivery.objects.filter(
-        character__player=player, timestamp__gte=cutoff
+        character=character, timestamp__gte=cutoff
     ).select_related("character", "job", "sender_point", "destination_point")
 
     totals = await window.aaggregate(
@@ -322,6 +340,8 @@ async def deliveries(
         async for row in window.order_by("-timestamp")[:limit]
     ]
     return {
+        "character_id": character.pk,
+        "character_name": character.name,
         "days": days,
         "limit": limit,
         "totals": {
@@ -363,7 +383,7 @@ class HistoryJobOut(Schema):
     bonus_multiplier: float
 
 
-class JobsResponse(Schema):
+class JobsResponse(CharacterContext):
     active: list[ActiveJobOut]
     history: list[HistoryJobOut]
 
@@ -374,7 +394,7 @@ class JobsResponse(Schema):
     auth=DashboardJWTBearer(),
     summary="Active jobs and this player's completed-job contributions",
 )
-async def jobs(request):
+async def jobs(request, character_id: int | None = Query(None)):
     """List active jobs plus the member's own per-job contributions."""
     user, error = await _require_member(request)
     if error:
@@ -382,10 +402,15 @@ async def jobs(request):
     player = user.player
     assert player is not None
 
+    character = await _resolve_character(player, character_id)
+    if character is None and character_id is not None:
+        return 403, {"error": "invalid_character"}
+
     from amc.models import Delivery, DeliveryJob
 
     now = timezone.now()
     active = []
+    # Server-wide state; not character-scoped.
     async for job in (
         DeliveryJob.objects.filter(
             quantity_fulfilled__lt=F("quantity_requested"),
@@ -422,11 +447,11 @@ async def jobs(request):
             }
         )
 
-    # One ordered query for this player's contributions, grouped per job in
+    # One ordered query for this character's contributions, grouped per job in
     # Python. No per-job queries: JOB-I-02 pins that this stays N+1-free.
     history_by_job: dict[int, dict] = {}
     async for delivery in (
-        Delivery.objects.filter(character__player=player, job__isnull=False)
+        Delivery.objects.filter(character=character, job__isnull=False)
         .select_related("job")
         .order_by("-timestamp")
     ):
@@ -452,7 +477,12 @@ async def jobs(request):
         entry["payment"] += delivery.payment
         entry["subsidy"] += delivery.subsidy
 
-    return {"active": active, "history": list(history_by_job.values())}
+    return {
+        "character_id": character.pk if character else None,
+        "character_name": character.name if character else None,
+        "active": active,
+        "history": list(history_by_job.values()),
+    }
 
 
 # --- Government employee record -------------------------------------------
@@ -468,7 +498,7 @@ class GovEvent(Schema):
     contribution: int
 
 
-class GovResponse(Schema):
+class GovResponse(CharacterContext):
     is_employee: bool
     until: datetime | None = None
     contributions: int
@@ -497,7 +527,7 @@ def _month_keys(now: datetime, count: int = 12) -> list[str]:
     auth=DashboardJWTBearer(),
     summary="Current player's government-employee record",
 )
-async def gov(request):
+async def gov(request, character_id: int | None = Query(None)):
     """Return the member's own gov status; inactive is a valid 200 state."""
     user, error = await _require_member(request)
     if error:
@@ -505,13 +535,19 @@ async def gov(request):
     player = user.player
     assert player is not None
 
+    character = await _resolve_character(player, character_id)
+    if character is None and character_id is not None:
+        return 403, {"error": "invalid_character"}
+
     from amc.gov_employee import calculate_gov_level
     from amc.models import GovContributionLog
 
-    character = await _primary_character(player)
+    # Zero state only when the player has no linked characters at all.
     if character is None:
         keys = _month_keys(timezone.now())
         return {
+            "character_id": None,
+            "character_name": None,
             "is_employee": False,
             "until": None,
             "contributions": 0,
@@ -550,6 +586,8 @@ async def gov(request):
     ]
     contributions = character.gov_employee_contributions
     return {
+        "character_id": character.pk,
+        "character_name": character.name,
         "is_employee": bool(character.is_gov_employee),
         "until": character.gov_employee_until,
         "contributions": contributions,
@@ -566,7 +604,7 @@ async def gov(request):
 # --- Overview -------------------------------------------------------------
 
 
-class SummaryResponse(Schema):
+class SummaryResponse(CharacterContext):
     characters: int
     deliveries_30d: int
     active_jobs: int
@@ -580,7 +618,7 @@ class SummaryResponse(Schema):
     auth=DashboardJWTBearer(),
     summary="Small, player-scoped overview counts",
 )
-async def summary(request):
+async def summary(request, character_id: int | None = Query(None)):
     """Bounded counts for the overview; never fans out to feature endpoints."""
     user, error = await _require_member(request)
     if error:
@@ -588,15 +626,21 @@ async def summary(request):
     player = user.player
     assert player is not None
 
+    character = await _resolve_character(player, character_id)
+    if character is None and character_id is not None:
+        return 403, {"error": "invalid_character"}
+
     from amc.models import Character, Delivery, DeliveryJob
     from amc_finance.loans import get_player_loan_balance
 
     now = timezone.now()
-    character = await _primary_character(player)
     return {
+        "character_id": character.pk if character else None,
+        "character_name": character.name if character else None,
+        # Player-level count: the selector loads the same list from /me.
         "characters": await Character.objects.filter(player=player).acount(),
         "deliveries_30d": await Delivery.objects.filter(
-            character__player=player,
+            character=character,
             timestamp__gte=now - timedelta(days=30),
         ).acount(),
         # Public server state (the same list /jobs shows), not another
