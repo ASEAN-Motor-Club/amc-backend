@@ -5,13 +5,29 @@ and every handler shares the same membership guard. This router has no write
 routes; state-changing commands stay out of v1.
 """
 
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone as dt_timezone
+from decimal import Decimal
+from zoneinfo import ZoneInfo
 
-from ninja import Router, Schema
+from asgiref.sync import sync_to_async
+from django.db.models import Count, F, Sum
+from django.db.models.functions import TruncMonth
+from django.utils import timezone
+from ninja import Query, Router, Schema
 
 from amc_backend.dashboard_auth import DashboardJWTBearer, DashboardUser
 
 dashboard_router = Router(tags=["dashboard"])
+
+BANGKOK = ZoneInfo("Asia/Bangkok")
+MAX_DAYS = 365
+MAX_LIMIT = 200
+# Only read-only commands that have a feature page get a web badge. Anything
+# mutating (/withdraw, /donate, /tp*, admin, ...) stays in-game only.
+WEB_PANEL: dict[str, str] = {
+    "/bank": "/dashboard/bank",
+    "/jobs": "/dashboard/jobs",
+}
 
 
 class CharacterSummary(Schema):
@@ -47,6 +63,28 @@ async def _require_member(request) -> tuple[DashboardUser | None, str | None]:
     return user, None
 
 
+async def _primary_character(player):
+    """The player's first linked character (bank/gov data is per-character).
+
+    Stable, player-scoped and deterministic: the in-game /bank and gov record
+    are character-level views, so the dashboard shows the primary character.
+    """
+    return await player.characters.order_by("id").afirst()
+
+
+def _cargo_label(key: str | None) -> str:
+    """Display label for a cargo key; never return the raw internal key."""
+    if not key:
+        return ""
+    from amc.enums import CargoKey
+
+    return dict(CargoKey.choices).get(key, "Unknown cargo")
+
+
+def _clamp(value: int, low: int, high: int) -> int:
+    return max(low, min(high, value))
+
+
 @dashboard_router.get(
     "/me",
     response={200: MeResponse, 403: ErrorResponse},
@@ -78,4 +116,544 @@ async def me(request):
         "verified": player.verified,
         "member": user.member,
         "characters": characters,
+    }
+
+
+# --- Bank -----------------------------------------------------------------
+
+
+class LedgerEntryOut(Schema):
+    date: date
+    description: str
+    amount: int
+
+
+class NplOut(Schema):
+    period_days: int
+    is_npl: bool
+    repaid: int
+    required: int
+
+
+class BankResponse(Schema):
+    balance: int
+    loan_balance: int
+    max_loan: int
+    max_loan_reason: str | None = None
+    credit_score: int
+    credit_label: str
+    saving_rate: float
+    npl: NplOut | None = None
+    ledger: list[LedgerEntryOut]
+    interest_rate: float
+
+
+@dashboard_router.get(
+    "/bank",
+    response={200: BankResponse, 403: ErrorResponse},
+    auth=DashboardJWTBearer(),
+    summary="Current player's bank account (read-only)",
+)
+async def bank(request):
+    """Mirror the in-game /bank view for the signed-in member only."""
+    user, error = await _require_member(request)
+    if error:
+        return 403, {"error": error}
+    player = user.player
+    assert player is not None
+
+    from amc.subsidies import DEFAULT_SAVING_RATE
+    from amc_finance.loans import (
+        get_character_max_loan,
+        get_character_npl_status,
+        get_credit_score_label,
+        get_player_bank_balance,
+        get_player_loan_balance,
+    )
+    from amc_finance.models import Account, BankPolicy, LedgerEntry
+
+    character = await _primary_character(player)
+    if character is None:
+        return {
+            "balance": 0,
+            "loan_balance": 0,
+            "max_loan": 0,
+            "max_loan_reason": None,
+            "credit_score": 0,
+            "credit_label": get_credit_score_label(0),
+            "saving_rate": float(DEFAULT_SAVING_RATE),
+            "npl": None,
+            "ledger": [],
+            "interest_rate": float(
+                await sync_to_async(BankPolicy.get_daily_interest_rate)()
+            ),
+        }
+
+    balance = int(await get_player_bank_balance(character))
+    loan_balance = int(await get_player_loan_balance(character))
+    max_loan, reason = await get_character_max_loan(character)
+    npl_status = await get_character_npl_status(character)
+    saving_rate = (
+        character.saving_rate
+        if character.saving_rate is not None
+        else Decimal(DEFAULT_SAVING_RATE)
+    )
+
+    ledger = [
+        {
+            "date": row.journal_entry.date,
+            "description": row.journal_entry.description,
+            "amount": int(row.credit - row.debit),
+        }
+        async for row in LedgerEntry.objects.filter(
+            account__character=character,
+            account__book=Account.Book.BANK,
+        )
+        .select_related("journal_entry")
+        .order_by("-journal_entry__created_at")[:10]
+    ]
+
+    npl = None
+    if npl_status:
+        npl = {
+            "period_days": npl_status["period_days"],
+            "is_npl": bool(npl_status["is_npl"]),
+            "repaid": int(npl_status["total_repaid_in_period"]),
+            "required": int(npl_status["min_required_repayment"]),
+        }
+
+    return {
+        "balance": balance,
+        "loan_balance": loan_balance,
+        "max_loan": int(max_loan),
+        "max_loan_reason": str(reason) if reason is not None else None,
+        "credit_score": character.credit_score,
+        "credit_label": get_credit_score_label(character.credit_score),
+        "saving_rate": float(saving_rate),
+        "npl": npl,
+        "ledger": ledger,
+        # Live policy value (fraction): the /bank chat string hardcodes 2.2%.
+        "interest_rate": float(
+            await sync_to_async(BankPolicy.get_daily_interest_rate)()
+        ),
+    }
+
+
+# --- Deliveries -----------------------------------------------------------
+
+
+class DeliveryOut(Schema):
+    timestamp: datetime
+    character: str | None = None
+    cargo: str
+    quantity: int
+    payment: int
+    subsidy: int
+    rp_mode: bool
+    sender: str | None = None
+    destination: str | None = None
+    job_id: int | None = None
+    job_name: str | None = None
+
+
+class DeliveryTotals(Schema):
+    count: int
+    payment: int
+    subsidy: int
+    quantity: int
+
+
+class DeliveriesResponse(Schema):
+    days: int
+    limit: int
+    totals: DeliveryTotals
+    deliveries: list[DeliveryOut]
+
+
+@dashboard_router.get(
+    "/deliveries",
+    response={200: DeliveriesResponse, 403: ErrorResponse},
+    auth=DashboardJWTBearer(),
+    summary="Current player's delivery history and window totals",
+)
+async def deliveries(
+    request,
+    days: int = Query(30),
+    limit: int = Query(50),
+):
+    """Return this player's deliveries in a bounded time window."""
+    user, error = await _require_member(request)
+    if error:
+        return 403, {"error": error}
+    player = user.player
+    assert player is not None
+
+    from amc.models import Delivery
+
+    days = _clamp(days, 1, MAX_DAYS)
+    limit = _clamp(limit, 1, MAX_LIMIT)
+    cutoff = timezone.now() - timedelta(days=days)
+    window = Delivery.objects.filter(
+        character__player=player, timestamp__gte=cutoff
+    ).select_related("character", "job", "sender_point", "destination_point")
+
+    totals = await window.aaggregate(
+        count=Count("pk"),
+        payment=Sum("payment"),
+        subsidy=Sum("subsidy"),
+        quantity=Sum("quantity"),
+    )
+    rows = [
+        {
+            "timestamp": row.timestamp,
+            "character": row.character.name if row.character_id else None,
+            "cargo": _cargo_label(row.cargo_key),
+            "quantity": row.quantity,
+            "payment": row.payment,
+            "subsidy": row.subsidy,
+            "rp_mode": row.rp_mode,
+            "sender": row.sender_point.name if row.sender_point_id else None,
+            "destination": (
+                row.destination_point.name if row.destination_point_id else None
+            ),
+            "job_id": row.job_id,
+            "job_name": row.job.name if row.job_id else None,
+        }
+        async for row in window.order_by("-timestamp")[:limit]
+    ]
+    return {
+        "days": days,
+        "limit": limit,
+        "totals": {
+            "count": totals["count"] or 0,
+            "payment": totals["payment"] or 0,
+            "subsidy": totals["subsidy"] or 0,
+            "quantity": totals["quantity"] or 0,
+        },
+        "deliveries": rows,
+    }
+
+
+# --- Jobs -----------------------------------------------------------------
+
+
+class ActiveJobOut(Schema):
+    id: int
+    name: str | None = None
+    quantity_requested: int
+    quantity_fulfilled: int
+    fulfilled: bool
+    expired_at: datetime | None = None
+    completion_bonus: int
+    bonus_multiplier: float
+    cargos: list[str]
+    source_points: list[str]
+    destination_points: list[str]
+    description: str | None = None
+
+
+class HistoryJobOut(Schema):
+    id: int
+    name: str | None = None
+    latest_timestamp: datetime
+    fulfilled: int
+    payment: int
+    subsidy: int
+    completion_bonus: int
+    bonus_multiplier: float
+
+
+class JobsResponse(Schema):
+    active: list[ActiveJobOut]
+    history: list[HistoryJobOut]
+
+
+@dashboard_router.get(
+    "/jobs",
+    response={200: JobsResponse, 403: ErrorResponse},
+    auth=DashboardJWTBearer(),
+    summary="Active jobs and this player's completed-job contributions",
+)
+async def jobs(request):
+    """List active jobs plus the member's own per-job contributions."""
+    user, error = await _require_member(request)
+    if error:
+        return 403, {"error": error}
+    player = user.player
+    assert player is not None
+
+    from amc.models import Delivery, DeliveryJob
+
+    now = timezone.now()
+    active = []
+    async for job in (
+        DeliveryJob.objects.filter(
+            quantity_fulfilled__lt=F("quantity_requested"),
+            expired_at__gte=now,
+        )
+        .prefetch_related("source_points", "destination_points", "cargos")
+        .order_by("id")[:MAX_LIMIT]
+    ):
+        cargos = [
+            cargo.label if cargo.label else _cargo_label(cargo.key)
+            async for cargo in job.cargos.all()
+        ]
+        if not cargos and job.cargo_key:
+            cargos = [_cargo_label(job.cargo_key)]
+        active.append(
+            {
+                "id": job.id,
+                "name": job.name,
+                "quantity_requested": job.quantity_requested,
+                "quantity_fulfilled": job.quantity_fulfilled,
+                "fulfilled": job.quantity_fulfilled >= job.quantity_requested,
+                "expired_at": job.expired_at,
+                "completion_bonus": job.completion_bonus,
+                # Real field: the public webui endpoint hardcodes this to 0.
+                "bonus_multiplier": job.bonus_multiplier,
+                "cargos": cargos,
+                "source_points": [
+                    point.name async for point in job.source_points.all()
+                ],
+                "destination_points": [
+                    point.name async for point in job.destination_points.all()
+                ],
+                "description": job.description,
+            }
+        )
+
+    # One ordered query for this player's contributions, grouped per job in
+    # Python. No per-job queries: JOB-I-02 pins that this stays N+1-free.
+    history_by_job: dict[int, dict] = {}
+    async for delivery in (
+        Delivery.objects.filter(character__player=player, job__isnull=False)
+        .select_related("job")
+        .order_by("-timestamp")
+    ):
+        job = delivery.job
+        if job is None:
+            continue
+        entry = history_by_job.get(job.id)
+        if entry is None:
+            if len(history_by_job) >= 50:
+                break
+            entry = {
+                "id": job.id,
+                "name": job.name,
+                "latest_timestamp": delivery.timestamp,
+                "fulfilled": 0,
+                "payment": 0,
+                "subsidy": 0,
+                "completion_bonus": job.completion_bonus,
+                "bonus_multiplier": job.bonus_multiplier,
+            }
+            history_by_job[job.id] = entry
+        entry["fulfilled"] += delivery.quantity
+        entry["payment"] += delivery.payment
+        entry["subsidy"] += delivery.subsidy
+
+    return {"active": active, "history": list(history_by_job.values())}
+
+
+# --- Government employee record -------------------------------------------
+
+
+class GovMonth(Schema):
+    month: str
+    contribution: int
+
+
+class GovEvent(Schema):
+    timestamp: datetime
+    contribution: int
+
+
+class GovResponse(Schema):
+    is_employee: bool
+    until: datetime | None = None
+    contributions: int
+    level: int
+    monthly: list[GovMonth]
+    recent: list[GovEvent]
+
+
+def _month_keys(now: datetime, count: int = 12) -> list[str]:
+    """The last `count` calendar months in Bangkok, oldest first."""
+    local = now.astimezone(BANGKOK)
+    keys: list[str] = []
+    year, month = local.year, local.month
+    for _ in range(count):
+        keys.append(f"{year:04d}-{month:02d}")
+        month -= 1
+        if month == 0:
+            year -= 1
+            month = 12
+    return list(reversed(keys))
+
+
+@dashboard_router.get(
+    "/gov",
+    response={200: GovResponse, 403: ErrorResponse},
+    auth=DashboardJWTBearer(),
+    summary="Current player's government-employee record",
+)
+async def gov(request):
+    """Return the member's own gov status; inactive is a valid 200 state."""
+    user, error = await _require_member(request)
+    if error:
+        return 403, {"error": error}
+    player = user.player
+    assert player is not None
+
+    from amc.gov_employee import calculate_gov_level
+    from amc.models import GovContributionLog
+
+    character = await _primary_character(player)
+    if character is None:
+        keys = _month_keys(timezone.now())
+        return {
+            "is_employee": False,
+            "until": None,
+            "contributions": 0,
+            "level": calculate_gov_level(0),
+            "monthly": [{"month": key, "contribution": 0} for key in keys],
+            "recent": [],
+        }
+
+    now = timezone.now()
+    keys = _month_keys(now)
+    first_year, first_month = (int(part) for part in keys[0].split("-"))
+    window_start = datetime(first_year, first_month, 1, tzinfo=BANGKOK).astimezone(
+        dt_timezone.utc
+    )
+    monthly_totals: dict[str, int] = {}
+    async for row in (
+        GovContributionLog.objects.filter(
+            character=character, timestamp__gte=window_start
+        )
+        .annotate(month=TruncMonth("timestamp", tzinfo=BANGKOK))
+        .values("month")
+        .annotate(total=Sum("contribution"))
+        .order_by("month")
+    ):
+        month_value = row["month"]
+        if month_value is not None:
+            monthly_totals[month_value.astimezone(BANGKOK).strftime("%Y-%m")] = int(
+                row["total"] or 0
+            )
+
+    recent = [
+        {"timestamp": row.timestamp, "contribution": row.contribution}
+        async for row in GovContributionLog.objects.filter(
+            character=character
+        ).order_by("-timestamp")[:10]
+    ]
+    contributions = character.gov_employee_contributions
+    return {
+        "is_employee": bool(character.is_gov_employee),
+        "until": character.gov_employee_until,
+        "contributions": contributions,
+        # Never surface the stored gov_employee_level: expiry resets it to 0
+        # while contributions (and therefore the real level) persist.
+        "level": calculate_gov_level(contributions),
+        "monthly": [
+            {"month": key, "contribution": monthly_totals.get(key, 0)} for key in keys
+        ],
+        "recent": recent,
+    }
+
+
+# --- Overview -------------------------------------------------------------
+
+
+class SummaryResponse(Schema):
+    characters: int
+    deliveries_30d: int
+    active_jobs: int
+    is_gov_employee: bool
+    loan_balance: int
+
+
+@dashboard_router.get(
+    "/summary",
+    response={200: SummaryResponse, 403: ErrorResponse},
+    auth=DashboardJWTBearer(),
+    summary="Small, player-scoped overview counts",
+)
+async def summary(request):
+    """Bounded counts for the overview; never fans out to feature endpoints."""
+    user, error = await _require_member(request)
+    if error:
+        return 403, {"error": error}
+    player = user.player
+    assert player is not None
+
+    from amc.models import Character, Delivery, DeliveryJob
+    from amc_finance.loans import get_player_loan_balance
+
+    now = timezone.now()
+    character = await _primary_character(player)
+    return {
+        "characters": await Character.objects.filter(player=player).acount(),
+        "deliveries_30d": await Delivery.objects.filter(
+            character__player=player,
+            timestamp__gte=now - timedelta(days=30),
+        ).acount(),
+        # Public server state (the same list /jobs shows), not another
+        # player's private data; a bounded count query, not a table scan.
+        "active_jobs": await DeliveryJob.objects.filter(
+            quantity_fulfilled__lt=F("quantity_requested"),
+            expired_at__gte=now,
+        ).acount(),
+        "is_gov_employee": bool(character and character.is_gov_employee),
+        "loan_balance": (
+            int(await get_player_loan_balance(character)) if character else 0
+        ),
+    }
+
+
+# --- Command catalogue ----------------------------------------------------
+
+
+class DashboardCommandOut(Schema):
+    command: str
+    aliases: list[str]
+    description: str
+    category: str
+    deprecated: bool
+    webPanel: str | None = None
+
+
+class CommandsResponse(Schema):
+    commands: list[DashboardCommandOut]
+
+
+@dashboard_router.get(
+    "/commands",
+    response={200: CommandsResponse, 403: ErrorResponse},
+    auth=DashboardJWTBearer(),
+    summary="Command catalogue with honest web-panel badges",
+)
+async def commands(request):
+    """Delegate to the live registry; only read-only commands get a badge."""
+    user, error = await _require_member(request)
+    if error:
+        return 403, {"error": error}
+
+    from django.utils.encoding import force_str
+
+    from amc.command_framework import registry
+
+    return {
+        "commands": [
+            {
+                "command": entry["name"],
+                "aliases": list(entry.get("aliases", [])),
+                "description": force_str(entry.get("description", "")),
+                "category": entry.get("category", "General"),
+                "deprecated": bool(entry.get("deprecated", False)),
+                "webPanel": WEB_PANEL.get(entry["name"]),
+            }
+            for entry in registry.commands
+        ]
     }
