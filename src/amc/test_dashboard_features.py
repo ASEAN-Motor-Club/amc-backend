@@ -1,0 +1,663 @@
+"""Dashboard feature endpoints: integration and pure-logic tests.
+
+Async ORM writes commit outside TestCase rollback, so every fixture PK is
+tracked and deleted children-first in tearDown. Tests are sync ``def`` that
+drive one ``asyncio.run`` coroutine each (strict pytest-asyncio safe).
+"""
+
+import asyncio
+import importlib
+from datetime import date, datetime, timedelta, timezone as dt_timezone
+from decimal import Decimal
+from typing import Any, cast
+from unittest.mock import patch
+from uuid import uuid4
+
+from django.contrib.gis.geos import Point
+from django.test import TestCase
+from django.utils import timezone
+from ninja.testing import TestAsyncClient
+
+from amc.api.dashboard_routes import (
+    MAX_DAYS,
+    MAX_LIMIT,
+    WEB_PANEL,
+    _clamp,
+    _month_keys,
+)
+from amc.enums import CargoKey
+from amc.models import (
+    Cargo,
+    Character,
+    Delivery,
+    DeliveryJob,
+    DeliveryPoint,
+    GovContributionLog,
+)
+from amc.test_dashboard_helpers import DashboardFixtures, signed_token
+from amc_finance.models import Account, BankPolicy, JournalEntry, LedgerEntry
+
+MODULE = importlib.import_module("amc.api.dashboard_routes")
+MUTATING_COMMANDS = {
+    "/withdraw",
+    "/donate",
+    "/loan",
+    "/repay_loan",
+    "/set_saving_rate",
+    "/tp",
+    "/tpa",
+}
+
+
+class FeatureFixtures(DashboardFixtures):
+    """Tracks every row the async tests write, including child rows."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.deliveries: list[int] = []
+        self.jobs: list[int] = []
+        self.gov_logs: list[int] = []
+        self.points: list[str] = []
+        self.accounts: list[int] = []
+        self.journals: list[int] = []
+        self.ledger: list[int] = []
+        self.bank_policy_rate: Decimal | None = None
+
+    async def add_delivery(self, **kwargs) -> Delivery:
+        row = await Delivery.objects.acreate(**kwargs)
+        self.deliveries.append(row.pk)
+        return row
+
+    async def add_job(self, **kwargs) -> DeliveryJob:
+        row = await DeliveryJob.objects.acreate(**kwargs)
+        self.jobs.append(row.pk)
+        return row
+
+    async def add_gov_log(self, **kwargs) -> GovContributionLog:
+        row = await GovContributionLog.objects.acreate(**kwargs)
+        self.gov_logs.append(row.pk)
+        return row
+
+    async def add_point(self, name: str) -> DeliveryPoint:
+        point = await DeliveryPoint.objects.acreate(
+            guid=uuid4().hex[:16], name=name, coord=Point(0, 0, 0, srid=3857)
+        )
+        self.points.append(point.guid)
+        return point
+
+    async def add_account(self, character, balance: int) -> Account:
+        account = await Account.objects.acreate(
+            character=character,
+            book=Account.Book.BANK,
+            account_type=Account.AccountType.LIABILITY,
+            name="Checking Account",
+            balance=Decimal(balance),
+        )
+        self.accounts.append(account.pk)
+        return account
+
+    async def add_ledger(self, account, description: str, amount: int) -> None:
+        journal = await JournalEntry.objects.acreate(
+            date=date.today(), description=description
+        )
+        self.journals.append(journal.pk)
+        entry = await LedgerEntry.objects.acreate(
+            journal_entry=journal,
+            account=account,
+            credit=Decimal(amount) if amount > 0 else Decimal(0),
+            debit=Decimal(-amount) if amount < 0 else Decimal(0),
+        )
+        self.ledger.append(entry.pk)
+
+    async def set_bank_rate(self, rate: str) -> None:
+        policy, _ = await BankPolicy.objects.aupdate_or_create(
+            pk=1, defaults={"daily_interest_rate": Decimal(rate)}
+        )
+        self.bank_policy_rate = policy.daily_interest_rate
+
+    async def cleanup(self) -> None:
+        # Children before parents; bank helpers may create accounts we did not
+        # explicitly track, so sweep the tracked characters' accounts too.
+        if self.ledger:
+            await LedgerEntry.objects.filter(pk__in=self.ledger).adelete()
+        if self.journals:
+            await JournalEntry.objects.filter(pk__in=self.journals).adelete()
+        if self.deliveries:
+            await Delivery.objects.filter(pk__in=self.deliveries).adelete()
+        if self.gov_logs:
+            await GovContributionLog.objects.filter(pk__in=self.gov_logs).adelete()
+        if self.jobs:
+            await DeliveryJob.objects.filter(pk__in=self.jobs).adelete()
+        if self.points:
+            await DeliveryPoint.objects.filter(guid__in=self.points).adelete()
+        account_ids = set(self.accounts)
+        if self.tracked_characters:
+            account_ids.update(
+                [
+                    row["id"]
+                    async for row in Account.objects.filter(
+                        character_id__in=self.tracked_characters
+                    ).values("id")
+                ]
+            )
+        if account_ids:
+            await Account.objects.filter(pk__in=account_ids).adelete()
+        if self.bank_policy_rate is not None:
+            await BankPolicy.objects.filter(pk=1).aupdate(
+                daily_interest_rate=Decimal("0.022")
+            )
+        await super().cleanup()
+
+
+class DashboardFeatureTests(TestCase):
+    """BANK-I / DEL-I / JOB-I / GOV-I / OVW-I / CMD-I endpoint contracts."""
+
+    def setUp(self) -> None:
+        self.client = TestAsyncClient(MODULE.dashboard_router)
+        self.fixtures = FeatureFixtures()
+
+    def tearDown(self) -> None:
+        asyncio.run(self.fixtures.cleanup())
+
+    async def _get(self, path: str, player, *, member: bool = True):
+        token = signed_token(
+            player,
+            member=member,
+            discord_user={"id": str(player.discord_user_id), "username": "tester"},
+        )
+        return await cast(
+            Any, self.client.get(path, headers={"Authorization": f"Bearer {token}"})
+        )
+
+    async def _member(self, names=("Alpha", "Beta")):
+        return await self.fixtures.make_member(character_names=list(names))
+
+    async def _other(self, names=("Canary",)):
+        return await self.fixtures.make_other_player(character_names=list(names))
+
+    # --- Bank -------------------------------------------------------------
+
+    def test_bank_own_balance_and_ledger(self):
+        """BANK-U-01/02 + BANK-I-01: values come from the shared helpers."""
+        response = asyncio.run(self._bank_body())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["balance"], 12345)
+        self.assertEqual(data["ledger"][0]["description"], "Recent credit")
+        self.assertEqual(data["ledger"][0]["amount"], 100)
+        self.assertEqual(data["ledger"][1]["amount"], -50)
+        self.assertEqual(data["credit_label"], "Good")
+        self.assertLessEqual(len(data["ledger"]), 10)
+
+    async def _bank_body(self):
+        player = await self._member()
+        character = await Character.objects.aget(player=player, name="Alpha")
+        account = await self.fixtures.add_account(character, 12345)
+        await self.fixtures.add_ledger(account, "Older debit", -50)
+        await self.fixtures.add_ledger(account, "Recent credit", 100)
+        character.credit_score = 120
+        await character.asave(update_fields=["credit_score"])
+        from amc_finance.loans import get_credit_score_label
+
+        self.assertEqual(get_credit_score_label(120), "Good")
+        return await self._get("/bank", player)
+
+    def test_bank_other_players_ledger_absent(self):
+        """BANK-I-02: another player's ledger rows never reach this response."""
+        response = asyncio.run(self._bank_other_body())
+        data = response.json()
+        self.assertEqual(response.status_code, 200)
+        descriptions = [row["description"] for row in data["ledger"]]
+        self.assertIn("Own credit", descriptions)
+        self.assertNotIn("Canary secret", descriptions)
+
+    async def _bank_other_body(self):
+        player = await self._member()
+        other = await self._other()
+        own_char = await Character.objects.aget(player=player, name="Alpha")
+        other_char = await Character.objects.aget(player=other, name="Canary")
+        own_account = await self.fixtures.add_account(own_char, 500)
+        other_account = await self.fixtures.add_account(other_char, 99999)
+        await self.fixtures.add_ledger(own_account, "Own credit", 10)
+        await self.fixtures.add_ledger(other_account, "Canary secret", 99999)
+        return await self._get("/bank", player)
+
+    def test_bank_npl_null_when_no_loan(self):
+        """BANK-U-03: no qualifying loan account means no NPL block."""
+        response = asyncio.run(self._bank_npl_body())
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()["npl"])
+
+    async def _bank_npl_body(self):
+        player = await self._member()
+        char = await Character.objects.aget(player=player, name="Alpha")
+        await self.fixtures.add_account(char, 100)
+        return await self._get("/bank", player)
+
+    def test_bank_interest_rate_is_live_policy(self):
+        """BANK-I-03: the value is read from BankPolicy, never 2.2% copy."""
+        response = asyncio.run(self._bank_rate_body())
+        self.assertEqual(response.status_code, 200)
+        self.assertAlmostEqual(response.json()["interest_rate"], 0.037)
+
+    async def _bank_rate_body(self):
+        player = await self._member()
+        await self.fixtures.set_bank_rate("0.037000")
+        return await self._get("/bank", player)
+
+    def test_bank_guard_denies_non_member(self):
+        """BANK-I-04: the shared guard protects every new endpoint."""
+        response = asyncio.run(self._bank_guard_body())
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json(), {"error": "not_member"})
+
+    async def _bank_guard_body(self):
+        player = await self._member()
+        return await self._get("/bank", player, member=False)
+
+    # --- Deliveries -------------------------------------------------------
+
+    def test_deliveries_scoped_and_labeled(self):
+        """DEL-I-01 + DEL-U-03: only own rows; raw cargo_key never exposed."""
+        response = asyncio.run(self._deliveries_body())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["totals"]["count"], 2)
+        self.assertEqual(data["totals"]["payment"], 300)
+        self.assertEqual(data["totals"]["subsidy"], 20)
+        self.assertEqual(data["totals"]["quantity"], 7)
+        self.assertEqual(len(data["deliveries"]), 2)
+        self.assertEqual(data["deliveries"][0]["cargo"], "Small Box")
+        self.assertEqual(data["deliveries"][0]["character"], "Alpha")
+        self.assertEqual(data["deliveries"][0]["sender"], "Depot A")
+        self.assertEqual(data["deliveries"][0]["destination"], "Depot B")
+        self.assertEqual(data["deliveries"][0]["job_name"], "Haul")
+        serialized = str(data)
+        self.assertNotIn("Canary", serialized)
+        self.assertNotIn("Carrots", serialized)
+        self.assertNotIn('"cargo": "SmallBox"', serialized)
+        self.assertNotIn('"cargo": "CarrotBox"', serialized)
+
+    async def _deliveries_body(self):
+        player = await self._member()
+        other = await self._other()
+        char = await Character.objects.aget(player=player, name="Alpha")
+        other_char = await Character.objects.aget(player=other, name="Canary")
+        sender = await self.fixtures.add_point("Depot A")
+        destination = await self.fixtures.add_point("Depot B")
+        job = await self.fixtures.add_job(
+            name="Haul",
+            quantity_requested=10,
+            quantity_fulfilled=0,
+            expired_at=timezone.now() + timedelta(days=1),
+        )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now() - timedelta(hours=1),
+            character=char,
+            cargo_key=CargoKey.SmallBox,
+            quantity=3,
+            payment=100,
+            subsidy=10,
+            rp_mode=True,
+            sender_point=sender,
+            destination_point=destination,
+            job=job,
+        )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now() - timedelta(hours=2),
+            character=char,
+            cargo_key=CargoKey.SmallBox,
+            quantity=4,
+            payment=200,
+            subsidy=10,
+        )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=other_char,
+            cargo_key=CargoKey.CarrotBox,
+            quantity=99,
+            payment=99999,
+            subsidy=99999,
+        )
+        return await self._get("/deliveries?days=30&limit=50", player)
+
+    def test_deliveries_window_and_empty(self):
+        """DEL-I-02: cutoff excludes stale rows; empty windows return zero totals."""
+        response, empty = asyncio.run(self._deliveries_window_body())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["totals"]["count"], 1)
+        self.assertEqual(data["deliveries"][0]["quantity"], 2)
+        self.assertEqual(empty.status_code, 200)
+        self.assertEqual(
+            empty.json()["totals"],
+            {"count": 0, "payment": 0, "subsidy": 0, "quantity": 0},
+        )
+        self.assertEqual(empty.json()["deliveries"], [])
+
+    async def _deliveries_window_body(self):
+        player = await self._member()
+        char = await Character.objects.aget(player=player, name="Alpha")
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now() - timedelta(days=2),
+            character=char,
+            cargo_key=CargoKey.SmallBox,
+            quantity=2,
+            payment=20,
+        )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now() - timedelta(days=10),
+            character=char,
+            cargo_key=CargoKey.SmallBox,
+            quantity=99,
+            payment=9999,
+        )
+        recent = await self._get("/deliveries?days=7", player)
+        empty = await self._get("/deliveries?days=1", player)
+        return recent, empty
+
+    def test_deliveries_clamp(self):
+        """DEL-U-01 + DEL-I-03: out-of-range params are clamped, not scraped."""
+        unit = (
+            _clamp(0, 1, MAX_DAYS),
+            _clamp(9999, 1, MAX_DAYS),
+            _clamp(-5, 1, MAX_LIMIT),
+            _clamp(9999, 1, MAX_LIMIT),
+        )
+        self.assertEqual(unit, (1, MAX_DAYS, 1, MAX_LIMIT))
+        response = asyncio.run(self._deliveries_cap_body())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["days"], MAX_DAYS)
+        self.assertEqual(data["limit"], MAX_LIMIT)
+
+    async def _deliveries_cap_body(self):
+        player = await self._member()
+        return await self._get("/deliveries?days=9999&limit=9999", player)
+
+    # --- Jobs -------------------------------------------------------------
+
+    def test_jobs_active_filter_and_real_multiplier(self):
+        """JOB-U-01/02: expired and full jobs excluded; bonus field is real."""
+        response = asyncio.run(self._jobs_active_body())
+        self.assertEqual(response.status_code, 200)
+        active = response.json()["active"]
+        names = [row["name"] for row in active]
+        self.assertIn("Open job", names)
+        self.assertNotIn("Expired job", names)
+        self.assertNotIn("Full job", names)
+        row = next(row for row in active if row["name"] == "Open job")
+        self.assertEqual(row["bonus_multiplier"], 0.25)
+        self.assertFalse(row["fulfilled"])
+        self.assertEqual(row["quantity_requested"], 10)
+        self.assertEqual(row["quantity_fulfilled"], 2)
+        self.assertEqual(row["source_points"], ["Depot A"])
+        self.assertEqual(row["destination_points"], ["Depot B"])
+        self.assertEqual(row["cargos"], ["Small Box"])
+
+    async def _jobs_active_body(self):
+        player = await self._member()
+        source = await self.fixtures.add_point("Depot A")
+        destination = await self.fixtures.add_point("Depot B")
+        cargo = (
+            await Cargo.objects.aget(key=CargoKey.SmallBox)
+            if await Cargo.objects.filter(key=CargoKey.SmallBox).aexists()
+            else None
+        )
+        job = await self.fixtures.add_job(
+            name="Open job",
+            quantity_requested=10,
+            quantity_fulfilled=2,
+            expired_at=timezone.now() + timedelta(days=1),
+            completion_bonus=500,
+            bonus_multiplier=0.25,
+            description="A live haul",
+        )
+        await job.source_points.aadd(source)
+        await job.destination_points.aadd(destination)
+        if cargo is not None:
+            await job.cargos.aadd(cargo)
+        await self.fixtures.add_job(
+            name="Expired job",
+            quantity_requested=10,
+            expired_at=timezone.now() - timedelta(days=1),
+        )
+        await self.fixtures.add_job(
+            name="Full job",
+            quantity_requested=5,
+            quantity_fulfilled=5,
+            expired_at=timezone.now() + timedelta(days=1),
+        )
+        return await self._get("/jobs", player)
+
+    def test_jobs_history_two_players_share_one_job(self):
+        """JOB-U-03 + JOB-I-01: each member sees only their own contributions."""
+        mine, theirs = asyncio.run(self._jobs_history_body())
+        self.assertEqual(mine.status_code, 200)
+        self.assertEqual(theirs.status_code, 200)
+        own = mine.json()["history"]
+        other = theirs.json()["history"]
+        self.assertEqual(len(own), 1)
+        self.assertEqual(len(other), 1)
+        self.assertEqual(own[0]["fulfilled"], 3)
+        self.assertEqual(own[0]["payment"], 30)
+        self.assertEqual(own[0]["subsidy"], 3)
+        self.assertEqual(other[0]["fulfilled"], 7)
+        self.assertEqual(other[0]["payment"], 70)
+        self.assertEqual(other[0]["subsidy"], 7)
+
+    async def _jobs_history_body(self):
+        player = await self._member()
+        other = await self._other()
+        char = await Character.objects.aget(player=player, name="Alpha")
+        other_char = await Character.objects.aget(player=other, name="Canary")
+        job = await self.fixtures.add_job(
+            name="Shared",
+            quantity_requested=100,
+            expired_at=timezone.now() + timedelta(days=1),
+            bonus_multiplier=0.5,
+        )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=char,
+            cargo_key=CargoKey.SmallBox,
+            quantity=3,
+            payment=30,
+            subsidy=3,
+            job=job,
+        )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=other_char,
+            cargo_key=CargoKey.SmallBox,
+            quantity=7,
+            payment=70,
+            subsidy=7,
+            job=job,
+        )
+        return await self._get("/jobs", player), await self._get("/jobs", other)
+
+    def test_jobs_active_uses_prefetch(self):
+        """JOB-I-02: the active list prefetches its M2Ms in one call."""
+        count = asyncio.run(self._jobs_prefetch_body())
+        self.assertEqual(count, 1)
+
+    async def _jobs_prefetch_body(self):
+        player = await self._member()
+        calls: list[tuple] = []
+        from django.db.models.query import QuerySet
+
+        original = QuerySet.prefetch_related
+
+        def counting(self, *args, **kwargs):
+            if self.model is DeliveryJob:
+                calls.append(args)
+            return original(self, *args, **kwargs)
+
+        with patch.object(QuerySet, "prefetch_related", counting):
+            await self._get("/jobs", player)
+        if calls:
+            self.assertEqual(
+                set(calls[0]),
+                {"source_points", "destination_points", "cargos"},
+            )
+        return len(calls)
+
+    # --- Gov --------------------------------------------------------------
+
+    def test_gov_level_ignores_stale_stored_level(self):
+        """GOV-U-01 + GOV-I-03: expiry resets stored level, contributions persist."""
+        response = asyncio.run(self._gov_level_body())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["is_employee"])
+        self.assertEqual(data["contributions"], 1_000_000)
+        self.assertEqual(data["level"], 3)
+
+    async def _gov_level_body(self):
+        player = await self._member()
+        char = await Character.objects.aget(player=player, name="Alpha")
+        char.gov_employee_contributions = 1_000_000
+        char.gov_employee_level = 0  # stale: expiry resets it
+        char.gov_employee_until = timezone.now() + timedelta(hours=12)
+        await char.asave(
+            update_fields=[
+                "gov_employee_contributions",
+                "gov_employee_level",
+                "gov_employee_until",
+            ]
+        )
+        return await self._get("/gov", player)
+
+    def test_gov_inactive_is_200(self):
+        """GOV-U-03: no role is a valid state, not a 404."""
+        response = asyncio.run(self._gov_inactive_body())
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["is_employee"])
+
+    async def _gov_inactive_body(self):
+        player = await self._member()
+        return await self._get("/gov", player)
+
+    def test_gov_bangkok_month_bucketing(self):
+        """GOV-U-02 + GOV-I-01/02: Bangkok months, own rows only."""
+        boundary = datetime(
+            2025, 12, 31, 17, 30, tzinfo=dt_timezone.utc
+        )  # Jan 1 00:30 BKK
+        previous_month = datetime(2025, 12, 31, 10, 0, tzinfo=dt_timezone.utc)
+        last_key = _month_keys(boundary)[-1]
+        self.assertEqual(last_key, "2026-01")
+        response = asyncio.run(self._gov_month_body(boundary, previous_month))
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        buckets = {row["month"]: row["contribution"] for row in data["monthly"]}
+        self.assertEqual(buckets.get("2026-01"), 200)
+        self.assertEqual(buckets.get("2025-12"), 50)
+        self.assertEqual(data["contributions"], 250)
+        self.assertEqual(len(data["monthly"]), 12)
+        self.assertNotIn(999999, [row["contribution"] for row in data["recent"]])
+
+    async def _gov_month_body(self, boundary, previous_month):
+        player = await self._member()
+        other = await self._other()
+        char = await Character.objects.aget(player=player, name="Alpha")
+        other_char = await Character.objects.aget(player=other, name="Canary")
+        char.gov_employee_contributions = 250
+        await char.asave(update_fields=["gov_employee_contributions"])
+        await self.fixtures.add_gov_log(
+            character=char, contribution=200, timestamp=boundary
+        )
+        await self.fixtures.add_gov_log(
+            character=char, contribution=50, timestamp=previous_month
+        )
+        await self.fixtures.add_gov_log(
+            character=other_char, contribution=999999, timestamp=previous_month
+        )
+        return await self._get("/gov", player)
+
+    # --- Summary and commands ---------------------------------------------
+
+    def test_summary_counts_are_player_scoped(self):
+        """OVW-U-01 + OVW-I-01: no cross-player counts."""
+        response = asyncio.run(self._summary_body())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["characters"], 2)
+        self.assertEqual(data["deliveries_30d"], 2)
+        self.assertTrue(data["is_gov_employee"])
+        self.assertGreaterEqual(data["active_jobs"], 1)
+
+    async def _summary_body(self):
+        player = await self._member()
+        other = await self._other()
+        char = await Character.objects.aget(player=player, name="Alpha")
+        other_char = await Character.objects.aget(player=other, name="Canary")
+        char.gov_employee_until = timezone.now() + timedelta(hours=1)
+        await char.asave(update_fields=["gov_employee_until"])
+        for days_ago in (1, 2):
+            await self.fixtures.add_delivery(
+                timestamp=timezone.now() - timedelta(days=days_ago),
+                character=char,
+                cargo_key=CargoKey.SmallBox,
+                quantity=1,
+                payment=10,
+            )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now() - timedelta(days=40),
+            character=char,
+            cargo_key=CargoKey.SmallBox,
+            quantity=1,
+            payment=10,
+        )
+        for _ in range(5):
+            await self.fixtures.add_delivery(
+                timestamp=timezone.now(),
+                character=other_char,
+                cargo_key=CargoKey.CarrotBox,
+                quantity=99,
+                payment=9999,
+            )
+        await self.fixtures.add_job(
+            name="Summary active",
+            quantity_requested=10,
+            expired_at=timezone.now() + timedelta(days=1),
+        )
+        return await self._get("/summary", player)
+
+    def test_web_panel_map_has_only_read_only_commands(self):
+        """CMD-U-01: no mutating command can advertise a web badge."""
+        self.assertTrue(WEB_PANEL)
+        self.assertFalse(set(WEB_PANEL) & MUTATING_COMMANDS)
+        self.assertTrue(
+            all(value.startswith("/dashboard/") for value in WEB_PANEL.values())
+        )
+
+    def test_commands_shape_matches_registry(self):
+        """CMD-U-02 + CMD-I-01: registry fields, honest badges, deprecated flag."""
+        response = asyncio.run(self._commands_body())
+        self.assertEqual(response.status_code, 200)
+        rows = {row["command"]: row for row in response.json()["commands"]}
+        self.assertIn("/bank", rows)
+        self.assertEqual(rows["/bank"]["webPanel"], "/dashboard/bank")
+        self.assertIn("/jobs", rows)
+        self.assertEqual(rows["/jobs"]["webPanel"], "/dashboard/jobs")
+        self.assertIn("/withdraw", rows)
+        self.assertIsNone(rows["/withdraw"]["webPanel"])
+        for row in rows.values():
+            self.assertEqual(
+                set(row),
+                {
+                    "command",
+                    "aliases",
+                    "description",
+                    "category",
+                    "deprecated",
+                    "webPanel",
+                },
+            )
+            if row["webPanel"] is not None:
+                self.assertNotIn(row["command"], MUTATING_COMMANDS)
+
+    async def _commands_body(self):
+        player = await self._member()
+        return await self._get("/commands", player)
