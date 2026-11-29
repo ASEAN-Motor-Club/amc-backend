@@ -281,7 +281,7 @@ class DeliveryTotals(Schema):
     quantity: int
 
 
-class DeliveriesResponse(Schema):
+class DeliveriesResponse(CharacterContext):
     days: int
     limit: int
     totals: DeliveryTotals
@@ -298,13 +298,18 @@ async def deliveries(
     request,
     days: int = Query(30),
     limit: int = Query(50),
+    character_id: int | None = Query(None),
 ):
-    """Return this player's deliveries in a bounded time window."""
+    """Return the selected character's deliveries in a bounded time window."""
     user, error = await _require_member(request)
     if error:
         return 403, {"error": error}
     player = user.player
     assert player is not None
+
+    character = await _resolve_character(player, character_id)
+    if character is None:
+        return 403, {"error": "invalid_character"}
 
     from amc.models import Delivery
 
@@ -312,7 +317,7 @@ async def deliveries(
     limit = _clamp(limit, 1, MAX_LIMIT)
     cutoff = timezone.now() - timedelta(days=days)
     window = Delivery.objects.filter(
-        character__player=player, timestamp__gte=cutoff
+        character=character, timestamp__gte=cutoff
     ).select_related("character", "job", "sender_point", "destination_point")
 
     totals = await window.aaggregate(
@@ -340,6 +345,8 @@ async def deliveries(
         async for row in window.order_by("-timestamp")[:limit]
     ]
     return {
+        "character_id": character.pk,
+        "character_name": character.name,
         "days": days,
         "limit": limit,
         "totals": {

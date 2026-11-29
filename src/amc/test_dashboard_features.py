@@ -452,6 +452,49 @@ class DashboardFeatureTests(TestCase):
         player = await self._member()
         return await self._get("/deliveries?days=9999&limit=9999", player)
 
+    def test_ch_api_03_deliveries_scoped_to_selected_character(self):
+        """CH-API-03: only the selected character's rows and totals appear."""
+        response, foreign, beta_pk = asyncio.run(self._deliveries_character_body())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["character_id"], beta_pk)
+        self.assertEqual(data["character_name"], "Beta")
+        self.assertEqual(
+            data["totals"],
+            {"count": 1, "payment": 777, "subsidy": 7, "quantity": 4},
+        )
+        self.assertEqual(len(data["deliveries"]), 1)
+        self.assertEqual(data["deliveries"][0]["cargo"], "Small Box")
+        self.assertNotIn("Carrots", str(data))
+        self.assertEqual(foreign.status_code, 403)
+        self.assertEqual(foreign.json(), {"error": "invalid_character"})
+
+    async def _deliveries_character_body(self):
+        player = await self._member()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        other = await self._other()
+        canary = await Character.objects.aget(player=other, name="Canary")
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=alpha,
+            cargo_key=CargoKey.CarrotBox,
+            quantity=2,
+            payment=111,
+            subsidy=1,
+        )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=beta,
+            cargo_key=CargoKey.SmallBox,
+            quantity=4,
+            payment=777,
+            subsidy=7,
+        )
+        response = await self._get(f"/deliveries?character_id={beta.pk}", player)
+        foreign = await self._get(f"/deliveries?character_id={canary.pk}", player)
+        return response, foreign, beta.pk
+
     # --- Jobs -------------------------------------------------------------
 
     def test_jobs_active_filter_and_real_multiplier(self):
