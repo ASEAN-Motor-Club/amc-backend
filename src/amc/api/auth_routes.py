@@ -4,13 +4,16 @@ Endpoints for Discord Activity and Steam Login authentication flows.
 After successful auth, returns a JWT session token for subsequent API calls.
 """
 
+from django.conf import settings
 from ninja import Router, Schema
 
 from amc_backend.dashboard_auth import (
+    DISCOVERY_SCOPES,
     DashboardJWTBearer,
     DashboardUser,
     build_steam_openid_redirect_url,
     create_session_token,
+    dashboard_redirect_uri,
     discord_token_exchange,
     verify_steam_openid,
 )
@@ -25,6 +28,13 @@ auth_router = Router(tags=["auth"])
 
 class DiscordTokenRequest(Schema):
     code: str
+    redirect_uri: str | None = None
+
+
+class DiscordConfigResponse(Schema):
+    client_id: str | None = None
+    redirect_uri: str
+    scopes: list[str]
 
 
 class PlayerInfo(Schema):
@@ -60,6 +70,20 @@ class ErrorResponse(Schema):
 # ---------------------------------------------------------------------------
 
 
+@auth_router.get(
+    "/discord/config",
+    response={200: DiscordConfigResponse},
+    summary="Public OAuth2 client configuration for the website",
+)
+async def discord_config(request):
+    """Advertise the callback URI; the browser reads this instead of hardcoding it."""
+    return {
+        "client_id": settings.DASHBOARD_DISCORD_CLIENT_ID,
+        "redirect_uri": dashboard_redirect_uri(),
+        "scopes": list(DISCOVERY_SCOPES),
+    }
+
+
 @auth_router.post(
     "/discord/token",
     response={200: AuthResponse, 400: ErrorResponse},
@@ -70,11 +94,15 @@ async def discord_token(request, body: DiscordTokenRequest):
 
     The frontend calls this after SDK.authorize() returns a code.
     """
-    discord_user, player = await discord_token_exchange(body.code)
+    discord_user, player, is_member = await discord_token_exchange(
+        body.code, body.redirect_uri
+    )
     if discord_user is None:
         return 400, {"error": "token_exchange_failed"}
 
-    token = create_session_token(player, "discord", discord_user=discord_user)
+    token = create_session_token(
+        player, "discord", discord_user=discord_user, member=is_member
+    )
 
     result = {"session_token": token, "discord_user": discord_user}
     if player:

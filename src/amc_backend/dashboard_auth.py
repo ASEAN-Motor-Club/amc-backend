@@ -27,6 +27,13 @@ DISCORD_API = "https://discord.com/api/v10"
 _discord_user_cache: dict[str, tuple[dict, float]] = {}
 _CACHE_TTL = 300  # seconds
 
+DISCOVERY_SCOPES = ["identify", "guilds"]
+
+
+def dashboard_redirect_uri() -> str:
+    """The one redirect URI advertised to the browser OAuth2 flow."""
+    return f"{settings.DASHBOARD_PUBLIC_URL.rstrip('/')}/auth/callback"
+
 
 @dataclass
 class DashboardUser:
@@ -36,6 +43,7 @@ class DashboardUser:
     provider: str  # "discord" or "steam"
     discord_user: dict | None = None  # Discord user object (id, username, avatar)
     steam_id: int | None = None
+    member: bool = False
 
 
 class DashboardJWTBearer(HttpBearer):
@@ -64,6 +72,7 @@ class DashboardJWTBearer(HttpBearer):
             provider=provider,
             discord_user=payload.get("discord_user"),
             steam_id=payload.get("steam_id"),
+            member=bool(payload.get("member", False)),
         )
 
 
@@ -73,11 +82,13 @@ def create_session_token(
     *,
     discord_user: dict | None = None,
     steam_id: int | None = None,
+    member: bool = False,
 ) -> str:
     """Create a signed JWT session token."""
     payload = {
         "provider": provider,
         "player_id": player.unique_id if player else None,
+        "member": member,
         "exp": int(time.time()) + settings.DASHBOARD_JWT_EXPIRY_HOURS * 3600,
         "iat": int(time.time()),
     }
@@ -123,20 +134,48 @@ async def _fetch_discord_user(
     return user
 
 
-async def discord_token_exchange(code: str) -> tuple[dict | None, Player | None]:
-    """Exchange Discord OAuth2 code for access_token, fetch user, resolve Player.
+async def fetch_guild_ids(session: aiohttp.ClientSession, access_token: str) -> set[str]:
+    """Read the guild ids the token owner belongs to (identify guilds scope)."""
+    async with session.get(
+        f"{DISCORD_API}/users/@me/guilds",
+        headers={"Authorization": f"Bearer {access_token}"},
+    ) as resp:
+        if resp.status != 200:
+            log.warning("Discord guild lookup failed: %s", resp.status)
+            return set()
+        try:
+            guilds = await resp.json()
+        except (aiohttp.ContentTypeError, ValueError):
+            return set()
+    return {str(guild["id"]) for guild in guilds if "id" in guild}
 
-    Returns (discord_user, player). discord_user is None if exchange fails.
-    player is None if the Discord user is not verified in-game.
+
+async def discord_token_exchange(
+    code: str, redirect_uri: str | None = None
+) -> tuple[dict | None, Player | None, bool]:
+    """Exchange a Discord OAuth2 code, then resolve the caller's Player and guild.
+
+    ``redirect_uri=None`` preserves the Discord Activity URI used by existing
+    in-client callers. A supplied URI is honoured ONLY when it byte-matches the
+    dashboard callback derived from settings; a foreign URI is rejected before
+    any request reaches Discord.
+
+    Returns (discord_user, player, is_member). All three are the failure value
+    (None, None, False) when any step fails — the caller sees one generic error.
     """
     client_id = settings.DASHBOARD_DISCORD_CLIENT_ID
     client_secret = settings.DASHBOARD_DISCORD_CLIENT_SECRET
 
     if not client_id or not client_secret:
         log.error("DASHBOARD_DISCORD_CLIENT_ID/SECRET not configured")
-        return None, None
+        return None, None, False
 
-    redirect_uri = f"https://{client_id}.discordsays.com"
+    if redirect_uri is None:
+        # Existing Activity clients use the SDK-provided code with this URI.
+        redirect_uri = f"https://{client_id}.discordsays.com"
+    elif redirect_uri != dashboard_redirect_uri():
+        log.warning("Rejected unexpected Discord redirect_uri")
+        return None, None, False
 
     async with aiohttp.ClientSession() as session:
         # Step 1: Exchange code for access_token
@@ -151,25 +190,34 @@ async def discord_token_exchange(code: str) -> tuple[dict | None, Player | None]
             },
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         ) as resp:
-            data = await resp.json()
+            try:
+                data = await resp.json()
+            except (aiohttp.ContentTypeError, ValueError):
+                data = {}
             if resp.status != 200:
-                log.warning("Discord token exchange failed: %s", data)
-                return None, None
-            access_token = data["access_token"]
+                log.warning("Discord token exchange failed: status %s", resp.status)
+                return None, None, False
+            access_token = data.get("access_token")
+            if not access_token:
+                log.warning("Discord token exchange returned no access_token")
+                return None, None, False
 
-        # Step 2: Fetch Discord user
+        # Steps 2 and 3: identity and guild membership
         discord_user = await _fetch_discord_user(session, access_token)
         if not discord_user:
-            return None, None
+            return None, None, False
+        guild_ids = await fetch_guild_ids(session, access_token)
 
-    # Step 3: Resolve to Player
+    # Step 4: Resolve to Player
     discord_id = int(discord_user["id"])
     try:
         player = await Player.objects.aget(discord_user_id=discord_id)
     except Player.DoesNotExist:
         player = None
 
-    return discord_user, player
+    configured_guild = settings.DASHBOARD_GUILD_ID
+    is_member = bool(configured_guild and str(configured_guild) in guild_ids)
+    return discord_user, player, is_member
 
 
 # ---------------------------------------------------------------------------

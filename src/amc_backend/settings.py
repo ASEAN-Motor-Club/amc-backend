@@ -568,6 +568,10 @@ These admins help with the day to day running of the community
 # Dashboard Discord Activity (separate app from the bot)
 DASHBOARD_DISCORD_CLIENT_ID = os.environ.get("DASHBOARD_DISCORD_CLIENT_ID")
 DASHBOARD_DISCORD_CLIENT_SECRET = os.environ.get("DASHBOARD_DISCORD_CLIENT_SECRET")
+DASHBOARD_PUBLIC_URL = os.environ.get(
+    "DASHBOARD_PUBLIC_URL", "https://dashboard.aseanmotorclub.com"
+)
+DASHBOARD_GUILD_ID = os.environ.get("DASHBOARD_GUILD_ID") or DISCORD_GUILD_ID
 
 # Dashboard JWT
 DASHBOARD_JWT_EXPIRY_HOURS = int(os.environ.get("DASHBOARD_JWT_EXPIRY_HOURS", "24"))
