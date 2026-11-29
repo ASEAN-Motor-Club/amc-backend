@@ -623,6 +623,51 @@ class DashboardFeatureTests(TestCase):
             )
         return len(calls)
 
+    def test_ch_api_04_jobs_history_scoped_to_selected_character(self):
+        """CH-API-04: history is per-character; active jobs stay server-wide."""
+        response, foreign, beta_pk = asyncio.run(self._jobs_character_body())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["character_id"], beta_pk)
+        self.assertEqual(data["character_name"], "Beta")
+        self.assertEqual(len(data["history"]), 1)
+        self.assertEqual(data["history"][0]["fulfilled"], 4)
+        self.assertEqual(data["history"][0]["payment"], 777)
+        self.assertIn("Shared job", [row["name"] for row in data["active"]])
+        self.assertEqual(foreign.status_code, 403)
+        self.assertEqual(foreign.json(), {"error": "invalid_character"})
+
+    async def _jobs_character_body(self):
+        player = await self._member()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        other = await self._other()
+        canary = await Character.objects.aget(player=other, name="Canary")
+        job = await self.fixtures.add_job(
+            name="Shared job",
+            quantity_requested=100,
+            expired_at=timezone.now() + timedelta(days=1),
+        )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=alpha,
+            cargo_key=CargoKey.SmallBox,
+            quantity=2,
+            payment=111,
+            job=job,
+        )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=beta,
+            cargo_key=CargoKey.SmallBox,
+            quantity=4,
+            payment=777,
+            job=job,
+        )
+        response = await self._get(f"/jobs?character_id={beta.pk}", player)
+        foreign = await self._get(f"/jobs?character_id={canary.pk}", player)
+        return response, foreign, beta.pk
+
     # --- Gov --------------------------------------------------------------
 
     def test_gov_level_ignores_stale_stored_level(self):

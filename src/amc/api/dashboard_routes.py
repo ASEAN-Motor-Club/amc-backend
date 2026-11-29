@@ -388,7 +388,7 @@ class HistoryJobOut(Schema):
     bonus_multiplier: float
 
 
-class JobsResponse(Schema):
+class JobsResponse(CharacterContext):
     active: list[ActiveJobOut]
     history: list[HistoryJobOut]
 
@@ -399,7 +399,7 @@ class JobsResponse(Schema):
     auth=DashboardJWTBearer(),
     summary="Active jobs and this player's completed-job contributions",
 )
-async def jobs(request):
+async def jobs(request, character_id: int | None = Query(None)):
     """List active jobs plus the member's own per-job contributions."""
     user, error = await _require_member(request)
     if error:
@@ -407,10 +407,15 @@ async def jobs(request):
     player = user.player
     assert player is not None
 
+    character = await _resolve_character(player, character_id)
+    if character is None and character_id is not None:
+        return 403, {"error": "invalid_character"}
+
     from amc.models import Delivery, DeliveryJob
 
     now = timezone.now()
     active = []
+    # Server-wide state; not character-scoped.
     async for job in (
         DeliveryJob.objects.filter(
             quantity_fulfilled__lt=F("quantity_requested"),
@@ -447,11 +452,11 @@ async def jobs(request):
             }
         )
 
-    # One ordered query for this player's contributions, grouped per job in
+    # One ordered query for this character's contributions, grouped per job in
     # Python. No per-job queries: JOB-I-02 pins that this stays N+1-free.
     history_by_job: dict[int, dict] = {}
     async for delivery in (
-        Delivery.objects.filter(character__player=player, job__isnull=False)
+        Delivery.objects.filter(character=character, job__isnull=False)
         .select_related("job")
         .order_by("-timestamp")
     ):
@@ -477,7 +482,12 @@ async def jobs(request):
         entry["payment"] += delivery.payment
         entry["subsidy"] += delivery.subsidy
 
-    return {"active": active, "history": list(history_by_job.values())}
+    return {
+        "character_id": character.pk if character else None,
+        "character_name": character.name if character else None,
+        "active": active,
+        "history": list(history_by_job.values()),
+    }
 
 
 # --- Government employee record -------------------------------------------
