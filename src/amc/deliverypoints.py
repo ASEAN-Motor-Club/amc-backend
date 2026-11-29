@@ -6,6 +6,7 @@ from amc.models import Cargo, DeliveryPoint, DeliveryPointStorage, DeliveryJobTe
 from amc.game_server import get_deliverypoints
 from amc.enums import CargoKey
 from amc.utils import skip_if_running
+from amc.trade_roles import trade_role_for_guid
 
 cargo_key_by_label = {v: k for k, v in CargoKey.choices}
 
@@ -88,6 +89,7 @@ async def monitor_deliverypoints(ctx):
                 guid=guid,
                 name=dp_info["name"],
                 coord=coord,
+                trade_role=trade_role_for_guid(guid),
             )
             # Create storages from API inventory
             new_storages = []

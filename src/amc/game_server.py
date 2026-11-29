@@ -369,3 +369,51 @@ async def remove_player_role(session, unique_id, role):
     return await game_api_request(
         session, "/player/role/remove", method="post", params=params
     )
+
+
+TRADE_SNAPSHOT_CACHE_KEY = "game_trade_snapshot"
+
+
+def get_cached_trade_snapshot() -> tuple[str, dict | None]:
+    """Read-only Redis view of the trade snapshot for request handlers.
+
+    Returns (status, snapshot) where status is 'ok' | 'unavailable' | 'empty'.
+    Never calls the game server.
+    """
+    cached = cache.get(TRADE_SNAPSHOT_CACHE_KEY)
+    if cached is None:
+        return "empty", None
+    if cached == _FALLBACK_SENTINEL:
+        return "unavailable", None
+    return "ok", cached
+
+
+async def get_trade_snapshot(session) -> dict | None:
+    """Cached view of the game's global trade state. None = unavailable/failed."""
+    status, cached = get_cached_trade_snapshot()
+    if status != "empty":
+        return cached
+
+    try:
+        balance = await game_api_request(session, "/town/trade/balance")
+        history = await game_api_request(session, "/town/trade/history")
+        if not balance.get("succeeded") or not history.get("succeeded"):
+            raise ValueError("trade API rejected request")
+        total = history["data"].get("total_last_7days", {})
+        result = {
+            "balance": float(balance["data"].get("balance", 0)),
+            "max_balance": float(balance["data"].get("effective_max_balance", 0)),
+            "export_count": int(total.get("export_count", 0)),
+            "export_amount": float(total.get("export_amount", 0)),
+            "import_count": int(total.get("import_count", 0)),
+            "import_amount": float(total.get("import_amount", 0)),
+            "balance_delta_policy": float(total.get("balance_delta_policy", 0)),
+            "balance_delta_total": float(total.get("balance_delta_total", 0)),
+        }
+    except Exception:  # noqa: BLE001 - trade API must never break the worker tick
+        logger.error("game trade API unavailable", exc_info=True)
+        cache.set(TRADE_SNAPSHOT_CACHE_KEY, _FALLBACK_SENTINEL, timeout=60)
+        return None
+
+    cache.set(TRADE_SNAPSHOT_CACHE_KEY, result, timeout=60)
+    return result

@@ -4,11 +4,19 @@ Only accessible within the Tailscale network (asean-mt-server:9000).
 No additional auth required — network isolation is the security boundary.
 """
 
+from django.db.models import Prefetch
 from django.http import HttpRequest
 from ninja import Router, Schema
 
+from amc.game_server import get_cached_trade_snapshot
+from amc.jobs import (
+    calculate_trade_weight,
+    compute_template_storage_urgencies,
+    template_trade_roles,
+)
 from amc.models import (
     Cargo,
+    DeliveryJobTemplate,
     DeliveryPoint,
     JobPostingConfig,
     SubsidyArea,
@@ -87,6 +95,12 @@ class JobConfigSchema(Schema):
     treasury_sensitivity: float
     treasury_cap_ratio: float
     max_posts_per_tick: int
+    trade_priority_enabled: bool
+    trade_boost_multiplier: float
+    trade_suppress_multiplier: float
+    trade_target_balance: float
+    trade_pressure_scale: float
+    storage_urgency_weight: float
 
 
 class JobConfigUpdateRequest(Schema):
@@ -101,6 +115,12 @@ class JobConfigUpdateRequest(Schema):
     treasury_sensitivity: float | None = None
     treasury_cap_ratio: float | None = None
     max_posts_per_tick: int | None = None
+    trade_priority_enabled: bool | None = None
+    trade_boost_multiplier: float | None = None
+    trade_suppress_multiplier: float | None = None
+    trade_target_balance: float | None = None
+    trade_pressure_scale: float | None = None
+    storage_urgency_weight: float | None = None
 
 
 class ErrorSchema(Schema):
@@ -340,6 +360,12 @@ async def get_job_config(request: HttpRequest):
         "treasury_sensitivity": config.treasury_sensitivity,
         "treasury_cap_ratio": config.treasury_cap_ratio,
         "max_posts_per_tick": config.max_posts_per_tick,
+        "trade_priority_enabled": config.trade_priority_enabled,
+        "trade_boost_multiplier": config.trade_boost_multiplier,
+        "trade_suppress_multiplier": config.trade_suppress_multiplier,
+        "trade_target_balance": config.trade_target_balance,
+        "trade_pressure_scale": config.trade_pressure_scale,
+        "storage_urgency_weight": config.storage_urgency_weight,
     }
 
 
@@ -364,6 +390,12 @@ async def update_job_config(
         "treasury_sensitivity",
         "treasury_cap_ratio",
         "max_posts_per_tick",
+        "trade_priority_enabled",
+        "trade_boost_multiplier",
+        "trade_suppress_multiplier",
+        "trade_target_balance",
+        "trade_pressure_scale",
+        "storage_urgency_weight",
     ]
     for field in fields:
         value = getattr(payload, field)
@@ -383,4 +415,86 @@ async def update_job_config(
         "treasury_sensitivity": config.treasury_sensitivity,
         "treasury_cap_ratio": config.treasury_cap_ratio,
         "max_posts_per_tick": config.max_posts_per_tick,
+        "trade_priority_enabled": config.trade_priority_enabled,
+        "trade_boost_multiplier": config.trade_boost_multiplier,
+        "trade_suppress_multiplier": config.trade_suppress_multiplier,
+        "trade_target_balance": config.trade_target_balance,
+        "trade_pressure_scale": config.trade_pressure_scale,
+        "storage_urgency_weight": config.storage_urgency_weight,
     }
+
+
+class TradeSnapshotSchema(Schema):
+    balance: float
+    max_balance: float
+    export_count: int
+    export_amount: float
+    import_count: int
+    import_amount: float
+    balance_delta_policy: float
+    balance_delta_total: float
+
+
+class TradeStatusSchema(Schema):
+    status: str  # "ok" | "unavailable" | "empty"
+    snapshot: TradeSnapshotSchema | None = None
+
+
+class TemplatePrioritySchema(Schema):
+    id: int
+    name: str
+    enabled: bool
+    is_import: bool
+    is_export: bool
+    storage_urgency: float
+    trade_weight: float
+    effective_weight: float
+
+
+@router.get("/trade/status/", response=TradeStatusSchema)
+async def get_trade_status(request: HttpRequest):
+    """Read-only view of the worker-populated trade snapshot cache.
+
+    Never calls the game server from the request path; an empty/unavailable
+    cache returns a status hint with no snapshot.
+    """
+    status, snapshot = get_cached_trade_snapshot()
+    return {"status": status, "snapshot": snapshot}
+
+
+@router.get("/trade/template-priorities/", response=list[TemplatePrioritySchema])
+async def get_template_priorities(request: HttpRequest):
+    """Effective posting weights for every job template, for ops inspection."""
+    config = await JobPostingConfig.aget_config()
+    _, snapshot = get_cached_trade_snapshot()
+    templates = [
+        t
+        async for t in DeliveryJobTemplate.objects.prefetch_related(
+            Prefetch("cargos", queryset=Cargo.objects.select_related("type").all()),
+            "source_points",
+            "destination_points",
+        ).order_by("id")
+    ]
+    urgencies = await compute_template_storage_urgencies(
+        templates, max_bonus=config.storage_urgency_weight
+    )
+    result = []
+    for t in templates:
+        is_import, is_export = template_trade_roles(t)
+        trade_weight = calculate_trade_weight(t, snapshot, config)
+        urgency = urgencies.get(t.pk, 1.0)
+        result.append(
+            {
+                "id": t.pk,
+                "name": t.name,
+                "enabled": t.enabled,
+                "is_import": is_import,
+                "is_export": is_export,
+                "storage_urgency": urgency,
+                "trade_weight": trade_weight,
+                "effective_weight": (
+                    t.job_posting_probability * t.success_score * urgency * trade_weight
+                ),
+            }
+        )
+    return result

@@ -18,7 +18,7 @@ from amc.models import (
     Character,
     JobPostingConfig,
 )
-from amc.game_server import get_players, announce
+from amc.game_server import get_players, announce, get_trade_snapshot
 from amc.economy_homeostasis import get_activity_multiplier
 from amc import config
 from amc_finance.services import (
@@ -170,12 +170,144 @@ def weighted_shuffle(templates: list, weight_fn) -> list:
     return result
 
 
+def template_trade_roles(template) -> tuple[bool, bool]:
+    """Return (is_import, is_export) from a prefetched template's point trade roles."""
+    source_roles = {p.trade_role for p in template.source_points.all()}
+    dest_roles = {p.trade_role for p in template.destination_points.all()}
+    is_import = bool(source_roles & {"IM", "BO"})
+    is_export = bool(dest_roles & {"EX", "BO"})
+    return is_import, is_export
+
+
+def calculate_trade_weight(template, trade: dict | None, config) -> float:
+    """Two-sided deterministic multiplier around trade_target_balance.
+
+    Deficit (balance < target) boosts exports and suppresses imports.
+    Surplus (balance > target) boosts imports and suppresses exports.
+    On target (balance == target) returns 1.0 for both.
+    """
+    if not config.trade_priority_enabled or trade is None:
+        return 1.0
+    is_import, is_export = template_trade_roles(template)
+    if is_import == is_export:  # neither, or a mixed import→export route
+        return 1.0
+    pressure = max(
+        -1.0,
+        min(
+            1.0,
+            (config.trade_target_balance - float(trade["balance"]))
+            / max(1.0, config.trade_pressure_scale),
+        ),
+    )
+    direction = 1.0 if is_export else -1.0
+    signed = pressure * direction
+    if signed >= 0.0:
+        return 1.0 + (config.trade_boost_multiplier - 1.0) * signed
+    return 1.0 - (1.0 - config.trade_suppress_multiplier) * (-signed)
+
+
+def calculate_storage_urgency(
+    source_amount: float,
+    source_capacity: float,
+    destination_amount: float,
+    destination_capacity: float,
+    max_bonus: float = 1.0,
+) -> float:
+    """Bounded urgency multiplier in [1.0, 1.0 + max_bonus].
+
+    Uses max(source_fill, dest_emptiness) so both full sources needing export
+    and empty destinations needing import receive full storage urgency even
+    when the opposite end is an unbounded port (capacity == 0).
+    """
+    if max_bonus <= 0.0:
+        return 1.0
+    source_fill = (
+        min(1.0, max(0.0, source_amount / source_capacity))
+        if source_capacity > 0
+        else 0.0
+    )
+    dest_emptiness = (
+        min(1.0, max(0.0, 1.0 - destination_amount / destination_capacity))
+        if destination_capacity > 0
+        else 0.0
+    )
+    return 1.0 + max_bonus * max(source_fill, dest_emptiness)
+
+
+async def compute_template_storage_urgencies(
+    templates, max_bonus: float
+) -> dict[int, float]:
+    """Batched storage-urgency lookup for a list of job templates.
+
+    One DeliveryPointStorage query across all points referenced by the given
+    templates (both source and destination), mirroring the per-template query
+    in monitor_jobs. Returns {template.pk: urgency_multiplier}.
+    """
+    if max_bonus <= 0.0 or not templates:
+        return {t.pk: 1.0 for t in templates}
+
+    from amc.models import DeliveryPointStorage
+
+    point_ids = set()
+    cargo_keys: set[str] = set()
+    for template in templates:
+        for point in template.source_points.all():
+            point_ids.add(point.pk)
+        for point in template.destination_points.all():
+            point_ids.add(point.pk)
+        for cargo in template.cargos.all():
+            cargo_keys.add(cargo.key)
+
+    if not point_ids:
+        return {t.pk: 1.0 for t in templates}
+
+    non_type_cargos = [k for k in cargo_keys if "T::" not in k]
+    storages = (
+        DeliveryPointStorage.objects.filter(
+            Q(cargo__key__in=non_type_cargos) | Q(cargo__type__key__in=cargo_keys),
+            delivery_point_id__in=point_ids,
+        )
+        .annotate_default_capacity()
+        .values("delivery_point_id", "cargo_id", "amount", "capacity_normalized")
+    )
+
+    per_point: dict[int, tuple[float, float]] = {}
+    async for s in storages:
+        amount = float(s["amount"] or 0)
+        capacity = float(s["capacity_normalized"] or 0)
+        prev_amount, prev_capacity = per_point.get(s["delivery_point_id"], (0.0, 0.0))
+        per_point[s["delivery_point_id"]] = (
+            prev_amount + amount,
+            prev_capacity + capacity,
+        )
+
+    result = {}
+    for template in templates:
+        source_amount = source_capacity = dest_amount = dest_capacity = 0.0
+        for point in template.source_points.all():
+            a, c = per_point.get(point.pk, (0.0, 0.0))
+            source_amount += a
+            source_capacity += c
+        for point in template.destination_points.all():
+            a, c = per_point.get(point.pk, (0.0, 0.0))
+            dest_amount += a
+            dest_capacity += c
+        result[template.pk] = calculate_storage_urgency(
+            source_amount, source_capacity, dest_amount, dest_capacity, max_bonus
+        )
+    return result
+
+
 async def monitor_jobs(ctx):
     await cleanup_expired_jobs(ctx["http_client"])
     config = await JobPostingConfig.aget_config()
     num_active_jobs = await DeliveryJob.objects.filter_active().acount()
     players = await get_players(ctx["http_client"])
     num_players = len(players)
+    # Warm the 60s Redis cache unconditionally on every worker tick so
+    # /trade/status/ and /trade/template-priorities/ stay live even while
+    # trade_priority_enabled=False (dark-ship observation) or board is full.
+    trade = await get_trade_snapshot(ctx["http_client"])
     treasury_balance = await get_treasury_fund_balance()
     treasury_mult = calculate_treasury_multiplier(
         float(treasury_balance),
@@ -257,11 +389,21 @@ async def monitor_jobs(ctx):
             seen_ids.add(t.pk)
             unique_templates.append(t)
 
-    # Weighted shuffle: templates with higher probability × success_score
-    # are more likely to be selected first
+    # Compute storage urgency in one batched query, then fold both weights
+    # into the shuffle so full sources / empty destinations stay competitive
+    # while trade balance steers the export/import mix.
+    storage_urgencies = await compute_template_storage_urgencies(
+        unique_templates, max_bonus=config.storage_urgency_weight
+    )
+
     ordered_templates = weighted_shuffle(
         unique_templates,
-        lambda t: t.job_posting_probability * t.success_score,
+        lambda t: (
+            t.job_posting_probability
+            * t.success_score
+            * storage_urgencies.get(t.pk, 1.0)
+            * calculate_trade_weight(t, trade, config)
+        ),
     )
 
     active_term = await MinistryTerm.objects.filter(is_active=True).afirst()
