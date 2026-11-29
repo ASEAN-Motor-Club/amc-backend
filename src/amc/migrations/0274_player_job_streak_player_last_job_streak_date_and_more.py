@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("amc", "0272_player_daily_login_reward"),
+        ("amc", "0273_jobpostingconfig_activity_max_multiplier_and_more"),
     ]
 
     operations = [
