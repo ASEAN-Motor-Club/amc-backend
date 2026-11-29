@@ -1501,6 +1501,16 @@ class DashboardLedgerSeriesTests(TestCase):
             account = await self.fixtures.add_account(char, 1000)
             await self.fixtures.add_ledger(account, "Credit", 100, created_at=early)
             await self.fixtures.add_ledger(account, "Debit", -30, created_at=late)
+            # A loan account is also in the BANK book. Its flow must never
+            # contaminate the checking-account balance series.
+            loan = await Account.objects.acreate(
+                character=char,
+                book=Account.Book.BANK,
+                account_type=Account.AccountType.ASSET,
+                name=f"Loan #{char.pk}",
+                balance=Decimal(0),
+            )
+            await self.fixtures.add_ledger(loan, "Loan canary", 99999, created_at=early)
             canary_account = await self.fixtures.add_account(canary, 5000)
             await self.fixtures.add_ledger(
                 canary_account, "Canary", 99999, created_at=early
@@ -1585,53 +1595,52 @@ class DashboardLedgerSeriesTests(TestCase):
             self.assertIsInstance(point["value"], str)
         return data
 
+    def _assert_flow_points(self, data, last_two: list[str]) -> None:
+        """Flow series must cover all 30 Bangkok days, not just non-empty ones."""
+        points = data["points"]
+        self.assertEqual(len(points), 30)
+        values = [point["value"] for point in points]
+        self.assertEqual(values[:-2], ["0"] * 28)
+        self.assertEqual(values[-2:], last_two)
+
     def test_series_deliveries_buckets_in_bangkok(self):
         """SER-01: delivery income is summed per Bangkok day, own rows only."""
         response, char, day = asyncio.run(self._series_body("deliveries"))
         data = self._assert_series_shape(response, char, "deliveries")
-        self.assertEqual(
-            data["points"],
-            [
-                {"date": day.isoformat(), "value": "110"},
-                {"date": (day + timedelta(days=1)).isoformat(), "value": "220"},
-            ],
-        )
+        self._assert_flow_points(data, ["110", "220"])
+        self.assertEqual(data["points"][-2]["date"], day.isoformat())
 
-    def test_series_bank_balance_uses_ledger_flow(self):
-        """SER-02: net daily bank flow comes from journal timestamps in BKK."""
+    def test_series_bank_balance_is_a_daily_closing_balance(self):
+        """SER-02: balance is cumulative, flat days included, loan flow excluded.
+
+        The checking account's live balance is 1000; its window flows are
+        +100 (yesterday 23:30 BKK) and -30 (today 00:30 BKK), so the opening
+        balance is 930 and the final point must equal 1000. A 99999 flow on
+        the loan account (same BANK book) must not appear at all.
+        """
         response, char, day = asyncio.run(self._series_body("bank_balance"))
         data = self._assert_series_shape(response, char, "bank_balance")
-        self.assertEqual(
-            data["points"],
-            [
-                {"date": day.isoformat(), "value": "100.00"},
-                {"date": (day + timedelta(days=1)).isoformat(), "value": "-30.00"},
-            ],
-        )
+        points = data["points"]
+        self.assertEqual(len(points), 30)
+        self.assertEqual(points[-2]["date"], day.isoformat())
+        self.assertEqual(points[-1]["date"], (day + timedelta(days=1)).isoformat())
+        values = [point["value"] for point in points]
+        self.assertEqual(values[:-2], ["930.00"] * 28)
+        self.assertEqual(values[-2:], ["1030.00", "1000.00"])
 
     def test_series_gov_contributions_buckets_in_bangkok(self):
         """SER-03: gov contributions aggregate per Bangkok day."""
         response, char, day = asyncio.run(self._series_body("gov"))
         data = self._assert_series_shape(response, char, "gov")
-        self.assertEqual(
-            data["points"],
-            [
-                {"date": day.isoformat(), "value": "100"},
-                {"date": (day + timedelta(days=1)).isoformat(), "value": "50"},
-            ],
-        )
+        self._assert_flow_points(data, ["100", "50"])
+        self.assertEqual(data["points"][-2]["date"], day.isoformat())
 
     def test_series_jobs_excludes_non_job_deliveries(self):
         """SER-04: the jobs series only counts job-linked delivery income."""
         response, char, day = asyncio.run(self._series_body("jobs"))
         data = self._assert_series_shape(response, char, "jobs")
-        self.assertEqual(
-            data["points"],
-            [
-                {"date": day.isoformat(), "value": "110"},
-                {"date": (day + timedelta(days=1)).isoformat(), "value": "220"},
-            ],
-        )
+        self._assert_flow_points(data, ["110", "220"])
+        self.assertEqual(data["points"][-2]["date"], day.isoformat())
 
     async def _series_clamp_guard_body(self):
         player = await self._member()
