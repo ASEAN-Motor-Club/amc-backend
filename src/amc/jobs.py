@@ -117,7 +117,7 @@ async def cleanup_expired_jobs(http_client):
 
 def calculate_treasury_multiplier(
     balance: float,
-    equilibrium: float = 100_000_000,
+    equilibrium: float = 0.0,
     sensitivity: float = 1.5,
     cap_ratio: float = 4.0,
 ) -> float:
@@ -127,7 +127,10 @@ def calculate_treasury_multiplier(
     - At equilibrium balance: 1.0 (normal spending)
     - Below equilibrium: ratio^sensitivity (steep pullback, preserves money)
     - Above equilibrium: 1 + log(ratio)/log(cap_ratio) (gentle growth, no hard stall)
+    - Uncalibrated (equilibrium <= 0): 1.0 (neutral, no arbitrary fallback)
     """
+    if equilibrium <= 0:
+        return 1.0
     if balance <= 0:
         return 0.0
     ratio = balance / max(equilibrium, 1)
