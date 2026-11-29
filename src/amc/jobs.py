@@ -19,6 +19,7 @@ from amc.models import (
     JobPostingConfig,
 )
 from amc.game_server import get_players, announce
+from amc.economy_homeostasis import get_activity_multiplier
 from amc import config
 from amc_finance.services import (
     get_treasury_fund_balance,
@@ -177,6 +178,9 @@ async def monitor_jobs(ctx):
         sensitivity=float(config.treasury_sensitivity),
         cap_ratio=float(config.treasury_cap_ratio),
     )
+    # Activity is the fast term; compute once per tick so every posting in
+    # this tick shares the cached 24h count.
+    activity_mult = await get_activity_multiplier()
 
     # Get adaptive multiplier from recent history
     success_rate, _, _ = await get_job_success_rate(hours_lookback=24)
@@ -351,7 +355,7 @@ async def monitor_jobs(ctx):
             template.completion_bonus * quantity_requested / template.default_quantity
         )
         scaling_factor = max(treasury_mult * 0.5, min(2.0, treasury_mult * random.uniform(0.95, 1.1)))
-        completion_bonus = int(base_bonus * scaling_factor)
+        completion_bonus = int(base_bonus * scaling_factor * activity_mult)
 
         if active_term:
             # Check if Ministry has enough budget

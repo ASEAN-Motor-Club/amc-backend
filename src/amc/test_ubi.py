@@ -29,6 +29,15 @@ class HandoutUbiLoanRepaymentTest(TestCase):
             guid="aabbccdd11223344aabbccdd11223344",
             driver_level=100,
         )
+        # Default to neutral activity; individual tests may patch the import
+        # site again with a different value.
+        activity_patcher = patch(
+            "amc.ubi.get_activity_multiplier",
+            new_callable=AsyncMock,
+            return_value=1.0,
+        )
+        activity_patcher.start()
+        self.addCleanup(activity_patcher.stop)
 
     def _mock_players(self):
         return [
@@ -285,3 +294,39 @@ class HandoutUbiLoanRepaymentTest(TestCase):
         expected_full = self._expected_amount()
         expected_scaled = expected_full * Decimal("0.5")
         self.assertAlmostEqual(float(sent_amount), float(expected_scaled), places=2)
+
+    @patch("amc.ubi.calculate_treasury_multiplier", return_value=1.0)
+    @patch("amc.ubi.on_player_profit", new_callable=AsyncMock)
+    @patch("amc.ubi.transfer_money", new_callable=AsyncMock)
+    @patch("amc.ubi.send_fund_to_player_wallet", new_callable=AsyncMock)
+    @patch("amc.ubi.get_players", new_callable=AsyncMock)
+    @patch("amc.ubi.get_treasury_fund_balance", new_callable=AsyncMock)
+    async def test_ubi_scales_with_activity(
+        self,
+        mock_treasury_balance,
+        mock_get_players,
+        mock_send,
+        mock_transfer,
+        mock_on_player_profit,
+        mock_treasury_mult,
+    ):
+        """The activity multiplier scales both the ledger and wallet payout."""
+        mock_treasury_balance.return_value = Decimal(50_000_000)
+        mock_get_players.return_value = self._mock_players()
+        ctx = _make_ctx(http_client_mod=mock_transfer)
+        with patch(
+            "amc.ubi.CharacterLocation.batch_get_character_activity",
+            new_callable=AsyncMock,
+            return_value={self.character.id: (True, True)},
+        ), patch(
+            "amc.ubi.get_activity_multiplier",
+            new_callable=AsyncMock,
+            return_value=0.5,
+        ):
+            await handout_ubi(ctx)
+
+        mock_send.assert_called_once()
+        sent_amount = mock_send.call_args[0][0]
+        expected = self._expected_amount() * Decimal("0.5")
+        self.assertAlmostEqual(float(sent_amount), float(expected), places=2)
+        assert mock_transfer.call_args[0][1] == int(expected)
