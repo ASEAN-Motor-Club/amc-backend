@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
+from django.db import IntegrityError
 from django.test import TestCase
 from django.utils import timezone
 from ninja.testing import TestAsyncClient
@@ -437,8 +438,10 @@ class WithdrawalTests(TestCase):
             character = await player.characters.filter(name="Withdrawer").afirst()
             sibling = await player.characters.filter(name="Sibling").afirst()
             assert character is not None and sibling is not None
+            # Only 10 seconds stale: a healthy roster that omits this GUID
+            # must still deny, not fall back to last_online.
             await Character.objects.filter(pk=character.pk).aupdate(
-                last_online=timezone.now() - timedelta(minutes=10)
+                last_online=timezone.now() - timedelta(seconds=10)
             )
             token = signed_token(player, member=True)
             roster = [
@@ -475,6 +478,30 @@ class WithdrawalTests(TestCase):
             self.assertEqual(response.status_code, 409)
             self.assertEqual(response.json(), {"error": "pending_payout"})
             register.assert_not_awaited()
+
+        asyncio.run(body())
+
+    def test_integrity_error_path_returns_in_progress_not_empty_200(self):
+        """Exercise _start_attempt's IntegrityError guard directly."""
+
+        async def body():
+            player, character, _token = await self._setup()
+            key = self._key("race-direct")
+            await DashboardWithdrawal.objects.acreate(
+                idempotency_key=MODULE._storage_key(player, key),
+                player=player,
+                character=character,
+                character_guid=character.guid,
+                amount=100,
+            )
+            with patch.object(
+                DashboardWithdrawal.objects, "acreate", side_effect=IntegrityError
+            ):
+                audit, replay = await MODULE._start_attempt(
+                    key, player, character.guid, 100
+                )
+            self.assertIsNone(audit)
+            self.assertEqual(replay, (409, {"error": "withdrawal_in_progress"}))
 
         asyncio.run(body())
 

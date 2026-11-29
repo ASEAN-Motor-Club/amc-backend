@@ -14,15 +14,16 @@ retry WITHOUT withdrawing from the bank a second time.
 import logging
 
 import aiohttp
+from asgiref.sync import sync_to_async
 from django.conf import settings
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import F, Sum
 from django.utils import timezone
 from ninja import Router, Schema
 
 from amc.api.player_positions_common import get_players_mod
 from amc.mod_server import transfer_money
-from amc.models import PendingWalletPayout
+from amc.models import PendingWalletPayout, Player
 from amc.utils import with_verification_code
 from amc_backend.dashboard_auth import DashboardJWTBearer
 from amc_finance.loans import get_player_bank_balance
@@ -162,6 +163,24 @@ async def _finish(
     return http_status, response
 
 
+def _queue_payout(player_id: int, amount: int, reason: str):
+    """Atomically check for an unpaid payout and queue this one.
+
+    The Player row lock serializes concurrent withdrawal requests for the same
+    account, so two different Idempotency-Keys cannot both pass the gate and
+    book a second bank debit. Returns None when a payout is already queued.
+    """
+    with transaction.atomic():
+        player = Player.objects.select_for_update().get(pk=player_id)
+        if PendingWalletPayout.objects.filter(
+            player=player, paid_at__isnull=True
+        ).exists():
+            return None
+        return PendingWalletPayout.objects.create(
+            player=player, amount=amount, reason=reason
+        )
+
+
 async def _is_character_online(session, character, player) -> bool:
     """Live roster first; 60 s last_online fallback only when roster is down."""
     try:
@@ -182,9 +201,11 @@ async def _is_character_online(session, character, player) -> bool:
             # would let an offline character withdraw because a sibling is on.
             if str(entry.get("CharacterGuid") or "").upper() == guid:
                 return True
+        # The roster is authoritative when it is healthy: this character is
+        # not on it, so it is offline even if last_online is recent.
+        return False
 
-    # Character-level fallback, also when the roster is up but this GUID is
-    # absent. last_online belongs to the selected character only.
+    # Character-level fallback only when the roster read itself failed.
     last_online = character.last_online
     return bool(
         last_online
@@ -298,11 +319,13 @@ async def withdraw(request, payload: WithdrawRequest):
                 character=character,
             )
 
-        # A queued payout means money is already moving. A fresh withdrawal
-        # here would book a second bank debit and a second wallet credit.
-        if await PendingWalletPayout.objects.filter(
-            player=player, paid_at__isnull=True
-        ).aexists():
+        # A queued payout means money is already moving. The sync helper
+        # locks the Player row, so concurrent requests with different keys
+        # cannot both observe no payout and both book a bank debit.
+        payout = await sync_to_async(_queue_payout, thread_sensitive=True)(
+            player.pk, amount, f"{key[:12]} Dashboard withdrawal"
+        )
+        if payout is None:
             return await _finish(
                 audit,
                 http_status=409,
@@ -310,12 +333,6 @@ async def withdraw(request, payload: WithdrawRequest):
                 response={"error": "pending_payout"},
                 character=character,
             )
-
-        payout = await PendingWalletPayout.objects.acreate(
-            player=player,
-            amount=amount,
-            reason=f"{key[:12]} Dashboard withdrawal",
-        )
         try:
             # Phase 1 — balance-guarded ledger leg, booked exactly once.
             journal = await register_player_withdrawal(
