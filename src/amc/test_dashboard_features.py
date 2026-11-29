@@ -740,6 +740,47 @@ class DashboardFeatureTests(TestCase):
         )
         return await self._get("/gov", player)
 
+    def test_ch_api_05_gov_scoped_to_selected_character(self):
+        """CH-API-05: an employee character and a non-employee stay separate."""
+        beta, alpha, foreign, alpha_pk, beta_pk = asyncio.run(
+            self._gov_character_body()
+        )
+        beta_data = beta.json()
+        self.assertEqual(beta.status_code, 200)
+        self.assertEqual(beta_data["character_id"], beta_pk)
+        self.assertEqual(beta_data["character_name"], "Beta")
+        self.assertFalse(beta_data["is_employee"])
+        self.assertEqual(beta_data["contributions"], 0)
+        self.assertEqual(len(beta_data["monthly"]), 12)
+        self.assertTrue(all(row["contribution"] == 0 for row in beta_data["monthly"]))
+        self.assertEqual(beta_data["recent"], [])
+        alpha_data = alpha.json()
+        self.assertEqual(alpha.status_code, 200)
+        self.assertEqual(alpha_data["character_id"], alpha_pk)
+        self.assertTrue(alpha_data["is_employee"])
+        self.assertEqual(alpha_data["contributions"], 100)
+        self.assertEqual(foreign.status_code, 403)
+        self.assertEqual(foreign.json(), {"error": "invalid_character"})
+
+    async def _gov_character_body(self):
+        player = await self._member()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        other = await self._other()
+        canary = await Character.objects.aget(player=other, name="Canary")
+        alpha.gov_employee_until = timezone.now() + timedelta(days=1)
+        alpha.gov_employee_contributions = 100
+        await alpha.asave(
+            update_fields=["gov_employee_until", "gov_employee_contributions"]
+        )
+        await self.fixtures.add_gov_log(
+            character=alpha, contribution=100, timestamp=timezone.now()
+        )
+        beta_response = await self._get(f"/gov?character_id={beta.pk}", player)
+        alpha_response = await self._get(f"/gov?character_id={alpha.pk}", player)
+        foreign = await self._get(f"/gov?character_id={canary.pk}", player)
+        return beta_response, alpha_response, foreign, alpha.pk, beta.pk
+
     # --- Summary and commands ---------------------------------------------
 
     def test_summary_counts_are_player_scoped(self):

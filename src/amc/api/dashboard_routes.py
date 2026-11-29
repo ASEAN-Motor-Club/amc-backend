@@ -503,7 +503,7 @@ class GovEvent(Schema):
     contribution: int
 
 
-class GovResponse(Schema):
+class GovResponse(CharacterContext):
     is_employee: bool
     until: datetime | None = None
     contributions: int
@@ -532,7 +532,7 @@ def _month_keys(now: datetime, count: int = 12) -> list[str]:
     auth=DashboardJWTBearer(),
     summary="Current player's government-employee record",
 )
-async def gov(request):
+async def gov(request, character_id: int | None = Query(None)):
     """Return the member's own gov status; inactive is a valid 200 state."""
     user, error = await _require_member(request)
     if error:
@@ -540,13 +540,19 @@ async def gov(request):
     player = user.player
     assert player is not None
 
+    character = await _resolve_character(player, character_id)
+    if character is None and character_id is not None:
+        return 403, {"error": "invalid_character"}
+
     from amc.gov_employee import calculate_gov_level
     from amc.models import GovContributionLog
 
-    character = await _primary_character(player)
+    # Zero state only when the player has no linked characters at all.
     if character is None:
         keys = _month_keys(timezone.now())
         return {
+            "character_id": None,
+            "character_name": None,
             "is_employee": False,
             "until": None,
             "contributions": 0,
@@ -585,6 +591,8 @@ async def gov(request):
     ]
     contributions = character.gov_employee_contributions
     return {
+        "character_id": character.pk,
+        "character_name": character.name,
         "is_employee": bool(character.is_gov_employee),
         "until": character.gov_employee_until,
         "contributions": contributions,
