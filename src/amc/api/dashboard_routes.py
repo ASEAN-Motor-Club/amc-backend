@@ -78,11 +78,6 @@ class CharacterContext(Schema):
     character_name: str | None = None
 
 
-async def _primary_character(player):
-    """Deprecated shim: migrated callers use _resolve_character(player, None)."""
-    return await _resolve_character(player, None)
-
-
 def _cargo_label(key: str | None) -> str:
     """Display label for a cargo key; never return the raw internal key."""
     if not key:
@@ -609,7 +604,7 @@ async def gov(request, character_id: int | None = Query(None)):
 # --- Overview -------------------------------------------------------------
 
 
-class SummaryResponse(Schema):
+class SummaryResponse(CharacterContext):
     characters: int
     deliveries_30d: int
     active_jobs: int
@@ -623,7 +618,7 @@ class SummaryResponse(Schema):
     auth=DashboardJWTBearer(),
     summary="Small, player-scoped overview counts",
 )
-async def summary(request):
+async def summary(request, character_id: int | None = Query(None)):
     """Bounded counts for the overview; never fans out to feature endpoints."""
     user, error = await _require_member(request)
     if error:
@@ -631,15 +626,21 @@ async def summary(request):
     player = user.player
     assert player is not None
 
+    character = await _resolve_character(player, character_id)
+    if character is None and character_id is not None:
+        return 403, {"error": "invalid_character"}
+
     from amc.models import Character, Delivery, DeliveryJob
     from amc_finance.loans import get_player_loan_balance
 
     now = timezone.now()
-    character = await _primary_character(player)
     return {
+        "character_id": character.pk if character else None,
+        "character_name": character.name if character else None,
+        # Player-level count: the selector loads the same list from /me.
         "characters": await Character.objects.filter(player=player).acount(),
         "deliveries_30d": await Delivery.objects.filter(
-            character__player=player,
+            character=character,
             timestamp__gte=now - timedelta(days=30),
         ).acount(),
         # Public server state (the same list /jobs shows), not another

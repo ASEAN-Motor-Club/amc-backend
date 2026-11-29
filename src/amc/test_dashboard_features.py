@@ -830,6 +830,103 @@ class DashboardFeatureTests(TestCase):
         )
         return await self._get("/summary", player)
 
+    async def _add_loan_account(self, character, balance: int) -> None:
+        account = await Account.objects.acreate(
+            character=character,
+            book=Account.Book.BANK,
+            account_type=Account.AccountType.ASSET,
+            name=f"Loan #{character.pk}",
+            balance=Decimal(balance),
+        )
+        self.fixtures.accounts.append(account.pk)
+
+    def test_ch_api_06_summary_values_are_character_scoped(self):
+        """CH-API-06: counts stay player-level; amounts follow the selection."""
+        response, foreign, beta_pk = asyncio.run(self._summary_character_body())
+        data = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(data["characters"], 2)
+        self.assertEqual(data["deliveries_30d"], 2)
+        self.assertEqual(data["loan_balance"], 5000)
+        self.assertTrue(data["is_gov_employee"])
+        self.assertEqual(data["character_id"], beta_pk)
+        self.assertEqual(data["character_name"], "Beta")
+        self.assertEqual(foreign.status_code, 403)
+        self.assertEqual(foreign.json(), {"error": "invalid_character"})
+
+    async def _summary_character_body(self):
+        player = await self._member()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        other = await self._other()
+        canary = await Character.objects.aget(player=other, name="Canary")
+        beta.gov_employee_until = timezone.now() + timedelta(days=1)
+        await beta.asave(update_fields=["gov_employee_until"])
+        await self._add_loan_account(alpha, 100)
+        await self._add_loan_account(beta, 5000)
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=alpha,
+            cargo_key=CargoKey.SmallBox,
+            quantity=1,
+            payment=10,
+        )
+        for _ in range(2):
+            await self.fixtures.add_delivery(
+                timestamp=timezone.now(),
+                character=beta,
+                cargo_key=CargoKey.SmallBox,
+                quantity=1,
+                payment=10,
+            )
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now() - timedelta(days=40),
+            character=beta,
+            cargo_key=CargoKey.SmallBox,
+            quantity=1,
+            payment=10,
+        )
+        response = await self._get(f"/summary?character_id={beta.pk}", player)
+        foreign = await self._get(f"/summary?character_id={canary.pk}", player)
+        return response, foreign, beta.pk
+
+    def test_ch_api_07_summary_omission_falls_back_to_primary(self):
+        """CH-API-07: an omitted id keeps the old primary-character behaviour."""
+        response, alpha_pk = asyncio.run(self._summary_fallback_body())
+        data = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(data["characters"], 2)
+        self.assertEqual(data["deliveries_30d"], 1)
+        self.assertEqual(data["loan_balance"], 100)
+        self.assertFalse(data["is_gov_employee"])
+        self.assertEqual(data["character_id"], alpha_pk)
+        self.assertEqual(data["character_name"], "Alpha")
+
+    async def _summary_fallback_body(self):
+        player = await self._member()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        beta.gov_employee_until = timezone.now() + timedelta(days=1)
+        await beta.asave(update_fields=["gov_employee_until"])
+        await self._add_loan_account(alpha, 100)
+        await self._add_loan_account(beta, 5000)
+        await self.fixtures.add_delivery(
+            timestamp=timezone.now(),
+            character=alpha,
+            cargo_key=CargoKey.SmallBox,
+            quantity=1,
+            payment=10,
+        )
+        for _ in range(3):
+            await self.fixtures.add_delivery(
+                timestamp=timezone.now(),
+                character=beta,
+                cargo_key=CargoKey.SmallBox,
+                quantity=1,
+                payment=10,
+            )
+        return await self._get("/summary", player), alpha.pk
+
     def test_web_panel_map_has_only_read_only_commands(self):
         """CMD-U-01: no mutating command can advertise a web badge."""
         self.assertTrue(WEB_PANEL)
