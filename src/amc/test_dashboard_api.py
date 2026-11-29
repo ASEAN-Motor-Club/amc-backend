@@ -77,7 +77,7 @@ class DashboardApiTests(TestCase):
         names = [character["name"] for character in data["characters"]]
         self.assertEqual(names, ["Alpha", "Beta"])
         self.assertNotIn("Canary", names)
-        self.assertEqual(set(data["characters"][0]), {"id", "name", "last_online"})
+        self.assertEqual(set(data["characters"][0]), {"id", "name", "guid", "last_online"})
 
     async def _member_payload(self):
         player = await self.fixtures.make_member(

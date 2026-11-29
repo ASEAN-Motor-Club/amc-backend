@@ -1,8 +1,9 @@
 """Authenticated, read-only dashboard API.
 
-Identity comes only from the signed JWT (never from query or body parameters)
-and every handler shares the same membership guard. This router has no write
-routes; state-changing commands stay out of v1.
+Player identity comes only from the signed JWT; the optional character
+selector is a GUID that must resolve to one of that player's characters. Every
+handler shares the same membership guard. This router has no write routes;
+state-changing commands stay out of v1.
 """
 
 from datetime import date, datetime, timedelta, timezone as dt_timezone
@@ -33,6 +34,7 @@ WEB_PANEL: dict[str, str] = {
 class CharacterSummary(Schema):
     id: int
     name: str
+    guid: str | None = None
     last_online: datetime | None = None
 
 
@@ -63,18 +65,23 @@ async def _require_member(request) -> tuple[DashboardUser | None, str | None]:
     return user, None
 
 
-async def _resolve_character(player, character_id: int | None):
-    """Resolve an explicitly chosen character, or the primary one.
+async def _resolve_character_by_guid(player, character_guid: str | None):
+    """Resolve a character by GUID, or the default one when none is given.
 
     A caller may only ever select a character that belongs to the JWT player.
+    Characters without a GUID cannot be addressed and are never selected by
+    the implicit fallback.
     """
-    if character_id is None:
-        return await player.characters.order_by("id").afirst()
-    return await player.characters.filter(pk=character_id).afirst()
+    if character_guid is None:
+        return await (
+            player.characters.filter(guid__isnull=False).order_by("id").afirst()
+        )
+    return await player.characters.filter(guid=character_guid).afirst()
 
 
 class CharacterContext(Schema):
     character_id: int | None = None
+    character_guid: str | None = None
     character_name: str | None = None
 
 
@@ -109,11 +116,12 @@ async def me(request):
     characters = [
         {
             "id": row["id"],
+            "guid": row["guid"],
             "name": row["name"],
             "last_online": row["last_online"],
         }
         async for row in player.characters.order_by("id").values(
-            "id", "name", "last_online"
+            "id", "guid", "name", "last_online"
         )
     ]
     return {
@@ -160,7 +168,7 @@ class BankResponse(CharacterContext):
     auth=DashboardJWTBearer(),
     summary="Current player's bank account (read-only)",
 )
-async def bank(request, character_id: int | None = Query(None)):
+async def bank(request, character_guid: str | None = Query(None)):
     """Mirror the in-game /bank view for the signed-in member's character."""
     user, error = await _require_member(request)
     if error:
@@ -168,8 +176,8 @@ async def bank(request, character_id: int | None = Query(None)):
     player = user.player
     assert player is not None
 
-    character = await _resolve_character(player, character_id)
-    if character is None and character_id is not None:
+    character = await _resolve_character_by_guid(player, character_guid)
+    if character is None and character_guid is not None:
         return 403, {"error": "invalid_character"}
 
     from amc.subsidies import DEFAULT_SAVING_RATE
@@ -185,6 +193,7 @@ async def bank(request, character_id: int | None = Query(None)):
     if character is None:
         return {
             "character_id": None,
+            "character_guid": None,
             "character_name": None,
             "balance": 0,
             "loan_balance": 0,
@@ -235,6 +244,7 @@ async def bank(request, character_id: int | None = Query(None)):
 
     return {
         "character_id": character.pk,
+        "character_guid": character.guid,
         "character_name": character.name,
         "balance": balance,
         "loan_balance": loan_balance,
@@ -293,7 +303,7 @@ async def deliveries(
     request,
     days: int = Query(30),
     limit: int = Query(50),
-    character_id: int | None = Query(None),
+    character_guid: str | None = Query(None),
 ):
     """Return the selected character's deliveries in a bounded time window."""
     user, error = await _require_member(request)
@@ -302,14 +312,24 @@ async def deliveries(
     player = user.player
     assert player is not None
 
-    character = await _resolve_character(player, character_id)
-    if character is None:
+    character = await _resolve_character_by_guid(player, character_guid)
+    if character is None and character_guid is not None:
         return 403, {"error": "invalid_character"}
 
     from amc.models import Delivery
 
     days = _clamp(days, 1, MAX_DAYS)
     limit = _clamp(limit, 1, MAX_LIMIT)
+    if character is None:
+        return {
+            "character_id": None,
+            "character_guid": None,
+            "character_name": None,
+            "days": days,
+            "limit": limit,
+            "totals": {"count": 0, "payment": 0, "subsidy": 0, "quantity": 0},
+            "deliveries": [],
+        }
     cutoff = timezone.now() - timedelta(days=days)
     window = Delivery.objects.filter(
         character=character, timestamp__gte=cutoff
@@ -341,6 +361,7 @@ async def deliveries(
     ]
     return {
         "character_id": character.pk,
+        "character_guid": character.guid,
         "character_name": character.name,
         "days": days,
         "limit": limit,
@@ -394,7 +415,7 @@ class JobsResponse(CharacterContext):
     auth=DashboardJWTBearer(),
     summary="Active jobs and this player's completed-job contributions",
 )
-async def jobs(request, character_id: int | None = Query(None)):
+async def jobs(request, character_guid: str | None = Query(None)):
     """List active jobs plus the member's own per-job contributions."""
     user, error = await _require_member(request)
     if error:
@@ -402,8 +423,8 @@ async def jobs(request, character_id: int | None = Query(None)):
     player = user.player
     assert player is not None
 
-    character = await _resolve_character(player, character_id)
-    if character is None and character_id is not None:
+    character = await _resolve_character_by_guid(player, character_guid)
+    if character is None and character_guid is not None:
         return 403, {"error": "invalid_character"}
 
     from amc.models import Delivery, DeliveryJob
@@ -479,6 +500,7 @@ async def jobs(request, character_id: int | None = Query(None)):
 
     return {
         "character_id": character.pk if character else None,
+        "character_guid": character.guid if character else None,
         "character_name": character.name if character else None,
         "active": active,
         "history": list(history_by_job.values()),
@@ -527,7 +549,7 @@ def _month_keys(now: datetime, count: int = 12) -> list[str]:
     auth=DashboardJWTBearer(),
     summary="Current player's government-employee record",
 )
-async def gov(request, character_id: int | None = Query(None)):
+async def gov(request, character_guid: str | None = Query(None)):
     """Return the member's own gov status; inactive is a valid 200 state."""
     user, error = await _require_member(request)
     if error:
@@ -535,8 +557,8 @@ async def gov(request, character_id: int | None = Query(None)):
     player = user.player
     assert player is not None
 
-    character = await _resolve_character(player, character_id)
-    if character is None and character_id is not None:
+    character = await _resolve_character_by_guid(player, character_guid)
+    if character is None and character_guid is not None:
         return 403, {"error": "invalid_character"}
 
     from amc.gov_employee import calculate_gov_level
@@ -547,6 +569,7 @@ async def gov(request, character_id: int | None = Query(None)):
         keys = _month_keys(timezone.now())
         return {
             "character_id": None,
+            "character_guid": None,
             "character_name": None,
             "is_employee": False,
             "until": None,
@@ -587,6 +610,7 @@ async def gov(request, character_id: int | None = Query(None)):
     contributions = character.gov_employee_contributions
     return {
         "character_id": character.pk,
+        "character_guid": character.guid,
         "character_name": character.name,
         "is_employee": bool(character.is_gov_employee),
         "until": character.gov_employee_until,
@@ -618,7 +642,7 @@ class SummaryResponse(CharacterContext):
     auth=DashboardJWTBearer(),
     summary="Small, player-scoped overview counts",
 )
-async def summary(request, character_id: int | None = Query(None)):
+async def summary(request, character_guid: str | None = Query(None)):
     """Bounded counts for the overview; never fans out to feature endpoints."""
     user, error = await _require_member(request)
     if error:
@@ -626,8 +650,8 @@ async def summary(request, character_id: int | None = Query(None)):
     player = user.player
     assert player is not None
 
-    character = await _resolve_character(player, character_id)
-    if character is None and character_id is not None:
+    character = await _resolve_character_by_guid(player, character_guid)
+    if character is None and character_guid is not None:
         return 403, {"error": "invalid_character"}
 
     from amc.models import Character, Delivery, DeliveryJob
@@ -636,6 +660,7 @@ async def summary(request, character_id: int | None = Query(None)):
     now = timezone.now()
     return {
         "character_id": character.pk if character else None,
+        "character_guid": character.guid if character else None,
         "character_name": character.name if character else None,
         # Player-level count: the selector loads the same list from /me.
         "characters": await Character.objects.filter(player=player).acount(),
