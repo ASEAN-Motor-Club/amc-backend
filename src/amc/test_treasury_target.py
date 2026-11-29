@@ -44,7 +44,7 @@ def test_uncalibrated_treasury_multiplier_is_neutral():
 async def test_recalibrate_writes_derived_target_from_snapshots():
     snapshot_pks = []
     try:
-        config = await JobPostingConfig.aget_config()
+        await JobPostingConfig.aget_config()
         await JobPostingConfig.objects.filter(pk=1).aupdate(
             treasury_equilibrium=0,
             treasury_reserve_days=7,
