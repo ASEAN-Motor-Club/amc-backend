@@ -67,6 +67,9 @@ api.add_router("/bot_events/", "amc.api.bot_events.router")
 # Dashboard auth (Discord Activity + Steam Login)
 api.add_router("/auth/", "amc.api.auth_routes.auth_router")
 
+# Authenticated, read-only dashboard API
+api.add_router("/dashboard/", "amc.api.dashboard_routes.dashboard_router")
+
 # Auction System — private balance endpoint
 api.add_router("/auction/", "amc.api.auction_routes.router")
 

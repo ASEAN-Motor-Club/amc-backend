@@ -1,7 +1,8 @@
 """Tests for Dashboard Auth — Discord Activity + Steam Login."""
 
+import asyncio
 import time
-from typing import cast, Any
+from typing import Any, cast
 from unittest.mock import patch
 
 import jwt
@@ -9,8 +10,18 @@ from django.conf import settings
 from django.test import TestCase
 from ninja.testing import TestAsyncClient
 
+from amc.api import auth_routes
 from amc.api.auth_routes import auth_router
 from amc.factories import PlayerFactory
+from amc.test_dashboard_helpers import (
+    OTHER_GUILD_ID,
+    TEST_CLIENT_ID,
+    TEST_GUILD_ID,
+    DashboardFixtures,
+    fake_discord,
+    signed_token,
+)
+from amc_backend import dashboard_auth
 from amc_backend.dashboard_auth import create_session_token
 from asgiref.sync import sync_to_async
 
@@ -33,7 +44,7 @@ class DiscordTokenExchangeTest(TestCase):
             "global_name": "Test User",
             "avatar": "abc123",
         }
-        mock_exchange.return_value = (discord_user, player)
+        mock_exchange.return_value = (discord_user, player, True)
 
         response = await cast(
             Any,
@@ -49,7 +60,7 @@ class DiscordTokenExchangeTest(TestCase):
         self.assertIsNotNone(data["player"])
         self.assertEqual(data["player"]["unique_id"], player.unique_id)
         self.assertEqual(data["discord_user"]["username"], "testuser")
-        mock_exchange.assert_awaited_once_with("test-auth-code")
+        mock_exchange.assert_awaited_once_with("test-auth-code", None)
 
     @patch("amc.api.auth_routes.discord_token_exchange")
     async def test_discord_exchange_unverified_user(self, mock_exchange):
@@ -60,7 +71,7 @@ class DiscordTokenExchangeTest(TestCase):
             "global_name": None,
             "avatar": None,
         }
-        mock_exchange.return_value = (discord_user, None)
+        mock_exchange.return_value = (discord_user, None, False)
 
         response = await cast(
             Any,
@@ -78,7 +89,7 @@ class DiscordTokenExchangeTest(TestCase):
     @patch("amc.api.auth_routes.discord_token_exchange")
     async def test_discord_exchange_failed(self, mock_exchange):
         """Failed Discord token exchange returns 400."""
-        mock_exchange.return_value = (None, None)
+        mock_exchange.return_value = (None, None, False)
 
         response = await cast(
             Any,
@@ -322,3 +333,159 @@ class PrivacyTest(TestCase):
         self.assertNotIn("discord_user_id", player_data)
         self.assertNotIn("money", player_data)
         self.assertNotIn("social_score", player_data)
+
+
+class DashboardOAuthUnitTests(TestCase):
+    """AUTH-U-01..06: redirect URI validation, guild claim, JWT and public config."""
+
+    def setUp(self):
+        self.api_client = TestAsyncClient(auth_routes.auth_router)
+        self.fixtures = DashboardFixtures()
+
+    def tearDown(self):
+        asyncio.run(self.fixtures.cleanup())
+
+    def test_default_activity_redirect_uri_unchanged(self):
+        """AUTH-U-01: omitting redirect_uri keeps the old Activity URI."""
+        asyncio.run(self._default_activity_uri())
+
+    async def _default_activity_uri(self):
+        # The Activity path is about the URI, not membership: give the fake
+        # Discord app a guild that is NOT the configured one so the claim is
+        # deterministically False (the configured guild would set it True).
+        async with fake_discord(guild_ids=[OTHER_GUILD_ID]) as discord:
+            result = await dashboard_auth.discord_token_exchange("code-default")
+            self.assertEqual(len(result), 3)
+            discord_user, player, is_member = result
+            self.assertIsNotNone(discord_user)
+            self.assertIsNone(player)
+            self.assertIs(is_member, False)
+            self.assertEqual(len(discord.token_requests), 1)
+            self.assertEqual(
+                discord.token_requests[0]["redirect_uri"],
+                f"https://{TEST_CLIENT_ID}.discordsays.com",
+            )
+
+    def test_site_uri_accepted_when_byte_equal(self):
+        """AUTH-U-02: the derived website callback is accepted verbatim."""
+        asyncio.run(self._site_uri())
+
+    async def _site_uri(self):
+        async with fake_discord() as discord:
+            callback = dashboard_auth.dashboard_redirect_uri()
+            result = await dashboard_auth.discord_token_exchange("code-site", callback)
+            self.assertIsNotNone(result[0])
+            self.assertEqual(discord.token_requests[0]["redirect_uri"], callback)
+
+    def test_foreign_uri_rejected(self):
+        """AUTH-U-03: an unregistered URI is rejected before any Discord call."""
+        asyncio.run(self._foreign_uri())
+
+    async def _foreign_uri(self):
+        async with fake_discord() as discord:
+            result = await dashboard_auth.discord_token_exchange(
+                "code-foreign", "https://elsewhere.example/callback"
+            )
+            self.assertEqual(result, (None, None, False))
+            self.assertEqual(discord.token_requests, [])
+
+    def test_member_true_only_for_configured_guild(self):
+        """AUTH-U-04: membership follows the configured guild, not just a guild."""
+        asyncio.run(self._guild_claim())
+
+    async def _guild_claim(self):
+        async with fake_discord(guild_ids=[TEST_GUILD_ID]) as discord:
+            await self.fixtures.make_member(
+                discord_user_id=int(discord.discord_user_id)
+            )
+            result = await dashboard_auth.discord_token_exchange(
+                "code-member", dashboard_auth.dashboard_redirect_uri()
+            )
+            self.assertIs(result[2], True)
+
+        async with fake_discord(guild_ids=[OTHER_GUILD_ID]) as other_discord:
+            await self.fixtures.make_member(
+                discord_user_id=int(other_discord.discord_user_id)
+            )
+            result = await dashboard_auth.discord_token_exchange(
+                "code-nonmember", dashboard_auth.dashboard_redirect_uri()
+            )
+            self.assertIs(result[2], False)
+
+    def test_jwt_carries_member_and_player_id(self):
+        """AUTH-U-05: the signed token exposes member and player_id claims."""
+        asyncio.run(self._token_claims())
+
+    async def _token_claims(self):
+        player = await self.fixtures.make_member()
+        token = signed_token(
+            player,
+            member=True,
+            discord_user={
+                "id": str(player.discord_user_id),
+                "username": "dashboard_tester",
+            },
+        )
+        claims = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
+        self.assertTrue(claims["member"])
+        self.assertEqual(claims["player_id"], player.unique_id)
+
+    def test_public_config_advertises_callback(self):
+        """AUTH-U-06: /auth/discord/config is public and query-string free."""
+        asyncio.run(self._public_config())
+
+    async def _public_config(self):
+        with (
+            patch.object(settings, "DASHBOARD_DISCORD_CLIENT_ID", TEST_CLIENT_ID),
+            patch.object(settings, "DASHBOARD_PUBLIC_URL", "https://dashboard.example.test/"),
+        ):
+            response = await cast(
+                Any, self.api_client.get("/discord/config")
+            )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(
+            data["redirect_uri"], "https://dashboard.example.test/auth/callback"
+        )
+        self.assertNotIn("?", data["redirect_uri"])
+        self.assertEqual(data["scopes"], ["identify", "guilds"])
+        self.assertEqual(data["client_id"], TEST_CLIENT_ID)
+
+
+class DashboardExchangeIntegrationTests(TestCase):
+    """AUTH-I-01: the full exchange through a real fake-Discord HTTP server."""
+
+    def setUp(self):
+        self.fixtures = DashboardFixtures()
+
+    def tearDown(self):
+        asyncio.run(self.fixtures.cleanup())
+
+    def test_exchange_and_generic_failures(self):
+        asyncio.run(self._exchange())
+
+    async def _exchange(self):
+        async with fake_discord() as discord:
+            player = await self.fixtures.make_member(
+                discord_user_id=int(discord.discord_user_id)
+            )
+            discord_user, linked_player, is_member = (
+                await dashboard_auth.discord_token_exchange(
+                    "good-code", dashboard_auth.dashboard_redirect_uri()
+                )
+            )
+            self.assertEqual(discord_user["id"], discord.discord_user_id)
+            self.assertEqual(linked_player.unique_id, player.unique_id)
+            self.assertTrue(is_member)
+
+        async with fake_discord(token_status=400):
+            self.assertEqual(
+                await dashboard_auth.discord_token_exchange("bad-code"),
+                (None, None, False),
+            )
+
+        async with fake_discord(with_access_token=False):
+            self.assertEqual(
+                await dashboard_auth.discord_token_exchange("no-access-token"),
+                (None, None, False),
+            )
