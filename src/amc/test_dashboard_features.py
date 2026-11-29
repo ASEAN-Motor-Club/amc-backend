@@ -175,6 +175,34 @@ class DashboardFeatureTests(TestCase):
     async def _other(self, names=("Canary",)):
         return await self.fixtures.make_other_player(character_names=list(names))
 
+    # --- Character resolution --------------------------------------------
+
+    def test_ch_api_00_resolve_character_ownership_and_fallback(self):
+        """CH-API-00: only own ids resolve; foreign/unknown do not; None -> primary."""
+        own, foreign, unknown, fallback, alpha_pk, beta_pk = asyncio.run(
+            self._resolve_character_body()
+        )
+        self.assertEqual(own.pk, beta_pk)
+        self.assertIsNone(foreign)
+        self.assertIsNone(unknown)
+        self.assertEqual(fallback.pk, alpha_pk)
+
+    async def _resolve_character_body(self):
+        player = await self._member()
+        other = await self._other()
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        beta = await Character.objects.aget(player=player, name="Beta")
+        canary = await Character.objects.aget(player=other, name="Canary")
+        resolve = MODULE._resolve_character
+        return (
+            await resolve(player, beta.pk),
+            await resolve(player, canary.pk),
+            await resolve(player, -1),
+            await resolve(player, None),
+            alpha.pk,
+            beta.pk,
+        )
+
     # --- Bank -------------------------------------------------------------
 
     def test_bank_own_balance_and_ledger(self):

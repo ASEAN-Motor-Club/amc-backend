@@ -63,13 +63,24 @@ async def _require_member(request) -> tuple[DashboardUser | None, str | None]:
     return user, None
 
 
-async def _primary_character(player):
-    """The player's first linked character (bank/gov data is per-character).
+async def _resolve_character(player, character_id: int | None):
+    """Resolve an explicitly chosen character, or the primary one.
 
-    Stable, player-scoped and deterministic: the in-game /bank and gov record
-    are character-level views, so the dashboard shows the primary character.
+    A caller may only ever select a character that belongs to the JWT player.
     """
-    return await player.characters.order_by("id").afirst()
+    if character_id is None:
+        return await player.characters.order_by("id").afirst()
+    return await player.characters.filter(pk=character_id).afirst()
+
+
+class CharacterContext(Schema):
+    character_id: int | None = None
+    character_name: str | None = None
+
+
+async def _primary_character(player):
+    """Deprecated shim: migrated callers use _resolve_character(player, None)."""
+    return await _resolve_character(player, None)
 
 
 def _cargo_label(key: str | None) -> str:
