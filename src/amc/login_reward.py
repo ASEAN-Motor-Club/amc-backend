@@ -21,6 +21,7 @@ from decimal import Decimal
 
 from django.utils import timezone
 
+from amc.economy_homeostasis import get_activity_multiplier
 from amc.mod_server import transfer_money
 from amc.models import Character, Player
 from amc_finance.services import check_treasury_floor, send_fund_to_player_wallet
@@ -86,7 +87,10 @@ async def claim_daily_login_reward(
     streak = next_streak(
         player.login_streak or 0, player.last_login_reward_date, today
     )
-    amount = reward_amount_for_streak(streak)
+    base_amount = reward_amount_for_streak(streak)
+    amount = int(
+        Decimal(base_amount) * Decimal(str(await get_activity_multiplier()))
+    )
 
     claimed = (
         await Player.objects.filter(unique_id=player.unique_id)

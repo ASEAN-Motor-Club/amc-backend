@@ -53,6 +53,16 @@ class ProbabilisticPostingTestCase(TestCase):
         self.source = DeliveryPointFactory(name="Source Farm")
         self.dest = DeliveryPointFactory(name="Destination")
 
+        # Keep the new activity multiplier neutral for the legacy
+        # probability assertions; dedicated tests override it.
+        activity_patcher = patch(
+            "amc.jobs.get_activity_multiplier",
+            new_callable=AsyncMock,
+            return_value=1.0,
+        )
+        activity_patcher.start()
+        self.addCleanup(activity_patcher.stop)
+
         self.wheat = Cargo.objects.create(key="C::Wheat", label="Wheat")
 
         self.template = _make_template(
@@ -114,6 +124,52 @@ class ProbabilisticPostingTestCase(TestCase):
         ).acount()
         # 1 template -> max 1 job, treasury_mult=1.0 -> always posts
         self.assertEqual(job_count, 1)
+
+    @patch(_PATCHES["sc_conflicts"], new_callable=AsyncMock, return_value=set())
+    @patch(_PATCHES["escrow"], new_callable=AsyncMock, return_value=True)
+    @patch(
+        _PATCHES["treasury"], new_callable=AsyncMock, return_value=Decimal("50000000")
+    )
+    @patch(_PATCHES["announce"], new_callable=AsyncMock)
+    @patch(
+        _PATCHES["get_players"],
+        new_callable=AsyncMock,
+        return_value=[(1, {"name": "Player1"})] * 5,
+    )
+    @patch("amc.jobs.random.uniform", return_value=1.0)
+    @patch("amc.jobs.get_activity_multiplier", new_callable=AsyncMock, return_value=0.5)
+    async def test_completion_bonus_scales_with_low_activity(
+        self, mock_activity, mock_uniform, mock_players, mock_announce,
+        mock_treasury, mock_escrow, mock_conflicts
+    ):
+        """A quiet server doubles nothing: the bonus is halved at 0.5x."""
+        await monitor_jobs({"http_client": AsyncMock()})
+        job = await DeliveryJob.objects.afirst()
+        assert job is not None
+        assert job.completion_bonus == 5_000
+
+    @patch(_PATCHES["sc_conflicts"], new_callable=AsyncMock, return_value=set())
+    @patch(_PATCHES["escrow"], new_callable=AsyncMock, return_value=True)
+    @patch(
+        _PATCHES["treasury"], new_callable=AsyncMock, return_value=Decimal("50000000")
+    )
+    @patch(_PATCHES["announce"], new_callable=AsyncMock)
+    @patch(
+        _PATCHES["get_players"],
+        new_callable=AsyncMock,
+        return_value=[(1, {"name": "Player1"})] * 5,
+    )
+    @patch("amc.jobs.random.uniform", return_value=1.0)
+    @patch("amc.jobs.get_activity_multiplier", new_callable=AsyncMock, return_value=1.4)
+    async def test_completion_bonus_scales_with_high_activity(
+        self, mock_activity, mock_uniform, mock_players, mock_announce,
+        mock_treasury, mock_escrow, mock_conflicts
+    ):
+        """A busy server pays a smaller posting bonus."""
+        await monitor_jobs({"http_client": AsyncMock()})
+        job = await DeliveryJob.objects.afirst()
+        assert job is not None
+        assert job.completion_bonus == 14_000
 
     @patch(_PATCHES["sc_conflicts"], new_callable=AsyncMock, return_value=set())
     @patch(_PATCHES["escrow"], new_callable=AsyncMock, return_value=True)

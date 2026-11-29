@@ -19,6 +19,7 @@ from amc.models import (
     JobPostingConfig,
 )
 from amc.game_server import get_players, announce
+from amc.economy_homeostasis import get_activity_multiplier
 from amc import config
 from amc_finance.services import (
     get_treasury_fund_balance,
@@ -117,7 +118,7 @@ async def cleanup_expired_jobs(http_client):
 
 def calculate_treasury_multiplier(
     balance: float,
-    equilibrium: float = 100_000_000,
+    equilibrium: float = 0.0,
     sensitivity: float = 1.5,
     cap_ratio: float = 4.0,
 ) -> float:
@@ -127,7 +128,10 @@ def calculate_treasury_multiplier(
     - At equilibrium balance: 1.0 (normal spending)
     - Below equilibrium: ratio^sensitivity (steep pullback, preserves money)
     - Above equilibrium: 1 + log(ratio)/log(cap_ratio) (gentle growth, no hard stall)
+    - Uncalibrated (equilibrium <= 0): 1.0 (neutral, no arbitrary fallback)
     """
+    if equilibrium <= 0:
+        return 1.0
     if balance <= 0:
         return 0.0
     ratio = balance / max(equilibrium, 1)
@@ -174,6 +178,9 @@ async def monitor_jobs(ctx):
         sensitivity=float(config.treasury_sensitivity),
         cap_ratio=float(config.treasury_cap_ratio),
     )
+    # Activity is the fast term; compute once per tick so every posting in
+    # this tick shares the cached 24h count.
+    activity_mult = await get_activity_multiplier()
 
     # Get adaptive multiplier from recent history
     success_rate, _, _ = await get_job_success_rate(hours_lookback=24)
@@ -348,7 +355,7 @@ async def monitor_jobs(ctx):
             template.completion_bonus * quantity_requested / template.default_quantity
         )
         scaling_factor = max(treasury_mult * 0.5, min(2.0, treasury_mult * random.uniform(0.95, 1.1)))
-        completion_bonus = int(base_bonus * scaling_factor)
+        completion_bonus = int(base_bonus * scaling_factor * activity_mult)
 
         if active_term:
             # Check if Ministry has enough budget

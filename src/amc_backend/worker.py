@@ -44,6 +44,7 @@ from amc_finance.services import (  # noqa: E402
 )
 from amc_finance.loans import evaluate_credit_scores  # noqa: E402
 from amc.active_role import active_role_cron  # noqa: E402
+from amc.treasury_target import recalibrate_treasury_target  # noqa: E402
 
 REDIS_SETTINGS = RedisSettings(**settings.REDIS_SETTINGS)
 
@@ -281,6 +282,11 @@ class WorkerSettings:
         cron(evaluate_credit_scores, hour=0, minute=15, second=0),
         # pyrefly: ignore [bad-argument-type]
         cron(transfer_nirc, hour=0, minute=5, second=0),  # daily NIRC drip
+        # Derived treasury target — five minutes after the 02:30 UTC snapshot
+        # writer in amc_cogs/economy.py. Keeps the multiplier's neutral point
+        # in step with real expenses without a hardcoded money threshold.
+        # pyrefly: ignore [bad-argument-type]
+        cron(recalibrate_treasury_target, hour=2, minute=35, second=0),
         # Daily Active role sync — 01:37 UTC (08:37 ICT), just after the
         # 08:30+07 daily game-server restart. No-ops unless
         # DISCORD_ACTIVE_ROLE_ID is configured.

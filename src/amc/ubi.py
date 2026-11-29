@@ -8,6 +8,7 @@ from amc.models import (
     JobPostingConfig,
 )
 from amc.game_server import get_players
+from amc.economy_homeostasis import get_activity_multiplier
 from amc.jobs import calculate_treasury_multiplier
 from amc.mod_server import transfer_money
 from amc.pipeline.profit import on_player_profit
@@ -46,6 +47,7 @@ async def handout_ubi(ctx):
         sensitivity=float(config.treasury_sensitivity),
         cap_ratio=float(config.treasury_cap_ratio),
     )
+    activity_scale = await get_activity_multiplier()
 
     players = await get_players(http_client)
     if not players:
@@ -96,7 +98,7 @@ async def handout_ubi(ctx):
                 * Decimal(str(character.ubi_multiplier))
                 / MAX_LEVEL,
             )
-            amount = amount * Decimal(str(ubi_scale))
+            amount = amount * Decimal(str(ubi_scale)) * Decimal(str(activity_scale))
 
             on_duty = await is_police(character)
             if on_duty:

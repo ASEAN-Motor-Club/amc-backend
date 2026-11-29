@@ -42,6 +42,17 @@ async def _make_character(
     return player, character
 
 
+@pytest.fixture(autouse=True)
+def _neutral_activity():
+    """Existing tests pin the unscaled ramp; default the activity term to 1."""
+    with patch(
+        "amc.login_reward.get_activity_multiplier",
+        new_callable=AsyncMock,
+        return_value=1.0,
+    ):
+        yield
+
+
 # ---------------------------------------------------------------------------
 # Pure math
 # ---------------------------------------------------------------------------
@@ -109,6 +120,33 @@ async def test_first_claim_pays_base_and_sets_day_one():
         assert stored.last_login_reward_date == DAY_ONE
     finally:
         await _cleanup_players(910001)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_login_reward_scales_with_activity():
+    try:
+        player, character = await _make_character(910010)
+        transfer = AsyncMock()
+        with (
+            patch("amc.login_reward.check_treasury_floor", AsyncMock(return_value=True)),
+            patch("amc.login_reward.send_fund_to_player_wallet", AsyncMock()),
+            patch("amc.login_reward.transfer_money", transfer),
+            patch(
+                "amc.login_reward.get_activity_multiplier",
+                new_callable=AsyncMock,
+                return_value=0.5,
+            ),
+        ):
+            reward = await claim_daily_login_reward(
+                character, player, MagicMockSession(), today=DAY_ONE
+            )
+
+        assert reward is not None
+        assert (reward.streak, reward.amount) == (1, 50_000)
+        assert transfer.await_args.args[1] == 50_000
+    finally:
+        await _cleanup_players(910010)
 
 
 @pytest.mark.asyncio

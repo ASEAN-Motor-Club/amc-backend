@@ -2754,6 +2754,11 @@ class DeliveryJob(models.Model):
 
     objects: ClassVar[DeliveryJobManager] = DeliveryJobManager()
 
+    class Meta:
+        indexes = [
+            models.Index(fields=["fulfilled_at"], name="deljob_fulfilled_at_idx"),
+        ]
+
     def __str__(self):
         return f"{self.name} ({self.id})"
 
@@ -3564,8 +3569,11 @@ class JobPostingConfig(models.Model):
     )
     # Treasury-driven equilibrium params
     treasury_equilibrium = models.PositiveBigIntegerField(
-        default=100_000_000,
-        help_text="Treasury balance at which spending is 'normal' (multiplier = 1.0)",
+        default=0,
+        help_text=(
+            "Auto-maintained treasury target (reserve days x median recent "
+            "daily expenses). 0 = not yet calibrated; multiplier is neutral."
+        ),
     )
     treasury_sensitivity = models.FloatField(
         default=1.5,
@@ -3574,6 +3582,43 @@ class JobPostingConfig(models.Model):
     treasury_cap_ratio = models.FloatField(
         default=4.0,
         help_text="Ratio at which above-equilibrium multiplier reaches 2.0 (higher = slower growth)",
+    )
+    # Auto-maintained treasury target (no hardcoded money threshold)
+    treasury_reserve_days = models.PositiveIntegerField(
+        default=7,
+        help_text=(
+            "Days of median recent treasury expenses to hold as reserve. "
+            "The derived target is written to treasury_equilibrium daily."
+        ),
+    )
+    auto_treasury_equilibrium = models.BooleanField(
+        default=True,
+        help_text="Uncheck to pin treasury_equilibrium manually.",
+    )
+
+    # Counter-cyclical activity policy (homeostasis)
+    activity_target_jobs_per_day = models.PositiveIntegerField(
+        default=20,
+        help_text=(
+            "Jobs fulfilled in the rolling 24h window at which payouts are "
+            "unscaled (activity multiplier = 1.0). Above this, payouts shrink; "
+            "below it, they grow."
+        ),
+    )
+    activity_sensitivity = models.FloatField(
+        default=0.5,
+        help_text=(
+            "Strength of the inverse activity response. 0.5 means 2x the "
+            "target pays ~0.71x and half the target pays ~1.41x."
+        ),
+    )
+    activity_min_multiplier = models.FloatField(
+        default=0.6,
+        help_text="Floor on the activity multiplier (never pay below 0.6x).",
+    )
+    activity_max_multiplier = models.FloatField(
+        default=1.4,
+        help_text="Ceiling on the activity multiplier (never pay above 1.4x).",
     )
     max_posts_per_tick = models.PositiveIntegerField(
         default=3,
