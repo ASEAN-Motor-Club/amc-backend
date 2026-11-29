@@ -14,15 +14,16 @@ retry WITHOUT withdrawing from the bank a second time.
 import logging
 
 import aiohttp
+from asgiref.sync import sync_to_async
 from django.conf import settings
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import F, Sum
 from django.utils import timezone
 from ninja import Router, Schema
 
 from amc.api.player_positions_common import get_players_mod
 from amc.mod_server import transfer_money
-from amc.models import PendingWalletPayout
+from amc.models import PendingWalletPayout, Player
 from amc.utils import with_verification_code
 from amc_backend.dashboard_auth import DashboardJWTBearer
 from amc_finance.loans import get_player_bank_balance
@@ -41,7 +42,24 @@ CONFIRMATION_THRESHOLD = 1_000_000
 # Chosen default for the per-character UTC-day cap; operator-tunable policy
 # would belong on a singleton, but no such knob exists yet.
 DAILY_WITHDRAWAL_CAP = 5_000_000
-MAX_IDEMPOTENCY_KEY_LENGTH = 255
+MAX_IDEMPOTENCY_KEY_LENGTH = 200
+
+
+def _storage_key(player, key: str) -> str:
+    """Namespace the client key by player so one account cannot replay another's.
+
+    ``DashboardWithdrawal.idempotency_key`` is globally unique, so the stored
+    value carries the player prefix. Legacy unprefixed rows are still matched
+    below, but only when their ``player`` matches the authenticated caller.
+    """
+    return f"{player.unique_id}:{key}"[:255]
+
+
+async def _pending_replay(player, key: str):
+    """Return a row for either the scoped key or a legacy unprefixed key."""
+    return await DashboardWithdrawal.objects.filter(
+        player=player, idempotency_key__in=[_storage_key(player, key), key]
+    ).afirst()
 
 
 class WithdrawRequest(Schema):
@@ -91,18 +109,27 @@ async def _start_attempt(
     key: str, player, character_guid: str, amount: int
 ) -> tuple[DashboardWithdrawal | None, tuple[int, dict] | None]:
     """Open the audit row, or return the original result for a replayed key."""
+    storage_key = _storage_key(player, key)
     try:
         row = await DashboardWithdrawal.objects.acreate(
-            idempotency_key=key,
+            idempotency_key=storage_key,
             player=player,
             character_guid=character_guid,
             amount=amount,
         )
         return row, None
     except IntegrityError:
-        # Concurrent duplicate: the UNIQUE key decides the winner.
-        existing = await DashboardWithdrawal.objects.aget(idempotency_key=key)
-        await _bump_replay(key)
+        # Concurrent duplicate: the UNIQUE key decides the winner. Never
+        # echo an unfinished row — that would be HTTP 200 with an empty body.
+        existing = await _pending_replay(player, key)
+        if existing is None:
+            return None, (409, {"error": "withdrawal_in_progress"})
+        await _bump_replay(storage_key)
+        if (
+            existing.status == DashboardWithdrawal.Status.PENDING
+            or not existing.response
+        ):
+            return None, (409, {"error": "withdrawal_in_progress"})
         return None, (existing.http_status, existing.response)
 
 
@@ -136,6 +163,24 @@ async def _finish(
     return http_status, response
 
 
+def _queue_payout(player_id: int, amount: int, reason: str):
+    """Atomically check for an unpaid payout and queue this one.
+
+    The Player row lock serializes concurrent withdrawal requests for the same
+    account, so two different Idempotency-Keys cannot both pass the gate and
+    book a second bank debit. Returns None when a payout is already queued.
+    """
+    with transaction.atomic():
+        player = Player.objects.select_for_update().get(pk=player_id)
+        if PendingWalletPayout.objects.filter(
+            player=player, paid_at__isnull=True
+        ).exists():
+            return None
+        return PendingWalletPayout.objects.create(
+            player=player, amount=amount, reason=reason
+        )
+
+
 async def _is_character_online(session, character, player) -> bool:
     """Live roster first; 60 s last_online fallback only when roster is down."""
     try:
@@ -151,17 +196,16 @@ async def _is_character_online(session, character, player) -> bool:
         for entry in roster:
             if not isinstance(entry, dict):
                 continue
+            # Only the CHARACTER counts as online. A UniqueID is the player
+            # account and is shared by every character on it; matching it
+            # would let an offline character withdraw because a sibling is on.
             if str(entry.get("CharacterGuid") or "").upper() == guid:
                 return True
-            raw_uid = entry.get("UniqueID")
-            if raw_uid is not None:
-                try:
-                    if int(raw_uid) == player.unique_id:
-                        return True
-                except (TypeError, ValueError):
-                    continue
+        # The roster is authoritative when it is healthy: this character is
+        # not on it, so it is offline even if last_online is recent.
         return False
 
+    # Character-level fallback only when the roster read itself failed.
     last_online = character.last_online
     return bool(
         last_online
@@ -203,9 +247,14 @@ async def withdraw(request, payload: WithdrawRequest):
 
     # Duplicate keys return the stored result before ANY side effect, even if
     # the replay carries a different body.
-    existing = await DashboardWithdrawal.objects.filter(idempotency_key=key).afirst()
+    existing = await _pending_replay(player, key)
     if existing is not None:
-        await _bump_replay(key)
+        await _bump_replay(_storage_key(player, key))
+        if (
+            existing.status == DashboardWithdrawal.Status.PENDING
+            or not existing.response
+        ):
+            return 409, {"error": "withdrawal_in_progress"}
         return existing.http_status, existing.response
 
     audit, replay = await _start_attempt(key, player, guid, amount or 0)
@@ -270,11 +319,20 @@ async def withdraw(request, payload: WithdrawRequest):
                 character=character,
             )
 
-        payout = await PendingWalletPayout.objects.acreate(
-            player=player,
-            amount=amount,
-            reason=f"{key[:12]} Dashboard withdrawal",
+        # A queued payout means money is already moving. The sync helper
+        # locks the Player row, so concurrent requests with different keys
+        # cannot both observe no payout and both book a bank debit.
+        payout = await sync_to_async(_queue_payout, thread_sensitive=True)(
+            player.pk, amount, f"{key[:12]} Dashboard withdrawal"
         )
+        if payout is None:
+            return await _finish(
+                audit,
+                http_status=409,
+                error_code="pending_payout",
+                response={"error": "pending_payout"},
+                character=character,
+            )
         try:
             # Phase 1 — balance-guarded ledger leg, booked exactly once.
             journal = await register_player_withdrawal(
