@@ -593,7 +593,20 @@ async def on_delivery_job_fulfilled(job, http_client):
             contributors_names.append(f"{character_obj.name} ({count})")
 
     contributors_str = ", ".join(contributors_names)
-    message = f'"{job.name}" Completed! +${completion_bonus:,} has been deposited into your bank accounts. Thanks to: {contributors_str}'
+
+    from amc.job_streak import record_job_completions
+
+    advanced = await record_job_completions(list(character_ids), http_client)
+    streak_notes = ", ".join(
+        f"{characters[cid].name}: {streak}-day job streak"
+        for cid, streak in advanced.items()
+        if cid in characters
+    )
+    extra = f" | {streak_notes}" if streak_notes else ""
+    message = (
+        f'"{job.name}" Completed! +${completion_bonus:,} has been '
+        f"deposited into your bank accounts. Thanks to: {contributors_str}{extra}"
+    )
 
     # Ministry Rebate Logic
     if job.funding_term_id:
