@@ -51,7 +51,7 @@ async def record_job_completions(
         )
     ]
     # One entry per account; keep a display name from its contributing char.
-    by_player: dict[int, tuple[int, str]] = {}
+    by_player: dict[str, tuple[int, str]] = {}
     for c in characters:
         if c.player_id:
             by_player.setdefault(c.player_id, (c.id, c.name))
