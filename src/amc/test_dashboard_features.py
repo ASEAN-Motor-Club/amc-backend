@@ -19,6 +19,7 @@ from django.utils import timezone
 from ninja.testing import TestAsyncClient
 
 from amc.api.dashboard_routes import (
+    BANGKOK,
     MAX_DAYS,
     MAX_LIMIT,
     WEB_PANEL,
@@ -96,10 +97,22 @@ class FeatureFixtures(DashboardFixtures):
         self.accounts.append(account.pk)
         return account
 
-    async def add_ledger(self, account, description: str, amount: int) -> None:
+    async def add_ledger(
+        self,
+        account,
+        description: str,
+        amount: int,
+        *,
+        entry_date: date | None = None,
+        created_at: datetime | None = None,
+    ) -> JournalEntry:
         journal = await JournalEntry.objects.acreate(
-            date=date.today(), description=description
+            date=entry_date or date.today(), description=description
         )
+        if created_at is not None:
+            await JournalEntry.objects.filter(pk=journal.pk).aupdate(
+                created_at=created_at
+            )
         self.journals.append(journal.pk)
         entry = await LedgerEntry.objects.acreate(
             journal_entry=journal,
@@ -108,6 +121,7 @@ class FeatureFixtures(DashboardFixtures):
             debit=Decimal(-amount) if amount < 0 else Decimal(0),
         )
         self.ledger.append(entry.pk)
+        return journal
 
     async def set_bank_rate(self, rate: str) -> None:
         policy, _ = await BankPolicy.objects.aupdate_or_create(
@@ -1173,3 +1187,495 @@ class DashboardFeatureTests(TestCase):
         self.fixtures.tracked_characters.extend([unverified.pk, verified.pk])
         response = await self._get("/summary", player)
         return unverified.guid, response.json()["character_guid"]
+
+
+class DashboardLedgerSeriesTests(TestCase):
+    """BANK-L / BANK-Q / SER contracts for the dashboard read-only API."""
+
+    # Measured from the optimized handler by test_bank_query_count_bounded;
+    # the test prints the observed count so a regression is attributable.
+    BANK_QUERY_BUDGET = 11
+
+    def setUp(self) -> None:
+        self.client = TestAsyncClient(MODULE.dashboard_router)
+        self.fixtures = FeatureFixtures()
+
+    def tearDown(self) -> None:
+        asyncio.run(self.fixtures.cleanup())
+
+    async def _get(self, path: str, player, *, member: bool = True):
+        token = signed_token(
+            player,
+            member=member,
+            discord_user={"id": str(player.discord_user_id), "username": "tester"},
+        )
+        return await cast(
+            Any, self.client.get(path, headers={"Authorization": f"Bearer {token}"})
+        )
+
+    async def _member(self, names=("Alpha", "Beta")):
+        return await self.fixtures.make_member(character_names=list(names))
+
+    async def _other(self, names=("Canary",)):
+        return await self.fixtures.make_other_player(character_names=list(names))
+
+    # --- B: full paginated bank ledger -----------------------------------
+
+    async def _ledger_pages_body(self):
+        player = await self._member()
+        char = await Character.objects.aget(player=player, name="Alpha")
+        account = await self.fixtures.add_account(char, 1000)
+        base = datetime(2025, 1, 1, 12, 0, tzinfo=dt_timezone.utc)
+        journals = [
+            await self.fixtures.add_ledger(account, "First", -50, created_at=base),
+            await self.fixtures.add_ledger(
+                account, "Second", 100, created_at=base + timedelta(hours=1)
+            ),
+            await self.fixtures.add_ledger(
+                account, "Third", 25, created_at=base + timedelta(hours=2)
+            ),
+        ]
+        first = await self._get(
+            f"/bank/ledger?character_guid={char.guid}&page=1&limit=2", player
+        )
+        second = await self._get(
+            f"/bank/ledger?character_guid={char.guid}&page=2&limit=2", player
+        )
+        return first, second, char, account, journals
+
+    def test_bank_ledger_shape_pagination_and_stable_order(self):
+        """BANK-L-01: key set, keyset fields, newest-first order, has_more."""
+        first, second, char, account, journals = asyncio.run(self._ledger_pages_body())
+        self.assertEqual(first.status_code, 200)
+        data = first.json()
+        self.assertEqual(
+            set(data),
+            {
+                "character_id",
+                "character_name",
+                "character_guid",
+                "items",
+                "page",
+                "limit",
+                "total",
+                "has_more",
+            },
+        )
+        self.assertEqual(data["character_id"], char.pk)
+        self.assertEqual(data["character_guid"], char.guid)
+        self.assertEqual(data["character_name"], "Alpha")
+        self.assertEqual(data["page"], 1)
+        self.assertEqual(data["limit"], 2)
+        self.assertEqual(data["total"], 3)
+        self.assertTrue(data["has_more"])
+        self.assertEqual(
+            [row["description"] for row in data["items"]], ["Third", "Second"]
+        )
+        item = data["items"][0]
+        self.assertEqual(
+            set(item),
+            {
+                "id",
+                "journal_id",
+                "date",
+                "created_at",
+                "description",
+                "debit",
+                "credit",
+                "amount",
+                "account_name",
+            },
+        )
+        self.assertEqual(item["journal_id"], journals[2].pk)
+        self.assertEqual(item["account_name"], "Checking Account")
+        self.assertEqual(item["credit"], "25.00")
+        self.assertEqual(item["debit"], "0.00")
+        self.assertEqual(item["amount"], 25)
+
+        second_data = second.json()
+        self.assertEqual(second_data["page"], 2)
+        self.assertEqual(second_data["total"], 3)
+        self.assertFalse(second_data["has_more"])
+        self.assertEqual(
+            [row["description"] for row in second_data["items"]], ["First"]
+        )
+        self.assertEqual(second_data["items"][0]["debit"], "50.00")
+        self.assertEqual(second_data["items"][0]["amount"], -50)
+
+    async def _ledger_tie_body(self):
+        player = await self._member()
+        char = await Character.objects.aget(player=player, name="Alpha")
+        account = await self.fixtures.add_account(char, 10)
+        stamp = datetime(2025, 5, 5, 5, 0, tzinfo=dt_timezone.utc)
+        await self.fixtures.add_ledger(account, "Older id", 10, created_at=stamp)
+        await self.fixtures.add_ledger(account, "Newer id", 20, created_at=stamp)
+        return await self._get(f"/bank/ledger?character_guid={char.guid}", player)
+
+    def test_bank_ledger_break_ties_by_id_desc(self):
+        """BANK-L-02: equal created_at still has a deterministic id order."""
+        response = asyncio.run(self._ledger_tie_body())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [row["description"] for row in response.json()["items"]],
+            ["Newer id", "Older id"],
+        )
+
+    async def _ledger_filter_body(self):
+        player = await self._member()
+        char = await Character.objects.aget(player=player, name="Alpha")
+        account = await self.fixtures.add_account(char, 100)
+        await self.fixtures.add_ledger(
+            account,
+            "January credit",
+            100,
+            entry_date=date(2026, 1, 15),
+        )
+        await self.fixtures.add_ledger(
+            account,
+            "February debit",
+            -25,
+            entry_date=date(2026, 2, 15),
+        )
+        credit = await self._get(
+            f"/bank/ledger?character_guid={char.guid}&direction=credit", player
+        )
+        debit = await self._get(
+            f"/bank/ledger?character_guid={char.guid}&direction=debit", player
+        )
+        window = await self._get(
+            f"/bank/ledger?character_guid={char.guid}"
+            "&direction=all&date_from=2026-02-01&date_to=2026-02-28",
+            player,
+        )
+        return credit, debit, window
+
+    def test_bank_ledger_direction_and_date_filters(self):
+        """BANK-L-03: debit/credit and inclusive date window filters."""
+        credit, debit, window = asyncio.run(self._ledger_filter_body())
+        self.assertEqual(credit.status_code, 200)
+        self.assertEqual(debit.status_code, 200)
+        self.assertEqual(window.status_code, 200)
+        self.assertEqual(credit.json()["total"], 1)
+        self.assertEqual(
+            [r["description"] for r in credit.json()["items"]], ["January credit"]
+        )
+        self.assertEqual(debit.json()["total"], 1)
+        self.assertEqual(
+            [r["description"] for r in debit.json()["items"]], ["February debit"]
+        )
+        self.assertEqual(window.json()["total"], 1)
+        self.assertEqual(
+            [r["description"] for r in window.json()["items"]], ["February debit"]
+        )
+
+    async def _ledger_defaults_and_guard_body(self):
+        player = await self._member()
+        other = await self._other()
+        canary = await Character.objects.aget(player=other, name="Canary")
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        account = await self.fixtures.add_account(alpha, 5)
+        await self.fixtures.add_ledger(account, "Own only", 5)
+        await self.fixtures.add_account(canary, 99999)
+        defaults = await self._get(f"/bank/ledger?character_guid={alpha.guid}", player)
+        capped = await self._get(
+            f"/bank/ledger?character_guid={alpha.guid}&page=0&limit=9999", player
+        )
+        foreign = await self._get(f"/bank/ledger?character_guid={canary.guid}", player)
+        unknown = await self._get("/bank/ledger?character_guid=NO-SUCH-GUID", player)
+        non_member = await self._get(
+            f"/bank/ledger?character_guid={alpha.guid}", player, member=False
+        )
+        return defaults, capped, foreign, unknown, non_member
+
+    def test_bank_ledger_defaults_cap_and_guard(self):
+        """BANK-L-04: defaults, 100-row cap, page floor and shared GUID guard."""
+        defaults, capped, foreign, unknown, non_member = asyncio.run(
+            self._ledger_defaults_and_guard_body()
+        )
+        data = defaults.json()
+        self.assertEqual(defaults.status_code, 200)
+        self.assertEqual((data["page"], data["limit"]), (1, 50))
+        self.assertEqual(data["total"], 1)
+        self.assertNotIn("canary", str(data).lower())
+        capped_data = capped.json()
+        self.assertEqual((capped_data["page"], capped_data["limit"]), (1, 100))
+        for response in (foreign, unknown, non_member):
+            self.assertEqual(response.status_code, 403)
+        self.assertEqual(foreign.json(), {"error": "invalid_character"})
+        self.assertEqual(unknown.json(), {"error": "invalid_character"})
+
+    async def _ledger_null_guid_body(self):
+        player = await self.fixtures.make_member(character_names=("No GUID",))
+        async for character in Character.objects.filter(player=player):
+            await Character.objects.filter(pk=character.pk).aupdate(guid=None)
+        return await self._get("/bank/ledger", player)
+
+    def test_bank_ledger_null_guid_character_has_empty_page(self):
+        """BANK-L-05: no addressable character yields a well-formed empty page."""
+        response = asyncio.run(self._ledger_null_guid_body())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertIsNone(data["character_id"])
+        self.assertEqual(data["items"], [])
+        self.assertEqual(data["total"], 0)
+        self.assertFalse(data["has_more"])
+
+    # --- C: /bank query budget -------------------------------------------
+
+    def _capture_bank(self, player, path: str):
+        """Run inside the DB thread so CaptureQueriesContext sees every query."""
+        from asgiref.sync import async_to_sync
+        from django.db import DEFAULT_DB_ALIAS, connections
+        from django.test.utils import CaptureQueriesContext
+
+        connection = connections[DEFAULT_DB_ALIAS]
+        with CaptureQueriesContext(connection) as captured:
+            response = async_to_sync(self._get)(path, player)
+        return response, len(captured.captured_queries)
+
+    async def _bank_query_body(self):
+        """Capture DB queries on the thread-sensitive connection /bank uses."""
+        from asgiref.sync import sync_to_async
+
+        player = await self._member()
+        char = await Character.objects.aget(player=player, name="Alpha")
+        await self.fixtures.add_account(char, 12345)
+        return await sync_to_async(self._capture_bank)(
+            player, f"/bank?character_guid={char.guid}"
+        )
+
+    def test_bank_query_count_bounded(self):
+        """BANK-Q-01: /bank stays within the measured query budget."""
+        response, count = asyncio.run(self._bank_query_body())
+        print(f"BANK_QUERY_COUNT={count}")  # noqa: T201 - reported to caller
+        self.assertEqual(response.status_code, 200)
+        self.assertGreater(count, 0, "query capture must observe the handler")
+        self.assertLessEqual(count, self.BANK_QUERY_BUDGET)
+
+    # --- D: graph series --------------------------------------------------
+
+    @staticmethod
+    def _bangkok_boundary():
+        """A BKK calendar day ending 23:30 and the next day starting 00:30."""
+        today = timezone.now().astimezone(BANGKOK).date() - timedelta(days=1)
+        early = datetime(
+            today.year, today.month, today.day, 16, 30, tzinfo=dt_timezone.utc
+        )
+        late = datetime(
+            today.year, today.month, today.day, 17, 30, tzinfo=dt_timezone.utc
+        )
+        return today, early, late
+
+    async def _series_body(self, metric: str):
+        player = await self._member()
+        other = await self._other()
+        char = await Character.objects.aget(player=player, name="Alpha")
+        canary = await Character.objects.aget(player=other, name="Canary")
+        day, early, late = self._bangkok_boundary()
+        if metric == "deliveries":
+            await self.fixtures.add_delivery(
+                timestamp=early,
+                character=char,
+                cargo_key=CargoKey.SmallBox,
+                quantity=1,
+                payment=100,
+                subsidy=10,
+            )
+            await self.fixtures.add_delivery(
+                timestamp=late,
+                character=char,
+                cargo_key=CargoKey.SmallBox,
+                quantity=1,
+                payment=200,
+                subsidy=20,
+            )
+            await self.fixtures.add_delivery(
+                timestamp=early,
+                character=canary,
+                cargo_key=CargoKey.CarrotBox,
+                quantity=1,
+                payment=99999,
+                subsidy=99999,
+            )
+        elif metric == "bank_balance":
+            account = await self.fixtures.add_account(char, 1000)
+            await self.fixtures.add_ledger(account, "Credit", 100, created_at=early)
+            await self.fixtures.add_ledger(account, "Debit", -30, created_at=late)
+            canary_account = await self.fixtures.add_account(canary, 5000)
+            await self.fixtures.add_ledger(
+                canary_account, "Canary", 99999, created_at=early
+            )
+        elif metric == "gov":
+            await self.fixtures.add_gov_log(
+                character=char, contribution=100, timestamp=early
+            )
+            await self.fixtures.add_gov_log(
+                character=char, contribution=50, timestamp=late
+            )
+            await self.fixtures.add_gov_log(
+                character=canary, contribution=99999, timestamp=early
+            )
+        elif metric == "jobs":
+            job = await self.fixtures.add_job(
+                name="Series job",
+                quantity_requested=100,
+                expired_at=timezone.now() + timedelta(days=1),
+            )
+            await self.fixtures.add_delivery(
+                timestamp=early,
+                character=char,
+                cargo_key=CargoKey.SmallBox,
+                quantity=1,
+                payment=100,
+                subsidy=10,
+                job=job,
+            )
+            await self.fixtures.add_delivery(
+                timestamp=late,
+                character=char,
+                cargo_key=CargoKey.SmallBox,
+                quantity=1,
+                payment=200,
+                subsidy=20,
+                job=job,
+            )
+            await self.fixtures.add_delivery(
+                timestamp=early,
+                character=char,
+                cargo_key=CargoKey.SmallBox,
+                quantity=1,
+                payment=7777,
+                subsidy=7777,
+            )
+            await self.fixtures.add_delivery(
+                timestamp=early,
+                character=canary,
+                cargo_key=CargoKey.CarrotBox,
+                quantity=1,
+                payment=99999,
+                subsidy=99999,
+                job=job,
+            )
+        response = await self._get(
+            f"/series?character_guid={char.guid}&metric={metric}&days=30", player
+        )
+        return response, char, day
+
+    def _assert_series_shape(self, response, char, metric: str):
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(
+            set(data),
+            {
+                "character_id",
+                "character_name",
+                "character_guid",
+                "metric",
+                "days",
+                "points",
+            },
+        )
+        self.assertEqual(data["character_id"], char.pk)
+        self.assertEqual(data["character_guid"], char.guid)
+        self.assertEqual(data["character_name"], "Alpha")
+        self.assertEqual((data["metric"], data["days"]), (metric, 30))
+        for point in data["points"]:
+            self.assertEqual(set(point), {"date", "value"})
+            self.assertRegex(point["date"], r"^\d{4}-\d{2}-\d{2}$")
+            self.assertIsInstance(point["value"], str)
+        return data
+
+    def test_series_deliveries_buckets_in_bangkok(self):
+        """SER-01: delivery income is summed per Bangkok day, own rows only."""
+        response, char, day = asyncio.run(self._series_body("deliveries"))
+        data = self._assert_series_shape(response, char, "deliveries")
+        self.assertEqual(
+            data["points"],
+            [
+                {"date": day.isoformat(), "value": "110"},
+                {"date": (day + timedelta(days=1)).isoformat(), "value": "220"},
+            ],
+        )
+
+    def test_series_bank_balance_uses_ledger_flow(self):
+        """SER-02: net daily bank flow comes from journal timestamps in BKK."""
+        response, char, day = asyncio.run(self._series_body("bank_balance"))
+        data = self._assert_series_shape(response, char, "bank_balance")
+        self.assertEqual(
+            data["points"],
+            [
+                {"date": day.isoformat(), "value": "100.00"},
+                {"date": (day + timedelta(days=1)).isoformat(), "value": "-30.00"},
+            ],
+        )
+
+    def test_series_gov_contributions_buckets_in_bangkok(self):
+        """SER-03: gov contributions aggregate per Bangkok day."""
+        response, char, day = asyncio.run(self._series_body("gov"))
+        data = self._assert_series_shape(response, char, "gov")
+        self.assertEqual(
+            data["points"],
+            [
+                {"date": day.isoformat(), "value": "100"},
+                {"date": (day + timedelta(days=1)).isoformat(), "value": "50"},
+            ],
+        )
+
+    def test_series_jobs_excludes_non_job_deliveries(self):
+        """SER-04: the jobs series only counts job-linked delivery income."""
+        response, char, day = asyncio.run(self._series_body("jobs"))
+        data = self._assert_series_shape(response, char, "jobs")
+        self.assertEqual(
+            data["points"],
+            [
+                {"date": day.isoformat(), "value": "110"},
+                {"date": (day + timedelta(days=1)).isoformat(), "value": "220"},
+            ],
+        )
+
+    async def _series_clamp_guard_body(self):
+        player = await self._member()
+        other = await self._other()
+        canary = await Character.objects.aget(player=other, name="Canary")
+        alpha = await Character.objects.aget(player=player, name="Alpha")
+        capped = await self._get(
+            f"/series?character_guid={alpha.guid}&metric=deliveries&days=9999", player
+        )
+        floored = await self._get(
+            f"/series?character_guid={alpha.guid}&metric=deliveries&days=0", player
+        )
+        foreign = await self._get(
+            f"/series?character_guid={canary.guid}&metric=deliveries", player
+        )
+        unknown = await self._get(
+            "/series?character_guid=NO-SUCH-GUID&metric=deliveries", player
+        )
+        non_member = await self._get(
+            f"/series?character_guid={alpha.guid}&metric=deliveries",
+            player,
+            member=False,
+        )
+        no_guid = await self.fixtures.make_member(character_names=("No GUID",))
+        async for character in Character.objects.filter(player=no_guid):
+            await Character.objects.filter(pk=character.pk).aupdate(guid=None)
+        empty = await self._get("/series?metric=deliveries", no_guid)
+        return capped, floored, foreign, unknown, non_member, empty
+
+    def test_series_days_clamp_guard_and_empty_state(self):
+        """SER-05: days clamped to [1, 365], shared guard, empty point list."""
+        capped, floored, foreign, unknown, non_member, empty = asyncio.run(
+            self._series_clamp_guard_body()
+        )
+        self.assertEqual(capped.status_code, 200)
+        self.assertEqual(floored.status_code, 200)
+        self.assertEqual(capped.json()["days"], MAX_DAYS)
+        self.assertEqual(floored.json()["days"], 1)
+        for response in (foreign, unknown):
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.json(), {"error": "invalid_character"})
+        self.assertEqual(non_member.status_code, 403)
+        self.assertEqual(non_member.json(), {"error": "not_member"})
+        self.assertEqual(empty.status_code, 200)
+        data = empty.json()
+        self.assertIsNone(data["character_id"])
+        self.assertEqual(data["points"], [])
