@@ -60,13 +60,13 @@ def _neutral_activity():
 
 def test_reward_amount_ramp():
     assert reward_amount_for_streak(0) == 0
-    assert reward_amount_for_streak(1) == BASE_REWARD == 100_000
-    assert reward_amount_for_streak(2) == 116_666
-    assert reward_amount_for_streak(3) == 133_333
-    assert reward_amount_for_streak(4) == 150_000
-    assert reward_amount_for_streak(5) == 166_666
-    assert reward_amount_for_streak(6) == 183_333
-    assert reward_amount_for_streak(7) == MAX_REWARD == 200_000
+    assert reward_amount_for_streak(1) == BASE_REWARD == 50_000
+    assert reward_amount_for_streak(2) == 58_333
+    assert reward_amount_for_streak(3) == 66_666
+    assert reward_amount_for_streak(4) == 75_000
+    assert reward_amount_for_streak(5) == 83_333
+    assert reward_amount_for_streak(6) == 91_666
+    assert reward_amount_for_streak(7) == MAX_REWARD == 100_000
     # Capped past the 7-day mark.
     assert reward_amount_for_streak(30) == MAX_REWARD
 
@@ -84,9 +84,9 @@ def test_next_streak_transitions():
 
 
 def test_streak_clause_singular_and_plural():
-    assert "1 day" in format_streak_clause(1, 100_000)
-    assert "3 days" in format_streak_clause(3, 133_333)
-    assert "$133,333" in format_streak_clause(3, 133_333)
+    assert "1 day" in format_streak_clause(1, 50_000)
+    assert "3 days" in format_streak_clause(3, 66_666)
+    assert "$66,666" in format_streak_clause(3, 66_666)
 
 
 # ---------------------------------------------------------------------------
@@ -110,9 +110,9 @@ async def test_first_claim_pays_base_and_sets_day_one():
             )
 
         assert reward is not None
-        assert (reward.streak, reward.amount) == (1, 100_000)
+        assert (reward.streak, reward.amount) == (1, 50_000)
         transfer.assert_awaited_once()
-        assert transfer.await_args.args[1] == 100_000
+        assert transfer.await_args.args[1] == 50_000
         assert transfer.await_args.args[2] == "Daily Login Reward"
 
         stored = await Player.objects.aget(unique_id=910001)
@@ -143,8 +143,8 @@ async def test_login_reward_scales_with_activity():
             )
 
         assert reward is not None
-        assert (reward.streak, reward.amount) == (1, 50_000)
-        assert transfer.await_args.args[1] == 50_000
+        assert (reward.streak, reward.amount) == (1, 25_000)
+        assert transfer.await_args.args[1] == 25_000
     finally:
         await _cleanup_players(910010)
 
@@ -192,8 +192,8 @@ async def test_consecutive_day_increments_payout():
             )
 
         assert reward is not None
-        assert (reward.streak, reward.amount) == (2, 116_666)
-        assert transfer.await_args.args[1] == 116_666
+        assert (reward.streak, reward.amount) == (2, 58_333)
+        assert transfer.await_args.args[1] == 58_333
     finally:
         await _cleanup_players(910003)
 
@@ -215,7 +215,7 @@ async def test_missed_day_resets_streak():
             )
 
         assert reward is not None
-        assert (reward.streak, reward.amount) == (1, 100_000)
+        assert (reward.streak, reward.amount) == (1, 50_000)
         stored = await Player.objects.aget(unique_id=910004)
         assert stored.login_streak == 1
     finally:
@@ -255,8 +255,8 @@ async def test_streak_follows_account_across_characters():
                 first, player, MagicMockSession(), today=DAY_ONE + timedelta(days=1)
             )
 
-        assert (day_one.streak, day_one.amount) == (1, 100_000)
-        assert (day_two.streak, day_two.amount) == (2, 116_666)
+        assert (day_one.streak, day_one.amount) == (1, 50_000)
+        assert (day_two.streak, day_two.amount) == (2, 58_333)
         assert retry is None
         assert transfer.await_count == 2
         stored = await Player.objects.aget(unique_id=910007)
@@ -325,12 +325,12 @@ def test_welcome_message_includes_streak():
         False,
         last_online=timezone.now() - timedelta(days=2),
         login_streak=3,
-        reward_amount=133_333,
+        reward_amount=66_666,
     )
     assert message is not None
     assert "Welcome back Racer!" in message
     assert "Login streak: 3 days" in message
-    assert "$133,333" in message
+    assert "$66,666" in message
     assert is_new is False
 
 
@@ -341,7 +341,7 @@ def test_quick_relog_still_announces_streak():
         False,
         last_online=timezone.now() - timedelta(minutes=20),
         login_streak=2,
-        reward_amount=116_666,
+        reward_amount=58_333,
     )
     assert message is not None
     assert "2 days" in message
@@ -356,7 +356,7 @@ def test_quick_relog_without_reward_stays_quiet():
 
 def test_new_player_welcome_carries_day_one_streak():
     message, is_new = get_welcome_message(
-        "Newbie", True, login_streak=1, reward_amount=100_000
+        "Newbie", True, login_streak=1, reward_amount=50_000
     )
     assert is_new is True
     assert message is not None

@@ -29,6 +29,11 @@ from amc_finance.services import (
     process_ministry_completion,
 )
 
+# Uplift on posted completion bonuses. The counter-cyclical activity
+# multiplier cuts payouts during busy windows (25 jobs/day ~= 0.63x); this
+# keeps job pay near its pre-homeostasis level while preserving the curve.
+COMPLETION_BONUS_SCALE = 1.6
+
 
 async def _decay_template_score(job):
     """Decay the template's success_score on job expiry."""
@@ -355,7 +360,9 @@ async def monitor_jobs(ctx):
             template.completion_bonus * quantity_requested / template.default_quantity
         )
         scaling_factor = max(treasury_mult * 0.5, min(2.0, treasury_mult * random.uniform(0.95, 1.1)))
-        completion_bonus = int(base_bonus * scaling_factor * activity_mult)
+        completion_bonus = int(
+            base_bonus * scaling_factor * activity_mult * COMPLETION_BONUS_SCALE
+        )
 
         if active_term:
             # Check if Ministry has enough budget

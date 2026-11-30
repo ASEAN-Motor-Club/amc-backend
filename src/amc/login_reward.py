@@ -28,8 +28,8 @@ from amc_finance.services import check_treasury_floor, send_fund_to_player_walle
 
 logger = logging.getLogger("amc.login_reward")
 
-BASE_REWARD = 100_000
-MAX_REWARD = 200_000
+BASE_REWARD = 50_000
+MAX_REWARD = 100_000
 # Streak length at which the reward reaches MAX_REWARD; longer streaks stay
 # capped (a 30-day streak is not 3.4x a 7-day one).
 MAX_STREAK_DAYS = 7
