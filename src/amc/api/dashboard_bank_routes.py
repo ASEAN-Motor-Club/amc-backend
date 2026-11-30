@@ -213,63 +213,19 @@ async def _is_character_online(session, character, player) -> bool:
     )
 
 
-@dashboard_bank_router.post(
-    "/bank/withdraw",
-    response={
-        200: WithdrawalResponse,
-        400: ErrorResponse,
-        403: ErrorResponse,
-        409: ErrorResponse,
-        422: ErrorResponse,
-        429: ErrorResponse,
-    },
-    auth=DashboardJWTBearer(),
-    exclude_none=True,
-    summary="Withdraw bank funds to the wallet (online characters only)",
-)
-async def withdraw(request, payload: WithdrawRequest):
-    """Withdraw from the signed-in member's own character, once per key."""
-    user = getattr(request, "auth", None)
-    if user is None or user.player is None:
-        return 403, {"error": "not_linked"}
-    if not user.member:
-        return 403, {"error": "not_member"}
-    player = user.player
+def _is_challenge(audit: DashboardWithdrawal) -> bool:
+    """The stored result is a confirmation challenge awaiting a code."""
+    return (
+        audit.error_code == "confirmation_required"
+        and audit.status != DashboardWithdrawal.Status.PENDING
+        and bool(audit.response)
+    )
 
-    key = (request.headers.get("Idempotency-Key") or "").strip()
-    if not key:
-        return 400, {"error": "idempotency_key_required"}
-    if len(key) > MAX_IDEMPOTENCY_KEY_LENGTH:
-        return 400, {"error": "invalid_idempotency_key"}
 
-    guid = (payload.character_guid or "").strip()
-    amount = _parse_amount(payload.amount)
-
-    # Duplicate keys return the stored result before ANY side effect, even if
-    # the replay carries a different body.
-    existing = await _pending_replay(player, key)
-    if existing is not None:
-        await _bump_replay(_storage_key(player, key))
-        if (
-            existing.status == DashboardWithdrawal.Status.PENDING
-            or not existing.response
-        ):
-            return 409, {"error": "withdrawal_in_progress"}
-        return existing.http_status, existing.response
-
-    audit, replay = await _start_attempt(key, player, guid, amount or 0)
-    if replay is not None:
-        return replay
-    assert audit is not None
-
-    if amount is None:
-        return await _finish(
-            audit,
-            http_status=422,
-            error_code="invalid_amount",
-            response={"error": "invalid_amount"},
-        )
-
+async def _complete_withdrawal(
+    audit: DashboardWithdrawal, *, key: str, player, amount: int, guid: str
+) -> tuple[int, dict]:
+    """Finish an already-open audit row; never creates a second attempt."""
     character = await player.characters.filter(guid=guid).afirst()
     if character is None:
         return await _finish(
@@ -277,19 +233,6 @@ async def withdraw(request, payload: WithdrawRequest):
             http_status=403,
             error_code="invalid_character",
             response={"error": "invalid_character"},
-        )
-
-    code, verified = with_verification_code(
-        (amount, character.guid), payload.confirmation_code or ""
-    )
-    if amount >= CONFIRMATION_THRESHOLD and not verified:
-        return await _finish(
-            audit,
-            http_status=400,
-            error_code="confirmation_required",
-            response={"error": "confirmation_required", "confirmation_code": code},
-            character=character,
-            confirmation_code=code,
         )
 
     today_start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
@@ -393,3 +336,124 @@ async def withdraw(request, payload: WithdrawRequest):
             journal_pk=journal_pk,
             balance_after=balance_after,
         )
+
+
+async def _resume_challenge(
+    audit: DashboardWithdrawal,
+    *,
+    key: str,
+    player,
+    amount: int,
+    guid: str,
+    code: str | None,
+) -> tuple[int, dict]:
+    """Replay a stored challenge only if its body matches and the code fits.
+
+    The challenge was stored as a failed attempt, so a plain replay would be
+    stuck at HTTP 400 forever. Verify against the STORED amount/GUID (not the
+    replay body) and finish the same audit row on success: one attempt, one
+    bank debit. A missing, wrong or mismatched replay returns the challenge.
+    """
+    if not code or amount != audit.amount or guid != audit.character_guid:
+        return audit.http_status, audit.response
+    _code, verified = with_verification_code((audit.amount, audit.character_guid), code)
+    if not verified:
+        return audit.http_status, audit.response
+    return await _complete_withdrawal(
+        audit, key=key, player=player, amount=audit.amount, guid=guid
+    )
+
+
+@dashboard_bank_router.post(
+    "/bank/withdraw",
+    response={
+        200: WithdrawalResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
+        429: ErrorResponse,
+    },
+    auth=DashboardJWTBearer(),
+    exclude_none=True,
+    summary="Withdraw bank funds to the wallet (online characters only)",
+)
+async def withdraw(request, payload: WithdrawRequest):
+    """Withdraw from the signed-in member's own character, once per key."""
+    user = getattr(request, "auth", None)
+    if user is None or user.player is None:
+        return 403, {"error": "not_linked"}
+    if not user.member:
+        return 403, {"error": "not_member"}
+    player = user.player
+
+    key = (request.headers.get("Idempotency-Key") or "").strip()
+    if not key:
+        return 400, {"error": "idempotency_key_required"}
+    if len(key) > MAX_IDEMPOTENCY_KEY_LENGTH:
+        return 400, {"error": "invalid_idempotency_key"}
+
+    guid = (payload.character_guid or "").strip()
+    amount = _parse_amount(payload.amount)
+
+    # Duplicate keys return the stored result before ANY side effect, even if
+    # the replay carries a different body.
+    existing = await _pending_replay(player, key)
+    if existing is not None:
+        await _bump_replay(_storage_key(player, key))
+        if (
+            existing.status == DashboardWithdrawal.Status.PENDING
+            or not existing.response
+        ):
+            return 409, {"error": "withdrawal_in_progress"}
+        if _is_challenge(existing):
+            # A stored challenge is resumable with its own code; any other
+            # replay keeps returning the original stored result verbatim.
+            return await _resume_challenge(
+                existing,
+                key=key,
+                player=player,
+                amount=amount or 0,
+                guid=guid,
+                code=payload.confirmation_code,
+            )
+        return existing.http_status, existing.response
+
+    audit, replay = await _start_attempt(key, player, guid, amount or 0)
+    if replay is not None:
+        return replay
+    assert audit is not None
+
+    if amount is None:
+        return await _finish(
+            audit,
+            http_status=422,
+            error_code="invalid_amount",
+            response={"error": "invalid_amount"},
+        )
+
+    character = await player.characters.filter(guid=guid).afirst()
+    if character is None:
+        return await _finish(
+            audit,
+            http_status=403,
+            error_code="invalid_character",
+            response={"error": "invalid_character"},
+        )
+
+    code, verified = with_verification_code(
+        (amount, character.guid), payload.confirmation_code or ""
+    )
+    if amount >= CONFIRMATION_THRESHOLD and not verified:
+        return await _finish(
+            audit,
+            http_status=400,
+            error_code="confirmation_required",
+            response={"error": "confirmation_required", "confirmation_code": code},
+            character=character,
+            confirmation_code=code,
+        )
+
+    return await _complete_withdrawal(
+        audit, key=key, player=player, amount=amount, guid=character.guid
+    )
