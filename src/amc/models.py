@@ -106,6 +106,11 @@ class Player(models.Model):
     # different character row must not restart the streak.
     login_streak = models.PositiveIntegerField(default=0)
     last_login_reward_date = models.DateField(null=True, blank=True)
+    # Shield days: one is earned per SHIELD_EARN_DAYS consecutive login days
+    # (streak // 7) and can be spent to skip a day without breaking the streak.
+    # ``*_used`` counts how many earned shields have been spent — available
+    # shields = login_streak // 7 - login_shields_used (see amc.login_reward).
+    login_shields_used = models.PositiveIntegerField(default=0)
     # Job-completion streak is ACCOUNT-level (SteamID64): one account owns
     # several characters and a completion on any of them continues the streak.
     job_streak = models.PositiveIntegerField(default=0)

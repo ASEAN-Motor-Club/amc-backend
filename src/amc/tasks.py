@@ -1369,6 +1369,11 @@ async def process_log_event(
                         login_reward = await claim_daily_login_reward(
                             character, player, http_client_mod
                         )
+                    # The claim above may have moved the streak (and therefore
+                    # the L tag) — re-push the display name so today's login
+                    # carries today's streak instead of the pre-claim value.
+                    if login_reward is not None and character is not None:
+                        await refresh_player_name(character, http_client_mod)
                     welcome_message, _is_new = get_welcome_message(
                         welcome_name,
                         is_new=is_new_player,
