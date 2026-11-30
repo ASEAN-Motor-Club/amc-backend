@@ -1,12 +1,17 @@
+import asyncio
 import logging
 import re
+import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import psutil  # type: ignore[import-untyped]
+from django.conf import settings
+
 from amc.mod_server import get_status, set_config
 from amc.game_server import get_players, announce
-from amc.models import ServerStatus
+from amc.models import ServerLog, ServerStatus
 from amc.utils import skip_if_running
 
 logger = logging.getLogger(__name__)
@@ -200,3 +205,73 @@ async def monitor_rp_mode(ctx):
     # per-player list_player_vehicles endpoint is disabled. This function is
     # a no-op until a batch vehicle endpoint is added to the mod server.
     pass
+
+
+_MT_START_ALERT_KEY: tuple[str, str] | None = None
+
+
+async def _game_server_start() -> tuple[float, str] | None:
+    """Return (start_epoch, stable_identity) for the game unit, or None.
+
+    The identity is ``boot_id:monotonic_us`` — stable across calls, unlike a
+    recomputed epoch (time.time() vs /proc/uptime sampling jitters across
+    second boundaries and would re-alert the same incident).
+    """
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "systemctl", "show", settings.MT_SERVER_UNIT,
+            "-p", "ActiveEnterTimestampMonotonic", "--value",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        out, _ = await proc.communicate()
+        mono_us = int(out.strip() or 0)
+    except (OSError, ValueError):
+        return None
+    if mono_us <= 0:
+        return None
+    try:
+        uptime_s = float(Path("/proc/uptime").read_text().split()[0])
+        boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    except (OSError, ValueError, IndexError):
+        return None
+    epoch = time.time() - (uptime_s - mono_us / 1_000_000)
+    return epoch, f"{boot_id}:{mono_us}"
+
+
+async def check_start_event_health(ctx):
+    """Alert if the game restarted without a ServerStarted log event.
+
+    Alert-only watchdog: it never spawns. Fixing the log pipeline is the
+    primary defence; this catches any future silent drop.
+    """
+    global _MT_START_ALERT_KEY
+    start = await _game_server_start()
+    if start is None:
+        return
+    start_epoch, identity = start
+    if time.time() - start_epoch < 15 * 60:
+        return  # too soon; the startup event may still be in flight
+    start_dt = datetime.fromtimestamp(start_epoch, tz=timezone.utc)
+    found = await ServerLog.objects.filter(
+        text__startswith="DedicatedServer is started.",
+        timestamp__gte=start_dt - timedelta(minutes=3),
+        timestamp__lte=start_dt + timedelta(minutes=10),
+    ).aexists()
+    if found:
+        return
+    key = (str(settings.MT_SERVER_UNIT), identity)
+    if _MT_START_ALERT_KEY == key:
+        return
+    _MT_START_ALERT_KEY = key
+    msg = (
+        f"Game server restarted at {start_dt:%Y-%m-%d %H:%M:%S} UTC but no "
+        "`DedicatedServer is started.` log event was processed. Custom "
+        "garages/vehicles may not have respawned - check the log pipeline."
+    )
+    logger.error(msg)
+    try:
+        await announce(msg, ctx["http_client"], color="FF0000")
+    except Exception as e:
+        logger.error("Failed to send start-event health alert: %s", e)
+

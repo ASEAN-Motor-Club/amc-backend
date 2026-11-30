@@ -282,6 +282,8 @@ GAME_SERVER_API_URL = os.environ.get("GAME_SERVER_API_URL", "http://127.0.0.1:80
 # services.motortown-server.dedicatedServerConfig.HostWebAPIServerPassword.
 GAME_SERVER_API_PASSWORD = os.environ.get("GAME_SERVER_API_PASSWORD", "")
 MOD_SERVER_API_URL = os.environ.get("MOD_SERVER_API_URL", "http://127.0.0.1:5001")
+# systemd unit whose start time the restart/start-event watchdog reads.
+MT_SERVER_UNIT = os.environ.get("MT_SERVER_UNIT", "motortown-server")
 
 # 3D house viewer (amc.api.house_routes). Building GLBs and the landscape ground textures are
 # static per game version: they are extracted by mt-map-extract's house-server (CUE4Parse is C#

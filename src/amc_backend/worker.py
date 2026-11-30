@@ -29,7 +29,7 @@ from amc.criminals import (  # noqa: E402
 )
 
 from amc.jobs import monitor_jobs  # noqa: E402
-from amc.status import monitor_server_status  # noqa: E402
+from amc.status import monitor_server_status, check_start_event_health  # noqa: E402
 from amc.gov_employee import expire_gov_employees  # noqa: E402
 from amc.supply_chain import monitor_supply_chain_events  # noqa: E402
 from amc.economy_dashboard import snapshot_storages  # noqa: E402
@@ -304,6 +304,9 @@ class WorkerSettings:
         # cron(monitor_corporations, second=23),
         # pyrefly: ignore [bad-argument-type]
         cron(monitor_server_status, second=set(range(3, 60, 10))),
+        # Alert-only watchdog: game restarted but no startup log event arrived.
+        # pyrefly: ignore [bad-argument-type]
+        cron(check_start_event_health, minute=set(range(0, 60, 5)), second=23),
         # pyrefly: ignore [bad-argument-type]
         cron(expire_gov_employees, minute=set(range(0, 60, 5)), second=47),
         # pyrefly: ignore [bad-argument-type]
