@@ -452,7 +452,7 @@ async def handle_cargo_arrived(event, player, character, ctx):
             ).aupdate(fulfilled_at=timestamp)
             if rows_updated > 0:
                 await job.arefresh_from_db()
-                await on_delivery_job_fulfilled(job, ctx.http_client)
+                await on_delivery_job_fulfilled(job, ctx.http_client, ctx.http_client_mod)
 
         # Supply chain contribution
         delivery_obj = await Delivery.objects.filter(

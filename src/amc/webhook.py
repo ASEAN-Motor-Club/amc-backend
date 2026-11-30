@@ -53,7 +53,6 @@ from amc.pipeline.profit import (
     on_player_profits,
     split_party_payment,
     PARTY_BONUS_ENABLED,
-    PARTY_BONUS_RATE,  # noqa: F401
 )
 from amc.pipeline.delivery import atomic_process_delivery  # noqa: F401
 from amc.pipeline.discord import post_discord_delivery_embed  # noqa: F401
