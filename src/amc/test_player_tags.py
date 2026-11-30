@@ -79,6 +79,34 @@ def test_build_display_name_police_suppresses_crim():
     )
 
 
+# --- Login streak tag ---
+
+
+def test_build_display_name_streak_below_threshold_has_no_tag():
+    assert build_display_name("PlayerOne", login_streak=2) == "PlayerOne"
+    assert build_display_name("PlayerOne", login_streak=3) == "PlayerOne"
+
+
+def test_build_display_name_streak_above_threshold_tags_days():
+    assert build_display_name("PlayerOne", login_streak=4) == "[L4] PlayerOne"
+    assert build_display_name("PlayerOne", login_streak=12) == "[L12] PlayerOne"
+    assert build_display_name("PlayerOne", login_streak=365) == "[L365] PlayerOne"
+
+
+def test_build_display_name_streak_tag_stacks_after_gov():
+    assert (
+        build_display_name(
+            "PlayerOne", police_level=1, has_custom_parts=True, login_streak=9
+        )
+        == "[MP1L9] PlayerOne"
+    )
+
+
+def test_strip_all_tags_removes_login_streak_tag():
+    assert strip_all_tags("[L12] PlayerOne") == "PlayerOne"
+    assert strip_all_tags("[MP1L9] PlayerOne") == "PlayerOne"
+
+
 def test_build_display_name_police_suppresses_crim_with_gov():
     """Police suppresses criminal tag (gov does not)."""
     assert (

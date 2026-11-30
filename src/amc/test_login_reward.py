@@ -20,7 +20,9 @@ from amc.login_reward import (
     claim_daily_login_reward,
     format_streak_clause,
     next_streak,
+    next_streak_state,
     reward_amount_for_streak,
+    shields_available,
 )
 from amc.models import Character, Player
 from amc.tasks import get_welcome_message
@@ -87,6 +89,43 @@ def test_streak_clause_singular_and_plural():
     assert "1 day" in format_streak_clause(1, 50_000)
     assert "3 days" in format_streak_clause(3, 66_666)
     assert "$66,666" in format_streak_clause(3, 66_666)
+
+
+# ---------------------------------------------------------------------------
+# Shield days
+# ---------------------------------------------------------------------------
+
+
+def test_shield_earned_every_seven_streak_days():
+    assert shields_available(0, 0) == 0
+    assert shields_available(6, 0) == 0
+    assert shields_available(7, 0) == 1
+    assert shields_available(13, 0) == 1
+    assert shields_available(14, 0) == 2
+    # Spent shields are deducted from the earned total.
+    assert shields_available(14, 1) == 1
+    assert shields_available(14, 5) == 0
+
+
+def test_shield_day_covers_one_missed_day():
+    day_two = DAY_ONE + timedelta(days=2)
+    assert next_streak_state(7, DAY_ONE, day_two, 0) == (8, 1)
+    # The streak keeps growing from the covered gap, not restarting.
+    assert next_streak(7, DAY_ONE, day_two) == 8
+
+
+def test_shield_does_not_cover_two_missed_days():
+    day_three = DAY_ONE + timedelta(days=3)
+    assert next_streak_state(7, DAY_ONE, day_three, 0) == (1, 0)
+
+
+def test_two_shields_cover_two_missed_days():
+    day_three = DAY_ONE + timedelta(days=3)
+    assert next_streak_state(14, DAY_ONE, day_three, 0) == (15, 2)
+
+
+def test_no_shield_below_seven_days_resets():
+    assert next_streak_state(6, DAY_ONE, DAY_ONE + timedelta(days=2), 0) == (1, 0)
 
 
 # ---------------------------------------------------------------------------
@@ -220,6 +259,67 @@ async def test_missed_day_resets_streak():
         assert stored.login_streak == 1
     finally:
         await _cleanup_players(910004)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_shield_day_keeps_streak_alive():
+    """One missed day with a banked shield continues the streak and spends it."""
+    try:
+        player, character = await _make_character(
+            910020,
+            login_streak=7,
+            last_login_reward_date=DAY_ONE,
+            login_shields_used=0,
+        )
+        transfer = AsyncMock()
+        with (
+            patch("amc.login_reward.check_treasury_floor", AsyncMock(return_value=True)),
+            patch("amc.login_reward.send_fund_to_player_wallet", AsyncMock()),
+            patch("amc.login_reward.transfer_money", transfer),
+        ):
+            reward = await claim_daily_login_reward(
+                character, player, MagicMockSession(), today=DAY_ONE + timedelta(days=2)
+            )
+
+        assert reward is not None
+        assert (reward.streak, reward.shields_spent) == (8, 1)
+        stored = await Player.objects.aget(unique_id=910020)
+        assert stored.login_streak == 8
+        assert stored.login_shields_used == 1
+        # The shield is gone: 8 // 7 - 1 = 0 left.
+        assert shields_available(stored.login_streak, stored.login_shields_used) == 0
+    finally:
+        await _cleanup_players(910020)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_shield_cannot_cover_a_longer_absence():
+    """A gap wider than the shields on hand still resets the streak."""
+    try:
+        player, character = await _make_character(
+            910021,
+            login_streak=7,
+            last_login_reward_date=DAY_ONE,
+            login_shields_used=0,
+        )
+        transfer = AsyncMock()
+        with (
+            patch("amc.login_reward.check_treasury_floor", AsyncMock(return_value=True)),
+            patch("amc.login_reward.send_fund_to_player_wallet", AsyncMock()),
+            patch("amc.login_reward.transfer_money", transfer),
+        ):
+            reward = await claim_daily_login_reward(
+                character, player, MagicMockSession(), today=DAY_ONE + timedelta(days=3)
+            )
+
+        assert reward is not None
+        assert (reward.streak, reward.shields_spent) == (1, 0)
+        stored = await Player.objects.aget(unique_id=910021)
+        assert (stored.login_streak, stored.login_shields_used) == (1, 0)
+    finally:
+        await _cleanup_players(910021)
 
 
 @pytest.mark.asyncio

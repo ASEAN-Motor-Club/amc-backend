@@ -7,11 +7,14 @@ logger = logging.getLogger(__name__)
 
 PUSHED_NAME_TTL = 3600  # 1 hour
 
+# Login streak shown in the name only once it is ABOVE this many days, as L<days>.
+LOGIN_STREAK_TAG_MIN = 4
+
 # Regexes for stripping tags — covers both new compact and legacy formats
 TAG_PATTERNS = [
-    # New compact format: must start with X/C/M/G/P/R or *, optionally followed by more letters/digits/stars
-    # e.g. [X], [C], [M], [R], [G3], [CM], [MG3], [CMG12], [*****], [C***], [MP], [MPG3], [MC1***G3], [RMG3], [XM]
-    re.compile(r"\[(?=[XCMGPR*])[XCMGPR\d*]+\]\s*"),
+    # New compact format: must start with X/C/M/G/P/R/L or *, optionally followed by more letters/digits/stars
+    # e.g. [X], [C], [M], [R], [G3], [CM], [MG3], [CMG12], [*****], [C***], [MP], [MPG3], [MC1***G3], [RMG3], [XM], [L12]
+    re.compile(r"\[(?=[XCMGPRL*])[XCMGPRL\d*]+\]\s*"),
     # Legacy formats with W-prefix or Unicode stars (for players who logged in before star refactor)
     re.compile(r"\[(?=[CMGPW\u2605])[CMGPW\d\u2605]+\]\s*"),
     # Legacy compact format with Unicode subscript digits (e.g. [G₃], [MG₂₃])
@@ -42,7 +45,7 @@ def name_has_mod_tag(name: str) -> bool:
     """Return True if the name currently carries a mod-parts tag."""
     return bool(
         re.search(r"\[MODS?\]", name, re.IGNORECASE)
-        or re.search(r"\[[XRCGPW0-9₀-₉*]*M[XCGPW0-9₀-₉*]*\]", name)
+        or re.search(r"\[[XRCGPWL0-9₀-₉*]*M[XCGPWL0-9₀-₉*]*\]", name)
     )
 
 
@@ -58,10 +61,11 @@ def build_display_name(
     police_on_duty: bool = False,
     guild_abbreviation: str | None = None,
     muted: bool = False,
+    login_streak: int = 0,
 ) -> str:
     """Build the definitive display name with a single compact tag.
 
-    Tag format: [XRMP1*****C1G3] BaseName[ABV]  (order: X, R, M, P, stars, C, G; guild suffix at end)
+    Tag format: [XRMP1*****C1G3L12] BaseName[ABV]  (order: X, R, M, P, stars, C, G, L; guild suffix at end)
       X = Muted (persisted mute active — cannot chat)
       R = RP mode toggled on ONLY. Wanted suspects and on-duty police are
           NO LONGER tagged R — their teleport lock rides the invisible
@@ -72,6 +76,7 @@ def build_display_name(
       ***** = Wanted level (1–5 stars, based on wanted_remaining heat)
       C1 = Criminal level (suppressed when police is active)
       G3 = Government employee level
+      L12 = Daily login streak in days (only above LOGIN_STREAK_TAG_MIN)
       [ABV] = Guild abbreviation suffix (appended after base name)
 
     Args:
@@ -85,6 +90,7 @@ def build_display_name(
         police_on_duty: Whether the character has an active police session
         guild_abbreviation: Active guild abbreviation (e.g. "GOP"), or None
         muted: Whether the player is currently muted
+        login_streak: Consecutive-day login streak (account-wide)
     """
     clean_name = strip_all_tags(base_name)
     tag = ""
@@ -110,6 +116,9 @@ def build_display_name(
 
     if gov_level > 0:
         tag += f"G{gov_level}"
+
+    if login_streak >= LOGIN_STREAK_TAG_MIN:
+        tag += f"L{login_streak}"
 
     display_name = clean_name
     if guild_abbreviation:
@@ -206,17 +215,18 @@ async def refresh_player_name(
     # worker context and silently aborts name enforcement.
     forced_name = None
     muted_until = None
+    login_streak = 0
     if character.player_id:
         try:
             from amc.models import Player
 
             row = await (
                 Player.objects.filter(unique_id=character.player_id)
-                .values_list("forced_name", "muted_until")
+                .values_list("forced_name", "muted_until", "login_streak")
                 .afirst()
             )
             if row is not None:
-                forced_name, muted_until = row
+                forced_name, muted_until, login_streak = row
         except Exception:
             forced_name = None
     base_name = (forced_name or character.name).strip() or character.name
@@ -238,6 +248,7 @@ async def refresh_player_name(
         police_on_duty=police_on_duty,
         guild_abbreviation=guild_abbreviation,
         muted=muted,
+        login_streak=login_streak or 0,
     )
 
     # Save to DB if changed
