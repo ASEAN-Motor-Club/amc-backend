@@ -1996,6 +1996,20 @@ class DeliveryPoint(models.Model):
     last_updated = models.DateTimeField(editable=False, auto_now=True, null=True)
     removed = models.BooleanField(default=False)
 
+    class TradeRole(models.TextChoices):
+        NONE = "NONE", "None"
+        IMPORT = "IM", "Import"
+        EXPORT = "EX", "Export"
+        BOTH = "BO", "Both"
+
+    trade_role = models.CharField(
+        max_length=4,
+        choices=TradeRole,
+        default=TradeRole.NONE,
+        db_index=True,
+        help_text="Game trade role of this point; seeded from the client pak by migration 0276.",
+    )
+
     def __str__(self):
         return f"{self.name} ({self.type})"
 
@@ -3628,6 +3642,34 @@ class JobPostingConfig(models.Model):
     max_posts_per_tick = models.PositiveIntegerField(
         default=3,
         help_text="Maximum number of new jobs to post per cron tick (rate limit)",
+    )
+    trade_priority_enabled = models.BooleanField(
+        default=False,
+        help_text="Rebalance export/import job templates toward trade_target_balance (boost exports in deficit, boost imports in surplus).",
+    )
+    trade_boost_multiplier = models.FloatField(
+        default=2.0,
+        validators=[MinValueValidator(1.0)],
+        help_text="Max multiplier for the favored trade side at full pressure (>=1.0).",
+    )
+    trade_suppress_multiplier = models.FloatField(
+        default=0.5,
+        validators=[MinValueValidator(0.0), MaxValueValidator(1.0)],
+        help_text="Min multiplier for the discouraged trade side at full pressure (0.0-1.0).",
+    )
+    trade_target_balance = models.FloatField(
+        default=0.0,
+        help_text="Neutral trade balance (pressure = 0, both sides 1.0x). Below favors exports; above favors imports.",
+    )
+    trade_pressure_scale = models.FloatField(
+        default=500.0,
+        validators=[MinValueValidator(1.0)],
+        help_text="Distance from trade_target_balance that maps to full (+/-1.0) pressure.",
+    )
+    storage_urgency_weight = models.FloatField(
+        default=1.0,
+        validators=[MinValueValidator(0.0)],
+        help_text="Max extra weight multiplier from full sources / empty destinations (0 = disabled, 1.0 = up to 2x).",
     )
 
     class Meta:

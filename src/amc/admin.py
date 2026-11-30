@@ -105,6 +105,7 @@ from amc_finance.services import send_fund_to_player
 from amc_finance.admin import AccountInlineAdmin
 from amc.dashboard_services import get_ministry_dashboard_stats
 from amc.game_server import GameApiError
+from amc.jobs import template_trade_roles
 from .widgets import AMCOpenLayersWidget, AMCPointOpenLayersWidget
 from django.core.paginator import Paginator
 from django.http import HttpResponse
@@ -980,7 +981,8 @@ class DeliveryPointStorageInlineAdmin(admin.TabularInline):
 
 @admin.register(DeliveryPoint)
 class DeliveryPointAdmin(admin.ModelAdmin):
-    list_display = ["guid", "name", "type", "coord", "last_updated"]
+    list_display = ["guid", "name", "trade_role", "type", "coord", "last_updated"]
+    list_filter = ["trade_role", "removed"]
     search_fields = ["name", "guid"]
     inlines = [DeliveryPointStorageInlineAdmin]
 
@@ -1154,10 +1156,26 @@ class DeliveryJobTemplateAdmin(admin.ModelAdmin):
         "success_score",
         "lifetime_completions",
         "lifetime_expirations",
+        "trade_role",
     ]
     readonly_fields = ["success_score", "lifetime_completions", "lifetime_expirations"]
     search_fields = ["name", "description"]
     filter_horizontal = ["cargos", "source_points", "destination_points"]
+
+    @admin.display(description="trade role")
+    def trade_role(self, obj):
+        is_import, is_export = template_trade_roles(obj)
+        if is_import and is_export:
+            return "Mixed"
+        if is_import:
+            return "Import"
+        if is_export:
+            return "Export"
+        return "-"
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        return qs.prefetch_related("source_points", "destination_points")
 
 
 @admin.register(DeliveryJob)
@@ -1477,6 +1495,10 @@ class JobPostingConfigAdmin(admin.ModelAdmin):
         "min_base_jobs",
         "min_active_jobs",
         "posting_rate_multiplier",
+        "trade_priority_enabled",
+        "trade_target_balance",
+        "trade_boost_multiplier",
+        "storage_urgency_weight",
     ]
 
     def has_add_permission(self, request):
