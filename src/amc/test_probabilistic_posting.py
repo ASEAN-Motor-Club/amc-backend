@@ -146,7 +146,7 @@ class ProbabilisticPostingTestCase(TestCase):
         await monitor_jobs({"http_client": AsyncMock()})
         job = await DeliveryJob.objects.afirst()
         assert job is not None
-        assert job.completion_bonus == 5_000
+        assert job.completion_bonus == 8_000
 
     @patch(_PATCHES["sc_conflicts"], new_callable=AsyncMock, return_value=set())
     @patch(_PATCHES["escrow"], new_callable=AsyncMock, return_value=True)
@@ -169,7 +169,7 @@ class ProbabilisticPostingTestCase(TestCase):
         await monitor_jobs({"http_client": AsyncMock()})
         job = await DeliveryJob.objects.afirst()
         assert job is not None
-        assert job.completion_bonus == 14_000
+        assert job.completion_bonus == 22_400
 
     @patch(_PATCHES["sc_conflicts"], new_callable=AsyncMock, return_value=set())
     @patch(_PATCHES["escrow"], new_callable=AsyncMock, return_value=True)
