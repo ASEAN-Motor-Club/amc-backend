@@ -1,5 +1,6 @@
 import math
 import asyncio
+import os
 import random
 from typing import List
 import itertools
@@ -33,6 +34,96 @@ from amc_finance.services import (
 # multiplier cuts payouts during busy windows (25 jobs/day ~= 0.63x); this
 # keeps job pay near its pre-homeostasis level while preserving the curve.
 COMPLETION_BONUS_SCALE = 1.6
+
+# --- Same-job convoy bonus -------------------------------------------------
+# Replaces the old passive party-size bonus (+5% per member just for being in
+# a party). The bonus now only fires when 2+ members of the SAME party
+# actually work the SAME DeliveryJob within a short window, so a party spread
+# across the map earns nothing.
+# On by default (this replaces the previously-live party bonus); set
+# CONVOY_BONUS_ENABLED=0 to kill-switch it without a redeploy of code.
+CONVOY_BONUS_ENABLED = os.environ.get("CONVOY_BONUS_ENABLED", "1").lower() not in (
+    "0",
+    "false",
+    "no",
+    "off",
+)
+# Max spread between two convoy members' deliveries to the same job.
+CONVOY_BONUS_WINDOW_SECONDS = int(
+    os.environ.get("CONVOY_BONUS_WINDOW_SECONDS", "900")
+)
+CONVOY_BONUS_MIN_MEMBERS = 2
+CONVOY_BONUS_BASE_RATE = 0.15  # 2 members
+CONVOY_BONUS_RATE_PER_EXTRA_MEMBER = 0.05
+CONVOY_BONUS_MAX_RATE = 0.25
+
+
+def convoy_bonus_rate(member_count: int) -> float:
+    """Convoy bonus rate for a party with `member_count` members on one job.
+
+    2 members -> +15%, 3 -> +20%, 4+ -> +25% (capped). Below 2 -> 0.
+    """
+    if member_count < CONVOY_BONUS_MIN_MEMBERS:
+        return 0.0
+    extra = member_count - CONVOY_BONUS_MIN_MEMBERS
+    return min(
+        CONVOY_BONUS_MAX_RATE,
+        CONVOY_BONUS_BASE_RATE + extra * CONVOY_BONUS_RATE_PER_EXTRA_MEMBER,
+    )
+
+
+def _min_delivery_gap_seconds(first, second) -> float:
+    """Smallest absolute gap between any two deliveries of two contributors."""
+    return min(
+        abs((a - b).total_seconds()) for a in first for b in second
+    )
+
+
+def find_convoy_contributors(contributors, parties) -> dict[int, float]:
+    """Map character_id -> convoy bonus rate for contributors who convoyed.
+
+    `contributors` is {character_id: {"guid": <str>, "timestamps": [datetime]}}
+    for the characters that contributed to the job. A contributor counts as
+    convoying when at least one OTHER contributor is in the same party
+    (`parties` = the mod server /parties payload) and their deliveries to this
+    job are within CONVOY_BONUS_WINDOW_SECONDS of each other. The rate is
+    derived from the number of linked contributors in that party.
+    """
+    if not parties:
+        return {}
+
+    party_of: dict[str, int] = {}
+    for index, party in enumerate(parties):
+        for guid in party.get("Players", []):
+            party_of[str(guid).upper()] = index
+
+    by_party: dict[int, list[int]] = {}
+    for character_id, info in contributors.items():
+        index = party_of.get(str(info["guid"]).upper())
+        if index is not None:
+            by_party.setdefault(index, []).append(character_id)
+
+    convoy: dict[int, float] = {}
+    for members in by_party.values():
+        if len(members) < CONVOY_BONUS_MIN_MEMBERS:
+            continue
+        linked: set[int] = set()
+        for i, first in enumerate(members):
+            for second in members[i + 1 :]:
+                gap = _min_delivery_gap_seconds(
+                    contributors[first]["timestamps"],
+                    contributors[second]["timestamps"],
+                )
+                if gap <= CONVOY_BONUS_WINDOW_SECONDS:
+                    linked.add(first)
+                    linked.add(second)
+        if len(linked) < CONVOY_BONUS_MIN_MEMBERS:
+            continue
+        rate = convoy_bonus_rate(len(linked))
+        for character_id in linked:
+            convoy[character_id] = rate
+    return convoy
+
 
 
 async def _decay_template_score(job):
@@ -663,7 +754,7 @@ async def payout_partial_contributors(job, http_client):
 
     asyncio.create_task(announce(message, http_client, color="90EE90"))
 
-async def on_delivery_job_fulfilled(job, http_client):
+async def on_delivery_job_fulfilled(job, http_client, http_client_mod=None):
     """
     Finds all players who contributed to a job and rewards them proportionally.
     """
@@ -707,6 +798,7 @@ async def on_delivery_job_fulfilled(job, http_client):
                         for delivery in character_deliveries
                     ]
                 ),
+                "timestamps": [delivery.timestamp for delivery in character_deliveries],
             }
 
     if not character_contributions:
@@ -716,14 +808,35 @@ async def on_delivery_job_fulfilled(job, http_client):
     character_ids = character_contributions.keys()
     characters = {c.id: c async for c in Character.objects.filter(id__in=character_ids)}
 
+    # Same-job convoy bonus: only fires when 2+ members of the SAME party
+    # delivered this job within CONVOY_BONUS_WINDOW_SECONDS of each other.
+    convoy_rates: dict[int, float] = {}
+    if CONVOY_BONUS_ENABLED and http_client_mod:
+        from amc.mod_server import get_parties
+
+        contributors = {
+            character_id: {
+                "guid": characters[character_id].guid,
+                "timestamps": contribution["timestamps"],
+            }
+            for character_id, contribution in character_contributions.items()
+            if character_id in characters
+        }
+        convoy_rates = find_convoy_contributors(
+            contributors, await get_parties(http_client_mod)
+        )
+
     # Distribute the bonus proportionally.
     contributors_names: List[str] = []
+    convoy_names: List[str] = []
     for character_id, character_contribution in character_contributions.items():
         character_obj = characters.get(character_id)
         if not character_obj:
             continue
         count = character_contribution["count"]
         reward = character_contribution["reward"]
+        convoy_rate = convoy_rates.get(character_id, 0.0)
+        convoy_bonus = int(reward * convoy_rate) if convoy_rate > 0 else 0
         if reward > 0:
             if character_obj.is_gov_employee:
                 from amc.gov_employee import redirect_income_to_treasury
@@ -735,11 +848,17 @@ async def on_delivery_job_fulfilled(job, http_client):
                     character_obj,
                     "Government Service – Job Bonus",
                     http_client=http_client,
-                    contribution=reward,
+                    contribution=reward + convoy_bonus,
                 )
             else:
                 await send_fund_to_player(reward, character_obj, "Job Completion")
+                if convoy_bonus > 0:
+                    await send_fund_to_player(
+                        convoy_bonus, character_obj, "Convoy Bonus"
+                    )
             contributors_names.append(f"{character_obj.name} ({count})")
+        if convoy_bonus > 0:
+            convoy_names.append(character_obj.name)
 
     contributors_str = ", ".join(contributors_names)
 
@@ -752,10 +871,28 @@ async def on_delivery_job_fulfilled(job, http_client):
         if cid in characters
     )
     extra = f" | {streak_notes}" if streak_notes else ""
+
+    convoy_pct = 0
+    convoy_note = ""
+    if convoy_names:
+        convoy_pct = int(max(convoy_rates.values()) * 100)
+        convoy_note = f' | Convoy Bonus +{convoy_pct}%: {", ".join(convoy_names)}'
+
     message = (
         f'"{job.name}" Completed! +${completion_bonus:,} has been '
         f"deposited into your bank accounts. Thanks to: {contributors_str}{extra}"
+        f"{convoy_note}"
     )
+
+    # In-game chat shoutout for the convoy.
+    if convoy_names:
+        from amc.mod_server import broadcast_server_message
+
+        shout = (
+            f'Convoy Bonus! {", ".join(convoy_names)} delivered '
+            f'"{job.name}" together (+{convoy_pct}%).'
+        )
+        asyncio.create_task(broadcast_server_message(http_client, shout))
 
     # Ministry Rebate Logic
     if job.funding_term_id:

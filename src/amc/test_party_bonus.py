@@ -8,7 +8,6 @@ from django.contrib.gis.geos import Point
 from django.utils import timezone
 from asgiref.sync import sync_to_async
 from amc.mod_server import get_party_size_for_character, get_party_members_for_character
-from amc.webhook import PARTY_BONUS_RATE
 from amc.factories import PlayerFactory, CharacterFactory
 from amc.models import DeliveryPoint, CharacterLocation, PlayerStatusLog
 
@@ -139,94 +138,6 @@ class GetPartyMembersTest(TestCase):
         self.assertEqual(len(members), 2)
 
 
-class PartyBonusMultiplierTest(TestCase):
-    """Tests for the bonus multiplier formula applied in process_events."""
-
-    def _calc_multiplier(self, party_size):
-        return 1 + (party_size - 1) * PARTY_BONUS_RATE
-
-    def test_solo_no_bonus(self):
-        self.assertAlmostEqual(self._calc_multiplier(1), 1.0)
-
-    def test_two_person_party(self):
-        self.assertAlmostEqual(self._calc_multiplier(2), 1.05)
-
-    def test_five_person_party(self):
-        self.assertAlmostEqual(self._calc_multiplier(5), 1.20)
-
-    def test_large_party_no_cap(self):
-        self.assertAlmostEqual(self._calc_multiplier(10), 1.45)
-
-    def test_bonus_on_whole_payment(self):
-        """15000 total payment with 3-person party -> bonus = int(15000 * 0.10) = 1500."""
-        total_payment = 15000
-        total_subsidy = 5000
-        party_size = 3
-        multiplier = self._calc_multiplier(party_size)
-        party_bonus = int(total_payment * (multiplier - 1))
-        total_subsidy += party_bonus
-        total_payment += party_bonus
-        self.assertEqual(party_bonus, 1500)
-        self.assertEqual(total_subsidy, 6500)  # 5000 + 1500
-        self.assertEqual(total_payment, 16500)  # 15000 + 1500
-
-    def test_no_bonus_on_zero_payment(self):
-        total_payment = 0
-        # Guard: total_payment > 0 prevents computation
-        if total_payment > 0:
-            party_bonus = int(total_payment * (self._calc_multiplier(3) - 1))
-        else:
-            party_bonus = 0
-        self.assertEqual(party_bonus, 0)
-
-    def test_no_bonus_on_negative_payment(self):
-        """Negative payment must NOT generate bonus."""
-        total_payment = -1000
-        if total_payment > 0:
-            party_bonus = int(total_payment * (self._calc_multiplier(3) - 1))
-        else:
-            party_bonus = 0
-        self.assertEqual(party_bonus, 0)
-
-    def test_bonus_delivered_as_subsidy(self):
-        """Party bonus is added to total_subsidy since backend transfers it."""
-        total_payment = 10000  # base 7000 + subsidy 3000
-        total_subsidy = 3000
-        party_bonus = int(total_payment * (self._calc_multiplier(2) - 1))
-        total_subsidy += party_bonus
-        total_payment += party_bonus
-        # Verify subsidy now includes the party bonus
-        self.assertEqual(party_bonus, 500)  # 10000 * 0.05
-        self.assertEqual(total_subsidy, 3500)  # 3000 + 500
-
-    def test_shortcut_strips_party_bonus(self):
-        """Shortcut zeroes subsidy (including party bonus) after it's applied."""
-        total_payment = 10000  # base 7000 + subsidy 3000
-        total_subsidy = 3000
-
-        # Apply party bonus first
-        party_bonus = int(total_payment * (self._calc_multiplier(3) - 1))
-        total_subsidy += party_bonus
-        total_payment += party_bonus
-        self.assertEqual(total_subsidy, 4000)  # 3000 + 1000
-
-        # Then shortcut strips it
-        total_payment -= total_subsidy
-        total_subsidy = 0
-        self.assertEqual(total_subsidy, 0)
-        self.assertEqual(total_payment, 7000)  # back to base only
-
-    def test_bonus_with_zero_subsidy(self):
-        """Even with zero subsidy, bonus applies to total_payment (base earnings)."""
-        total_payment = 10000  # all base, no subsidy
-        total_subsidy = 0
-        party_bonus = int(total_payment * (self._calc_multiplier(2) - 1))
-        total_subsidy += party_bonus
-        total_payment += party_bonus
-        self.assertEqual(party_bonus, 500)
-        self.assertEqual(total_subsidy, 500)  # was 0, now has party bonus
-
-
 class FeatureFlagTest(TestCase):
     """Tests for PARTY_BONUS_ENABLED feature flag."""
 
@@ -342,7 +253,7 @@ class PartyPaymentSplitTest(TestCase):
         cache.clear()
 
     async def test_equal_split_two_members(self, mock_treasury, mock_rp):
-        """2-person party: payment split equally after bonus."""
+        """2-person party: payment split equally, no party-size bonus."""
         mock_rp.return_value = False
         mock_treasury.return_value = 100_000_000
 
@@ -393,11 +304,11 @@ class PartyPaymentSplitTest(TestCase):
         self.assertEqual(len(player_profits), 2)
         for char, subsidy, payment, contract in player_profits:
             self.assertEqual(payment, 5000)
-            self.assertEqual(subsidy, 250)
+            self.assertEqual(subsidy, 0)
             self.assertEqual(contract, 0)
 
     async def test_equal_split_three_members(self, mock_treasury, mock_rp):
-        """3-person party: payment split equally after bonus."""
+        """3-person party: payment split equally, no party-size bonus."""
         mock_rp.return_value = False
         mock_treasury.return_value = 100_000_000
 
@@ -449,7 +360,7 @@ class PartyPaymentSplitTest(TestCase):
         self.assertEqual(len(player_profits), 3)
         for char, subsidy, payment, contract in player_profits:
             self.assertEqual(payment, 5000)
-            self.assertEqual(subsidy, 500)
+            self.assertEqual(subsidy, 0)
 
     async def test_solo_no_split(self, mock_treasury, mock_rp):
         """Solo player (not in party): no splitting, same as before."""
@@ -483,7 +394,7 @@ class PartyPaymentSplitTest(TestCase):
             await process_events(events, http_client_mod=mock_mod)
             player_profits = mock_profits.call_args[0][0]
 
-        # Solo: no party bonus, no split
+        # Solo: no split
         self.assertEqual(len(player_profits), 1)
         char, subsidy, payment, contract = player_profits[0]
         self.assertEqual(payment, 10_000)
@@ -811,7 +722,7 @@ class PartyShareGovEmployeeTest(TestCase):
         # Both members get equal splits regardless of gov status
         for char, subsidy, payment, contract in player_profits:
             self.assertEqual(payment, 5000)
-            self.assertEqual(subsidy, 250)
+            self.assertEqual(subsidy, 0)
             self.assertEqual(contract, 0)
 
     async def test_gov_earner_wallet_transfer_amounts(self, mock_treasury, mock_rp):
@@ -948,7 +859,7 @@ class PartyShareGovEmployeeTest(TestCase):
         )
         for char, subsidy, payment, contract in player_profits:
             self.assertEqual(payment, 10000)
-            self.assertEqual(subsidy, 500)
+            self.assertEqual(subsidy, 0)
 
     async def test_mixed_gov_and_civilian_on_player_profit(
         self, mock_treasury, mock_rp
@@ -1263,7 +1174,7 @@ class PartyShareLoanRepaymentTest(TestCase):
         self.assertEqual(len(player_profits), 2)
         for char, subsidy, payment, contract in player_profits:
             self.assertEqual(payment, 10000)
-            self.assertEqual(subsidy, 500)
+            self.assertEqual(subsidy, 0)
             self.assertEqual(contract, 0)
 
 
@@ -1611,7 +1522,7 @@ class PartyShareContractTest(TestCase):
         self.assertEqual(len(player_profits), 2)
         for char, subsidy, payment, contract in player_profits:
             self.assertEqual(payment, 5000)
-            self.assertEqual(subsidy, 250)
+            self.assertEqual(subsidy, 0)
             self.assertEqual(contract, 25_000)
 
     async def test_three_way_contract_split(self, mock_treasury, mock_rp):

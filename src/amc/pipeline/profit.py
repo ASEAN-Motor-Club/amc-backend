@@ -18,12 +18,18 @@ from amc_finance.loans import repay_loan_for_profit
 
 logger = logging.getLogger("amc.webhook.profit")
 
-PARTY_BONUS_ENABLED = os.environ.get("PARTY_BONUS_ENABLED", "").lower() in (
+# Party payment SPLITTING only (pure redistribution — no new money).
+# The old passive +5%/party-member bonus was removed in favour of the
+# same-job convoy bonus (see CONVOY_BONUS_* in amc.jobs): party size alone
+# no longer mints anything, so sitting in a party across the map earns nothing.
+# Env: PARTY_SPLIT_ENABLED (legacy PARTY_BONUS_ENABLED still honoured).
+PARTY_BONUS_ENABLED = os.environ.get(
+    "PARTY_SPLIT_ENABLED", os.environ.get("PARTY_BONUS_ENABLED", "")
+).lower() in (
     "1",
     "true",
     "yes",
 )
-PARTY_BONUS_RATE = 0.05  # 5% per extra party member
 
 
 async def on_player_profits(
@@ -146,15 +152,15 @@ async def split_party_payment(
     http_client_mod,
     used_shortcut=False,
 ):
-    """Split payment among party members, applying party bonus.
+    """Split payment among party members.
 
     Returns a list of (character, subsidy, base_payment, contract_payment) tuples
     for all party members, or None if the character is not in a multi-person party.
 
-    The party bonus is calculated as a percentage of base_payment and added
-    as extra subsidy. Wallet transfers move base_share + contract_share from
-    the earner to each other member. Any integer division remainder stays with
-    the earner.
+    This is pure redistribution: base + contract are divided equally (remainder
+    stays with the earner) and moved to the other members with wallet transfers.
+    No bonus is minted from party size — the same-job convoy bonus is paid at
+    job fulfilment instead (see amc.jobs.on_delivery_job_fulfilled).
     """
     if not PARTY_BONUS_ENABLED:
         return None
@@ -168,12 +174,7 @@ async def split_party_payment(
     if party_size <= 1:
         return None
 
-    # 1. Party bonus: percentage of base payment, added as subsidy only.
-    party_multiplier = 1 + (party_size - 1) * PARTY_BONUS_RATE
-    party_bonus = int(total_base_payment * (party_multiplier - 1))
-    total_subsidy += party_bonus
-
-    # 2. Equal split (remainder stays with earner)
+    # 1. Equal split (remainder stays with earner)
     share_base = total_base_payment // party_size
     share_subsidy = total_subsidy // party_size
     share_contract = total_contract_payment // party_size

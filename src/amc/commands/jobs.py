@@ -7,10 +7,15 @@ from amc.models import (
 )
 from amc.utils import get_time_difference_string
 from amc.subsidies import get_subsidies_text
-from amc.jobs import calculate_treasury_multiplier
+from amc.jobs import (
+    CONVOY_BONUS_ENABLED,
+    CONVOY_BONUS_MAX_RATE,
+    CONVOY_BONUS_MIN_MEMBERS,
+    CONVOY_BONUS_WINDOW_SECONDS,
+    calculate_treasury_multiplier,
+    convoy_bonus_rate,
+)
 from amc_finance.services import get_treasury_fund_balance
-from amc.webhook import PARTY_BONUS_ENABLED, PARTY_BONUS_RATE
-from amc.mod_server import get_parties, get_party_size_for_character
 from django.db.models import F
 from django.utils.translation import gettext as _, gettext_lazy
 
@@ -81,23 +86,20 @@ async def cmd_jobs(ctx: CommandContext):
     else:
         boost_str = f"<EffectBad>{boost_pct}%</>"
 
-    # Party bonus info (only when feature is enabled)
-    party_str = ""
-    if PARTY_BONUS_ENABLED and ctx.http_client_mod:
-        parties = await get_parties(ctx.http_client_mod)
-        party_size = get_party_size_for_character(parties, str(ctx.character.guid))
-        bonus_pct = int((party_size - 1) * PARTY_BONUS_RATE * 100)
-        if party_size > 1:
-            party_str = _(
-                "\n<Secondary>Party Bonus:</> <EffectGood>+{bonus_pct}%</> ({party_size} members)"
-                "\n<Secondary>Form larger parties for bigger bonuses!</>"
-            ).format(bonus_pct=bonus_pct, party_size=party_size)
-        else:
-            rate_pct = int(PARTY_BONUS_RATE * 100)
-            party_str = _(
-                "\n<Secondary>Party Bonus:</> <EffectBad>None (solo)</>"
-                "\n<Secondary>Join a party for +{rate_pct}% per member!</>"
-            ).format(rate_pct=rate_pct)
+    # Same-job convoy bonus info (only when the feature is enabled)
+    convoy_str = ""
+    if CONVOY_BONUS_ENABLED:
+        min_rate_pct = int(convoy_bonus_rate(CONVOY_BONUS_MIN_MEMBERS) * 100)
+        max_rate_pct = int(CONVOY_BONUS_MAX_RATE * 100)
+        window_min = CONVOY_BONUS_WINDOW_SECONDS // 60
+        convoy_str = _(
+            "\n<Secondary>Convoy Bonus:</> <EffectGood>+{min_pct}–{max_pct}%</>"
+            "\n<Secondary>Deliver the same job with party members within {window} minutes!</>"
+        ).format(
+            min_pct=min_rate_pct,
+            max_pct=max_rate_pct,
+            window=window_min,
+        )
 
     active_workers = await get_active_workers_by_job()
 
@@ -137,13 +139,13 @@ async def cmd_jobs(ctx: CommandContext):
             "<Title>Delivery Jobs</>"
             "\n<Secondary>Complete jobs solo or with others!</>"
             "\n<Secondary>Treasury Boost:</> {boost_str}"
-            "{party_str}"
+            "{convoy_str}"
             "\n\n{jobs_str}"
             "\n\n<Title>Subsidies</>: Use /subsidies to view."
         ).format(
             jobs_str=jobs_str,
             boost_str=boost_str,
-            party_str=party_str,
+            convoy_str=convoy_str,
         )
     )
 
