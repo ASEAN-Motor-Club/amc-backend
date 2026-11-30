@@ -719,19 +719,29 @@ class DashboardFeatureTests(TestCase):
         return await self._get("/gov", player)
 
     def test_gov_bangkok_month_bucketing(self):
-        """GOV-U-02 + GOV-I-01/02: Bangkok months, own rows only."""
-        boundary = datetime(
-            2025, 12, 31, 17, 30, tzinfo=dt_timezone.utc
-        )  # Jan 1 00:30 BKK
-        previous_month = datetime(2025, 12, 31, 10, 0, tzinfo=dt_timezone.utc)
-        last_key = _month_keys(boundary)[-1]
-        self.assertEqual(last_key, "2026-01")
+        """GOV-U-02 + GOV-I-01/02: Bangkok months, own rows only.
+
+        The window is the trailing 12 Bangkok months from *now*, so the probe
+        timestamps are derived from the current month instead of hard-coded:
+        a fixed date silently drops out of the window once 12 months pass and
+        the test then fails for reasons unrelated to month bucketing.
+        """
+        current = timezone.now().astimezone(BANGKOK)
+        # 00:30 BKK on the 1st of the current Bangkok month.
+        boundary = datetime(current.year, current.month, 1, 0, 30, tzinfo=BANGKOK)
+        # 17:00 BKK on the last day of the previous Bangkok month.
+        previous_month = (boundary - timedelta(days=1)).replace(
+            hour=17, minute=0, second=0, microsecond=0
+        )
+        current_key = boundary.strftime("%Y-%m")
+        previous_key = previous_month.strftime("%Y-%m")
+        self.assertEqual(_month_keys(boundary)[-1], current_key)
         response = asyncio.run(self._gov_month_body(boundary, previous_month))
         self.assertEqual(response.status_code, 200)
         data = response.json()
         buckets = {row["month"]: row["contribution"] for row in data["monthly"]}
-        self.assertEqual(buckets.get("2026-01"), 200)
-        self.assertEqual(buckets.get("2025-12"), 50)
+        self.assertEqual(buckets.get(current_key), 200)
+        self.assertEqual(buckets.get(previous_key), 50)
         self.assertEqual(data["contributions"], 250)
         self.assertEqual(len(data["monthly"]), 12)
         self.assertNotIn(999999, [row["contribution"] for row in data["recent"]])
