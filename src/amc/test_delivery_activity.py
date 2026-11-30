@@ -466,6 +466,56 @@ class JobsPopupActivityTests(_ActivityTestBase):
         self.assertIn("Ana, Bob, Cid +1", line)
         self.assertIn("2 in transit", line)
 
+    def test_format_shows_units_when_known(self):
+        entry = {
+            "names": {1: "Hunter"},
+            "deliveries": {7001, 7002},
+            "units": 200,
+        }
+        line = format_active_workers(entry)
+        self.assertIn("Hunter", line)
+        self.assertIn("2 hauls", line)
+        self.assertIn("200 units", line)
+
+    def test_format_omits_units_when_unknown(self):
+        entry = {
+            "names": {1: "Hunter"},
+            "deliveries": {7001},
+            "units": 0,
+        }
+        line = format_active_workers(entry)
+        self.assertIn("1 in transit", line)
+        self.assertNotIn("units", line)
+
+    def test_accept_stores_num_cargos(self):
+        asyncio.run(self._accept_stores_num_cargos())
+
+    async def _accept_stores_num_cargos(self):
+        player, character = await self._character()
+        sender, receiver = await self._points()
+        job = await self._job(sender, receiver)
+
+        event = {
+            "hook": "ServerAcceptDelivery",
+            "timestamp": int(time.time()),
+            "data": {
+                "DeliveryId": 5009,
+                "PlayerId": str(player.unique_id),
+                "CargoKey": "Milk",
+                "SenderPoint": sender.guid,
+                "ReceiverPoint": receiver.guid,
+                "NumCargos": 100,
+            },
+        }
+        await handle_accept_delivery(event, player, character, None)
+
+        row = await DeliveryActivityLog.objects.filter(delivery_id=5009).aget()
+        self.assertEqual(row.job_id, job.pk)
+        self.assertEqual(row.data["num_cargos"], 100)
+
+        workers = await get_active_workers_by_job()
+        self.assertEqual(workers[job.pk]["units"], 100)
+
     def test_cmd_jobs_shows_working_line(self):
         asyncio.run(self._cmd_jobs_shows_working_line())
 

@@ -40,22 +40,38 @@ async def get_active_workers_by_job(
         .filter(job__isnull=False)
         .select_related("character")
     ):
-        entry = workers.setdefault(row.job_id, {"names": {}, "deliveries": set()})
+        entry = workers.setdefault(
+            row.job_id, {"names": {}, "deliveries": set(), "units": 0}
+        )
         if row.character is not None:
             entry["names"][row.character_id] = row.character.name
         if row.delivery_id:
             entry["deliveries"].add(row.delivery_id)
+        num_cargos = (row.data or {}).get("num_cargos")
+        if isinstance(num_cargos, int) and num_cargos > 0:
+            entry["units"] += num_cargos
     return workers
 
 
 def format_active_workers(entry: dict) -> str:
-    """One short line: who is on the job and how many hauls are in transit."""
+    """One short line: who is on the job and how much is in transit.
+
+    ``count`` is the number of game deliveries (hauls); ``units`` is the sum of
+    the game's ``NumCargos`` for those deliveries.  Units are only shown when
+    the accept event carried them (older events do not).
+    """
     names = sorted(entry["names"].values())
     shown = ", ".join(names[:MAX_WORKER_NAMES])
     if len(names) > MAX_WORKER_NAMES:
         shown += f" +{len(names) - MAX_WORKER_NAMES}"
+    count = len(entry["deliveries"])
+    units = entry.get("units") or 0
+    if units:
+        return _(
+            "<Secondary>Working: {names} ({count} hauls · {units} units)</>"
+        ).format(names=shown, count=count, units=units)
     return _("<Secondary>Working: {names} ({count} in transit)</>").format(
-        names=shown, count=len(entry["deliveries"])
+        names=shown, count=count
     )
 
 
