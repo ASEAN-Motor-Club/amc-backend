@@ -86,6 +86,7 @@ class WithdrawalTests(TestCase):
         withdraw_side_effect=None,
         verified=True,
         transfer_side_effect=None,
+        verification=None,
     ):
         """Return a context manager patching every external boundary."""
         roster_value = (
@@ -122,10 +123,20 @@ class WithdrawalTests(TestCase):
             patch.object(
                 MODULE,
                 "with_verification_code",
-                MagicMock(return_value=("WXYZ", verified)),
+                verification or MagicMock(return_value=("WXYZ", verified)),
             )
         )
         return stack, register, transfer
+
+    def _code_verifier(self, expected, code="WXYZ"):
+        """Verification mock bound to one (amount, guid) tuple, with call log."""
+        calls = []
+
+        def verify(value, submitted):
+            calls.append((value, submitted))
+            return code, submitted.lower() == code.lower() and value == expected
+
+        return MagicMock(side_effect=verify), calls
 
     def test_success_books_two_phase_payout_and_returns_projection(self):
         """Live online withdrawal mirrors /withdraw and marks both phases."""
@@ -286,6 +297,256 @@ class WithdrawalTests(TestCase):
                 )
             self.assertEqual(second.status_code, 200, second.json())
             register2.assert_awaited_once()
+
+        asyncio.run(body())
+
+    def test_challenge_first_post_returns_code_and_stores_one_attempt(self):
+        """A large withdrawal returns the code and stores exactly one attempt."""
+
+        async def body():
+            player, character, token = await self._setup()
+            key = self._key("challenge-first")
+            verifier, _calls = self._code_verifier((1_000_000, character.guid))
+            stack, register, transfer = self._mocks(
+                verified=False, verification=verifier
+            )
+            with stack:
+                first = await self._post(token, character.guid, 1_000_000, key)
+            self.assertEqual(first.status_code, 400)
+            self.assertEqual(
+                first.json(),
+                {"error": "confirmation_required", "confirmation_code": "WXYZ"},
+            )
+            register.assert_not_awaited()
+            transfer.assert_not_awaited()
+            rows = [
+                row
+                async for row in DashboardWithdrawal.objects.filter(
+                    player=player, idempotency_key=MODULE._storage_key(player, key)
+                )
+            ]
+            self.assertEqual(len(rows), 1)
+            audit = rows[0]
+            self.assertEqual(audit.status, DashboardWithdrawal.Status.FAILED)
+            self.assertEqual(audit.error_code, "confirmation_required")
+            self.assertEqual(audit.confirmation_code, "WXYZ")
+            self.assertEqual(audit.amount, 1_000_000)
+            self.assertEqual(audit.character_guid, character.guid)
+            self.assertFalse(
+                await PendingWalletPayout.objects.filter(
+                    reason__startswith=self.prefix
+                ).aexists()
+            )
+
+        asyncio.run(body())
+
+    def test_replay_same_key_with_valid_code_completes_once(self):
+        """Same key + code finishes the original row: one audit row, one debit."""
+
+        async def body():
+            player, character, token = await self._setup()
+            key = self._key("resume-ok")
+            roster = [{"UniqueID": player.unique_id, "CharacterGuid": character.guid}]
+            verifier, calls = self._code_verifier((1_000_000, character.guid))
+            stack, _register, _transfer = self._mocks(
+                roster=roster, verified=False, verification=verifier
+            )
+            with stack:
+                first = await self._post(token, character.guid, 1_000_000, key)
+            self.assertEqual(first.status_code, 400)
+
+            # Fresh patch stack: the first one must fully unwind before the
+            # second request installs its own mocks.
+            stack2, register2, transfer2 = self._mocks(
+                roster=roster, verification=verifier
+            )
+            with stack2:
+                second = await self._post(
+                    token, character.guid, 1_000_000, key, code="WXYZ"
+                )
+            self.assertEqual(second.status_code, 200, second.json())
+            self.assertEqual(second.json()["amount"], 1_000_000)
+            self.assertEqual(second.json()["status"], "completed")
+            register2.assert_awaited_once()
+            transfer2.assert_awaited_once()
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[0][0], (1_000_000, character.guid))
+            self.assertEqual(calls[1], ((1_000_000, character.guid), "WXYZ"))
+
+            rows = [
+                row
+                async for row in DashboardWithdrawal.objects.filter(
+                    player=player, idempotency_key=MODULE._storage_key(player, key)
+                )
+            ]
+            self.assertEqual(len(rows), 1)
+            audit = rows[0]
+            self.assertEqual(audit.status, DashboardWithdrawal.Status.COMPLETED)
+            self.assertEqual(audit.error_code, "")
+            self.assertEqual(audit.replay_count, 1)
+            payouts = [
+                row
+                async for row in PendingWalletPayout.objects.filter(
+                    reason__startswith=self.prefix
+                )
+            ]
+            self.assertEqual(len(payouts), 1)
+            self.assertIsNotNone(payouts[0].booked_at)
+            self.assertIsNotNone(payouts[0].paid_at)
+
+        asyncio.run(body())
+
+    def test_replay_without_or_invalid_code_returns_stored_challenge(self):
+        """A missing or wrong code keeps the original challenge stored."""
+
+        async def body():
+            player, character, token = await self._setup()
+            key = self._key("resume-nocode")
+            verifier, calls = self._code_verifier((1_000_000, character.guid))
+            stack, _register, _transfer = self._mocks(
+                verified=False, verification=verifier
+            )
+            with stack:
+                first = await self._post(token, character.guid, 1_000_000, key)
+            self.assertEqual(first.status_code, 400)
+
+            stack2, register2, transfer2 = self._mocks(verification=verifier)
+            with stack2:
+                replay = await self._post(token, character.guid, 1_000_000, key)
+                wrong = await self._post(
+                    token, character.guid, 1_000_000, key, code="ZZZZ"
+                )
+            self.assertEqual(replay.status_code, 400)
+            self.assertEqual(replay.json(), first.json())
+            self.assertEqual(wrong.status_code, 400)
+            self.assertEqual(wrong.json(), first.json())
+            register2.assert_not_awaited()
+            transfer2.assert_not_awaited()
+            self.assertEqual(calls[1], ((1_000_000, character.guid), "ZZZZ"))
+            audit = await DashboardWithdrawal.objects.aget(
+                idempotency_key=MODULE._storage_key(player, key)
+            )
+            self.assertEqual(audit.status, DashboardWithdrawal.Status.FAILED)
+            self.assertEqual(audit.error_code, "confirmation_required")
+            self.assertEqual(audit.replay_count, 2)
+
+        asyncio.run(body())
+
+    def test_replay_with_mismatched_body_does_not_complete(self):
+        """A replay that changes amount or GUID cannot spend the challenge."""
+
+        async def body():
+            player, character, token = await self._setup()
+            key = self._key("resume-mismatch")
+            verifier, calls = self._code_verifier((1_000_000, character.guid))
+            stack, _register, _transfer = self._mocks(
+                verified=False, verification=verifier
+            )
+            with stack:
+                first = await self._post(token, character.guid, 1_000_000, key)
+            self.assertEqual(first.status_code, 400)
+
+            stack2, register2, transfer2 = self._mocks(verification=verifier)
+            with stack2:
+                other_amount = await self._post(
+                    token, character.guid, 2_000_000, key, code="WXYZ"
+                )
+                other_guid = await self._post(
+                    token, "NOT-THE-STORED-GUID", 1_000_000, key, code="WXYZ"
+                )
+            self.assertEqual(other_amount.status_code, 400)
+            self.assertEqual(other_amount.json(), first.json())
+            self.assertEqual(other_guid.status_code, 400)
+            self.assertEqual(other_guid.json(), first.json())
+            register2.assert_not_awaited()
+            transfer2.assert_not_awaited()
+            # Neither replay even reached verification: the stored body wins.
+            self.assertEqual(len(calls), 1)
+            audit = await DashboardWithdrawal.objects.aget(
+                idempotency_key=MODULE._storage_key(player, key)
+            )
+            self.assertEqual(audit.status, DashboardWithdrawal.Status.FAILED)
+            self.assertEqual(audit.amount, 1_000_000)
+            self.assertEqual(audit.character_guid, character.guid)
+            self.assertEqual(audit.replay_count, 2)
+            self.assertFalse(
+                await PendingWalletPayout.objects.filter(
+                    reason__startswith=self.prefix
+                ).aexists()
+            )
+
+        asyncio.run(body())
+
+    def test_completed_replay_returns_stored_success_not_a_new_debit(self):
+        """Once completed, the key replays success even without a code."""
+
+        async def body():
+            player, character, token = await self._setup()
+            key = self._key("completed-replay")
+            roster = [{"UniqueID": player.unique_id, "CharacterGuid": character.guid}]
+            verifier, _calls = self._code_verifier((1_000_000, character.guid))
+            stack, register, transfer = self._mocks(
+                roster=roster, verification=verifier
+            )
+            with stack:
+                first = await self._post(
+                    token, character.guid, 1_000_000, key, code="WXYZ"
+                )
+            self.assertEqual(first.status_code, 200, first.json())
+            register.assert_awaited_once()
+            transfer.assert_awaited_once()
+
+            stack2, register2, transfer2 = self._mocks(roster=roster)
+            with stack2:
+                replay = await self._post(token, character.guid, 100, key)
+            self.assertEqual(replay.status_code, 200)
+            self.assertEqual(replay.json(), first.json())
+            register2.assert_not_awaited()
+            transfer2.assert_not_awaited()
+            audit = await DashboardWithdrawal.objects.aget(
+                idempotency_key=MODULE._storage_key(player, key)
+            )
+            self.assertEqual(audit.status, DashboardWithdrawal.Status.COMPLETED)
+            self.assertEqual(audit.replay_count, 1)
+            self.assertEqual(
+                await PendingWalletPayout.objects.filter(
+                    reason__startswith=self.prefix
+                ).acount(),
+                1,
+            )
+
+        asyncio.run(body())
+
+    def test_race_with_stored_challenge_replays_the_challenge(self):
+        """The IntegrityError path echoes a concurrent challenge, not an empty 200."""
+
+        async def body():
+            player, character, _token = await self._setup()
+            key = self._key("race-challenge")
+            challenge = {
+                "error": "confirmation_required",
+                "confirmation_code": "WXYZ",
+            }
+            await DashboardWithdrawal.objects.acreate(
+                idempotency_key=MODULE._storage_key(player, key),
+                player=player,
+                character=character,
+                character_guid=character.guid,
+                amount=1_000_000,
+                status=DashboardWithdrawal.Status.FAILED,
+                http_status=400,
+                error_code="confirmation_required",
+                confirmation_code="WXYZ",
+                response=challenge,
+            )
+            with patch.object(
+                DashboardWithdrawal.objects, "acreate", side_effect=IntegrityError
+            ):
+                audit, replay = await MODULE._start_attempt(
+                    key, player, character.guid, 1_000_000
+                )
+            self.assertIsNone(audit)
+            self.assertEqual(replay, (400, challenge))
 
         asyncio.run(body())
 
