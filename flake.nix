@@ -302,6 +302,11 @@
                     type="omprog"
                     binary="${ingestLogsWrapper}/bin/ingest_logs_wrapper"
                     reportFailures="on"
+                    queue.type="LinkedList"
+                    queue.filename="omprog-ingest"
+                    queue.saveOnShutdown="on"
+                    action.resumeRetryCount="-1"
+                    action.resumeInterval="5"
                   )
                 }
               '';
