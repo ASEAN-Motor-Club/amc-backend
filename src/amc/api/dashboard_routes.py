@@ -945,6 +945,84 @@ async def summary(request, character_guid: str | None = Query(None)):
     }
 
 
+# --- Login streak ---------------------------------------------------------
+
+
+class StreakResponse(Schema):
+    """Daily login reward state; account-wide, never character-scoped."""
+
+    current_streak: int
+    shields_available: int
+    shields_earned: int
+    shields_used: int
+    # Login days still needed to bank the next shield day.
+    next_shield_in: int
+    shield_every_days: int
+    claimed_today: bool
+    last_claim_date: date | None = None
+    # What the next claim pays, and the streak cap that amount reaches.
+    next_reward: int
+    max_reward: int
+    # Display tag written into the player's name, e.g. "L9"; null below the
+    # threshold where the tag is not shown at all.
+    name_tag: str | None = None
+    tag_min_streak: int
+
+
+@dashboard_router.get(
+    "/streak",
+    response={200: StreakResponse, 403: ErrorResponse},
+    auth=DashboardJWTBearer(),
+    summary="Daily login streak and shield days (account-wide)",
+)
+async def streak(request):
+    """Mirror the in-game daily login reward for the signed-in member.
+
+    The streak lives on the Steam account, not a character, so this handler
+    takes no ``character_guid``: switching characters must not change it.
+    Shield arithmetic is delegated to ``amc.login_reward`` so the dashboard can
+    never disagree with what the in-game claim actually does.
+    """
+    user, error = await _require_member(request)
+    if error:
+        return 403, {"error": error}
+    player = user.player
+    assert player is not None
+
+    from amc.login_reward import (
+        MAX_REWARD,
+        SHIELD_EARN_DAYS,
+        next_streak_state,
+        reward_amount_for_streak,
+        shields_available,
+    )
+    from amc.player_tags import LOGIN_STREAK_TAG_MIN
+
+    today = timezone.localdate()
+    current = max(0, player.login_streak or 0)
+    used = max(0, player.login_shields_used or 0)
+    last_claim = player.last_login_reward_date
+    claimed_today = last_claim == today
+    # Same-day claims are frozen, so this is also the value today's claim paid.
+    upcoming, _ = next_streak_state(current, last_claim, today, used)
+    earned = current // SHIELD_EARN_DAYS
+
+    return {
+        "current_streak": current,
+        "shields_available": shields_available(current, used),
+        "shields_earned": earned,
+        "shields_used": used,
+        "next_shield_in": SHIELD_EARN_DAYS - (current % SHIELD_EARN_DAYS),
+        "shield_every_days": SHIELD_EARN_DAYS,
+        "claimed_today": claimed_today,
+        "last_claim_date": last_claim,
+        "next_reward": reward_amount_for_streak(upcoming),
+        "max_reward": MAX_REWARD,
+        "name_tag": f"L{current}" if current >= LOGIN_STREAK_TAG_MIN else None,
+        "tag_min_streak": LOGIN_STREAK_TAG_MIN,
+    }
+
+
 # --- Command catalogue ----------------------------------------------------
 
 
