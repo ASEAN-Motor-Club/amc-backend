@@ -72,6 +72,9 @@ api.add_router("/dashboard/", "amc.api.dashboard_routes.dashboard_router")
 # Dashboard bank write API (separate router keeps the read-only one intact)
 api.add_router("/dashboard/", "amc.api.dashboard_bank_routes.dashboard_bank_router")
 
+# Live in-game chat (read-only history + SSE) for the player dashboard
+api.add_router("/dashboard/", "amc.api.dashboard_chat_routes.dashboard_chat_router")
+
 # Auction System — private balance endpoint
 api.add_router("/auction/", "amc.api.auction_routes.router")
 
