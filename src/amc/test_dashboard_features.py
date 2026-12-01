@@ -27,6 +27,7 @@ from amc.api.dashboard_routes import (
     _month_keys,
 )
 from amc.enums import CargoKey
+from amc.login_reward import MAX_REWARD, reward_amount_for_streak
 from amc.models import (
     Cargo,
     Character,
@@ -35,6 +36,7 @@ from amc.models import (
     DeliveryPoint,
     GovContributionLog,
 )
+from amc.player_tags import LOGIN_STREAK_TAG_MIN
 from amc.test_dashboard_helpers import DashboardFixtures, signed_token
 from amc_finance.models import Account, BankPolicy, JournalEntry, LedgerEntry
 
@@ -1698,3 +1700,126 @@ class DashboardLedgerSeriesTests(TestCase):
         data = empty.json()
         self.assertIsNone(data["character_id"])
         self.assertEqual(data["points"], [])
+
+
+class DashboardStreakTests(TestCase):
+    """STREAK-I: the dashboard mirror of the in-game daily login reward."""
+
+    def setUp(self) -> None:
+        self.client = TestAsyncClient(MODULE.dashboard_router)
+        self.fixtures = FeatureFixtures()
+
+    def tearDown(self) -> None:
+        asyncio.run(self.fixtures.cleanup())
+
+    async def _get(self, path: str, player, *, member: bool = True):
+        token = signed_token(
+            player,
+            member=member,
+            discord_user={"id": str(player.discord_user_id), "username": "tester"},
+        )
+        return await cast(
+            Any, self.client.get(path, headers={"Authorization": f"Bearer {token}"})
+        )
+
+    async def _set_streak(
+        self, player, streak: int, *, used: int = 0, last: date | None = None
+    ):
+        from amc.models import Player
+
+        await Player.objects.filter(pk=player.pk).aupdate(
+            login_streak=streak,
+            login_shields_used=used,
+            last_login_reward_date=last,
+        )
+
+    def test_streak_reports_banked_shield_and_tag(self):
+        """STREAK-U-01: 9 days -> one shield banked, next in 5, tag L9."""
+        response = asyncio.run(
+            self._streak_body(9, last=timezone.localdate() - timedelta(days=1))
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["current_streak"], 9)
+        self.assertEqual(data["shields_earned"], 1)
+        self.assertEqual(data["shields_available"], 1)
+        self.assertEqual(data["shields_used"], 0)
+        self.assertEqual(data["next_shield_in"], 5)
+        self.assertEqual(data["shield_every_days"], 7)
+        self.assertFalse(data["claimed_today"])
+        self.assertEqual(data["name_tag"], "L9")
+        self.assertEqual(data["tag_min_streak"], LOGIN_STREAK_TAG_MIN)
+        # One skipped day would be covered by the shield: 9 -> 10.
+        self.assertEqual(data["next_reward"], reward_amount_for_streak(10))
+
+    async def _streak_body(self, streak: int, **kwargs):
+        player = await self.fixtures.make_member(character_names=["Alpha"])
+        await self._set_streak(player, streak, **kwargs)
+        return await self._get("/streak", player)
+
+    def test_streak_below_tag_threshold_shows_no_tag(self):
+        """STREAK-U-02: 3 days is below the tag threshold and banks nothing."""
+        response = asyncio.run(self._streak_body(3))
+        data = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(data["current_streak"], 3)
+        self.assertIsNone(data["name_tag"])
+        self.assertEqual(data["shields_earned"], 0)
+        self.assertEqual(data["shields_available"], 0)
+        self.assertEqual(data["next_shield_in"], 4)
+
+    def test_streak_claimed_today_is_frozen(self):
+        """STREAK-U-03: a claimed day does not advance the streak again."""
+        response = asyncio.run(
+            self._streak_body(8, last=timezone.localdate())
+        )
+        data = response.json()
+        self.assertTrue(data["claimed_today"])
+        self.assertEqual(data["last_claim_date"], timezone.localdate().isoformat())
+        self.assertEqual(data["current_streak"], 8)
+        self.assertEqual(data["next_reward"], reward_amount_for_streak(8))
+
+    def test_streak_spent_shield_is_subtracted(self):
+        """STREAK-U-04: spent shields come off the earned count (2 of 3 spent)."""
+        response = asyncio.run(
+            self._streak_body(
+                22, used=2, last=timezone.localdate() - timedelta(days=2)
+            )
+        )
+        data = response.json()
+        self.assertEqual(data["shields_earned"], 3)
+        self.assertEqual(data["shields_used"], 2)
+        self.assertEqual(data["shields_available"], 1)
+        # Yesterday was missed but a shield covers it: the next claim is day 23.
+        self.assertEqual(data["next_reward"], reward_amount_for_streak(23))
+        self.assertEqual(data["max_reward"], MAX_REWARD)
+
+    def test_streak_long_absence_reports_reset_on_next_claim(self):
+        """STREAK-U-05: a gap wider than the shields resets the next claim to 1."""
+        response = asyncio.run(
+            self._streak_body(
+                30, used=4, last=timezone.localdate() - timedelta(days=10)
+            )
+        )
+        data = response.json()
+        self.assertEqual(data["next_reward"], reward_amount_for_streak(1))
+        # The stored streak is still what the player's tag shows until a claim.
+        self.assertEqual(data["name_tag"], "L30")
+
+    def test_streak_is_account_wide_and_guarded(self):
+        """STREAK-I-01: no character scoping; the shared member guard applies."""
+        blocked, scoped = asyncio.run(self._streak_guard_body())
+        self.assertEqual(blocked.status_code, 403)
+        self.assertEqual(blocked.json(), {"error": "not_member"})
+        self.assertEqual(scoped.status_code, 200)
+        # A stray character_guid is ignored: the payload never becomes
+        # character-scoped, so it carries no character fields at all.
+        self.assertNotIn("character_guid", scoped.json())
+
+    async def _streak_guard_body(self):
+        player = await self.fixtures.make_member(character_names=["Alpha"])
+        await self._set_streak(player, 5)
+        return (
+            await self._get("/streak", player, member=False),
+            await self._get("/streak?character_guid=NO-SUCH-GUID", player),
+        )
