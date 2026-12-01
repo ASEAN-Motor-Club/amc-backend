@@ -1791,12 +1791,42 @@ class PlayerChatLog(models.Model):
     )
     timestamp = models.DateTimeField()
     text = models.TextField()
+    # Game chat channel: 0 = normal (public) chat; non-zero values are the
+    # Company/Proximity channels the mod uses when redirecting muted players.
+    # Dashboard chat exposes ONLY category 0 so private channels never leak.
+    category = models.SmallIntegerField(default=0, db_index=True)
 
     class Meta:
         indexes = [
             GinIndex(
                 SearchVector("text", config="english"),
                 name="chat_text_search_idx",
+            )
+        ]
+
+
+@final
+class ChatTranslation(models.Model):
+    """Cached machine translation, keyed by the source text hash.
+
+    Chat is translated on demand for the dashboard (viewer's language) and for
+    the live SSE feed. Keying on the hash instead of a PlayerChatLog FK lets the
+    live path cache a translation before/without a row lookup, and identical
+    messages share one translation.
+    """
+
+    source_hash = models.CharField(max_length=64, db_index=True)
+    source_language = models.CharField(max_length=16, blank=True)
+    language = models.CharField(max_length=16)
+    text = models.TextField()
+    model = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source_hash", "language"],
+                name="chat_translation_unique_source_lang",
             )
         ]
 

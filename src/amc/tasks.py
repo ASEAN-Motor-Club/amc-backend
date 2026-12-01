@@ -1108,6 +1108,8 @@ async def process_log_event(
                 timestamp=timestamp,
                 character=character,
                 text=message,
+                # Server-log chat events are the normal public channel.
+                category=0,
             )
 
             from amc.command_framework import registry, CommandContext

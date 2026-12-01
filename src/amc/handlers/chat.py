@@ -61,6 +61,9 @@ async def handle_server_send_chat(event, player, character, ctx):
             timestamp=timezone.now(),
             character=character,
             text=message,
+            # Preserve the channel: this handler only ever sees non-normal
+            # (Company/Proximity) chat, which the dashboard must not expose.
+            category=category,
         )
     except Exception:
         logger.exception("Failed to create PlayerChatLog for ServerSendChat webhook event")
