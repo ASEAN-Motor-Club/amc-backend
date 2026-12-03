@@ -68,11 +68,12 @@ async def rent_house(session, house_guid, character_guid):
         return data
 
 
-async def extend_house_rent(session, house_guid, character_guid, seconds):
+async def extend_house_rent(session, house_guid, character_guid, seconds, money=0):
+    """Extend a plot's rent. ``money`` is the amount the game charges the wallet."""
     await _write_limiter.acquire()
     async with session.post(
         f"/houses/{house_guid}/rent/extend",
-        json={"CharacterGuid": character_guid, "Seconds": seconds},
+        json={"CharacterGuid": character_guid, "Seconds": seconds, "Money": money},
     ) as resp:
         data = await resp.json()
         if resp.status != 200 or data.get("status") != "success":

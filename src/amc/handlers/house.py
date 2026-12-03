@@ -1,6 +1,23 @@
 """House event handlers.
 
 Handles: ServerRentHouse, ServerRentExtendHouse
+
+Both hooks fire from the game when a player rents or extends rent *in game*.
+The mod cancels the transaction (zeroed ``Money``/``Seconds``, ownership
+terminated for a new rent) and emits the event with ``Blocked = true``. The
+backend then pays for it automatically:
+
+  1. the owning character's player must be Discord-verified,
+  2. the bank balance must cover the net cost (rent minus rebate),
+  3. the net cost is withdrawn from the bank,
+  4. the wallet is floated the FULL rent so the game-side charge always
+     succeeds regardless of the wallet balance,
+  5. the rent/extension is re-executed through the mod webserver with the
+     float in place.
+
+A backend-initiated execution comes back through the same hook with
+``AutoManaged = true``; that echo is ignored because this handler already did
+the accounting.
 """
 
 from __future__ import annotations
@@ -12,37 +29,65 @@ from django.db.models import F, Sum
 from django.utils import timezone
 
 from amc.handlers import register
-from amc.mod_server import get_houses, get_rent_info, show_popup, transfer_money
+from amc.housing_rent import quote_buy, quote_extend
+from amc.mod_server import (
+    extend_house_rent,
+    get_houses,
+    get_rent_info,
+    rent_house,
+    show_popup,
+    transfer_money,
+)
 from amc.models import Delivery, House, HousingLicense
 from amc_cogs.housing_market import get_market_multiplier
-from amc_finance.services import record_treasury_rent_income, send_fund_to_player_wallet
+from amc_finance.loans import get_player_bank_balance
+from amc_finance.services import (
+    record_treasury_rent_income,
+    register_player_deposit,
+    register_player_withdrawal,
+    send_fund_to_player_wallet,
+)
 
 logger = logging.getLogger("amc.webhook.handlers.house")
 
 DEFAULT_HOUSING_RATIO = 5.0
 
-RENT_BLOCKED_POPUP = (
-    "<Title>Rent This Plot in Discord</>\n"
+RENT_FAILED_POPUP = (
+    "<Title>Rent Payment Failed</>\n"
     "\n"
     "Plot: <Highlight>{plot}</>\n"
     "\n"
-    "Houses are rented through the AMC Discord, not in-game.\n"
-    "1. Open the AMC Discord\n"
-    "2. Run <Highlight>/house buy</> and pick this plot\n"
-    "3. Rent is paid from your bank balance\n"
-    "\n"
-    "Not linked yet? Run <Highlight>/verify</> in Discord first."
+    "{reason}"
 )
 
-RENT_EXTEND_BLOCKED_POPUP = (
-    "<Title>Extend Rent in Discord</>\n"
+RENT_UNVERIFIED_POPUP = (
+    "<Title>Rent Needs a Linked Account</>\n"
     "\n"
     "Plot: <Highlight>{plot}</>\n"
     "\n"
-    "Rent extensions are done through the AMC Discord, not in-game.\n"
-    "1. Open the AMC Discord\n"
-    "2. Run <Highlight>/house extend</> and pick this plot\n"
-    "3. Extensions are paid from your bank balance"
+    "House rent is paid from your bank automatically, which needs your\n"
+    "Discord account linked. Run <Highlight>/verify</> in the AMC Discord,\n"
+    "then try again."
+)
+
+RENT_INSUFFICIENT_POPUP = (
+    "<Title>Not Enough in the Bank</>\n"
+    "\n"
+    "Plot: <Highlight>{plot}</>\n"
+    "\n"
+    "Rent: <Highlight>₱{net:,}</>\n"
+    "Bank balance: ₱{balance:,}\n"
+    "\n"
+    "Top up your bank, then try again."
+)
+
+RENT_SUCCESS_POPUP = (
+    "<Title>{title}</>\n"
+    "\n"
+    "Plot: <Highlight>{plot}</>\n"
+    "{duration}"
+    "Paid from bank: <Highlight>₱{net:,}</>\n"
+    "{rebate}"
 )
 
 
@@ -94,6 +139,255 @@ async def _compute_rent_cost(http_client_mod, house_guid, rent_info=None):
     return int(base_cost * multiplier)
 
 
+async def _popup(ctx, character, message):
+    try:
+        await show_popup(
+            ctx.http_client_mod, message, character_guid=str(character.guid)
+        )
+    except Exception:
+        logger.warning(
+            "Failed to send rent popup to %s", character.guid, exc_info=True
+        )
+
+
+async def _market_multiplier(http_client_mod, rent_info):
+    max_days = rent_info.get("MaxHousingPlotRentalDays", 15)
+    try:
+        houses = await get_houses(http_client_mod)
+        multiplier, _ = await get_market_multiplier(houses, max_days)
+        return multiplier
+    except Exception:
+        logger.warning("Failed to compute market multiplier, using 1.0", exc_info=True)
+        return 1.0
+
+
+async def _reverse_wallet_float(ctx, player, character, quote, reason):
+    """Best-effort reversal of the wallet float when execution fails."""
+    try:
+        await transfer_money(
+            ctx.http_client_mod,
+            -quote.rent_cost,
+            "House Rent Reversal",
+            str(player.unique_id),
+        )
+    except Exception:
+        logger.error(
+            "Could not claw back wallet float of %d for %s (%s) — reconcile manually",
+            quote.rent_cost,
+            character.guid,
+            reason,
+            exc_info=True,
+        )
+
+
+async def _refund_bank(character, player, quote, reason):
+    if quote.net_cost <= 0:
+        return
+    try:
+        await register_player_deposit(
+            quote.net_cost, character, player, description="House Rent Reversal"
+        )
+    except Exception:
+        logger.error(
+            "Could not refund bank withdrawal of %d for %s (%s) — reconcile manually",
+            quote.net_cost,
+            character.guid,
+            reason,
+            exc_info=True,
+        )
+
+
+async def _auto_pay_rent(*, mode, data, player, character, ctx, rent_info=None):
+    """Pay for and execute a cancelled in-game rent/extend.
+
+    ``mode`` is ``"buy"`` or ``"extend"``. The caller has already refunded the
+    wallet charge the game made for a blocked *buy*; a blocked *extend* charged
+    nothing, so there is nothing to refund there.
+    """
+    house_guid = data.get("HouseGuid")
+    if not house_guid:
+        return
+
+    if rent_info is None:
+        rent_info = await _fetch_rent_info(ctx.http_client_mod, house_guid)
+    plot = _plot_label(rent_info, house_guid)
+
+    if player.discord_user_id is None:
+        logger.info(
+            "Auto-rent skipped: character=%s player=%s is not Discord-verified",
+            character.guid,
+            player.unique_id,
+        )
+        await _popup(ctx, character, RENT_UNVERIFIED_POPUP.format(plot=plot))
+        return
+
+    multiplier = await _market_multiplier(ctx.http_client_mod, rent_info)
+    if mode == "buy":
+        quote = await quote_buy(
+            character,
+            house_guid=house_guid,
+            house_key=rent_info.get("HousegKey", ""),
+            rent_info=rent_info,
+            multiplier=multiplier,
+        )
+    else:
+        quote = await quote_extend(
+            character,
+            house_guid=house_guid,
+            house_key=rent_info.get("HousegKey", ""),
+            rent_info=rent_info,
+            multiplier=multiplier,
+            seconds=float(data.get("Seconds", 0) or 0),
+        )
+
+    if quote is None:
+        logger.info(
+            "Auto-rent skipped: no priceable rent for character=%s house=%s (%s)",
+            character.guid,
+            house_guid,
+            mode,
+        )
+        await _popup(
+            ctx,
+            character,
+            RENT_FAILED_POPUP.format(
+                plot=plot,
+                reason="This plot has no rent left to buy.",
+            ),
+        )
+        return
+
+    balance = await get_player_bank_balance(character)
+    if balance < quote.net_cost:
+        logger.info(
+            "Auto-rent skipped: character=%s bank=%s < net=%d",
+            character.guid,
+            balance,
+            quote.net_cost,
+        )
+        await _popup(
+            ctx,
+            character,
+            RENT_INSUFFICIENT_POPUP.format(
+                plot=plot, net=quote.net_cost, balance=int(balance)
+            ),
+        )
+        return
+
+    if quote.net_cost > 0:
+        try:
+            await register_player_withdrawal(
+                quote.net_cost, character, player, description="House Rent"
+            )
+        except ValueError as exc:
+            logger.warning(
+                "Auto-rent bank withdrawal failed for %s: %s", character.guid, exc
+            )
+            await _popup(
+                ctx,
+                character,
+                RENT_FAILED_POPUP.format(plot=plot, reason=f"Bank error: {exc}"),
+            )
+            return
+
+    # Float the wallet the FULL rent so the game-side charge cannot fail on a
+    # low wallet balance. It is consumed by the charge itself, so the wallet
+    # ends up whole; the player's real payment is the bank withdrawal.
+    floated = False
+    try:
+        await transfer_money(
+            ctx.http_client_mod,
+            quote.rent_cost,
+            "House Rent",
+            str(player.unique_id),
+        )
+        floated = True
+    except Exception:
+        logger.warning(
+            "Failed to float wallet rent of %d for %s",
+            quote.rent_cost,
+            character.guid,
+            exc_info=True,
+        )
+
+    if not floated:
+        # Without the float the game-side charge cannot succeed; don't execute.
+        await _refund_bank(character, player, quote, "wallet float failed")
+        await _popup(
+            ctx,
+            character,
+            RENT_FAILED_POPUP.format(
+                plot=plot, reason="Could not credit the wallet for the rent."
+            ),
+        )
+        return
+
+    try:
+        if mode == "buy":
+            await rent_house(ctx.http_client_mod, house_guid, character.guid)
+        else:
+            await extend_house_rent(
+                ctx.http_client_mod,
+                house_guid,
+                character.guid,
+                quote.extend_seconds,
+                money=quote.rent_cost,
+            )
+    except Exception as exc:
+        logger.warning(
+            "Auto-rent execution failed for character=%s house=%s (%s): %s",
+            character.guid,
+            house_guid,
+            mode,
+            exc,
+            exc_info=True,
+        )
+        if floated:
+            await _reverse_wallet_float(ctx, player, character, quote, str(exc))
+        await _refund_bank(character, player, quote, str(exc))
+        await _popup(
+            ctx,
+            character,
+            RENT_FAILED_POPUP.format(plot=plot, reason=f"Server error: {exc}"),
+        )
+        return
+
+    if quote.net_cost > 0:
+        await record_treasury_rent_income(
+            quote.net_cost, f"House Rent — {character.guid}"
+        )
+
+    logger.info(
+        "Auto-rent executed: character=%s house=%s mode=%s rent=%d rebate=%d net=%d",
+        character.guid,
+        house_guid,
+        mode,
+        quote.rent_cost,
+        quote.rebate,
+        quote.net_cost,
+    )
+
+    if mode == "buy":
+        title = "House Rented"
+        duration = f"Duration: {int(quote.extend_days)} days\n"
+    else:
+        title = "House Rent Extended"
+        duration = f"Extended: {int(quote.extend_days)} days\n"
+    await _popup(
+        ctx,
+        character,
+        RENT_SUCCESS_POPUP.format(
+            title=title,
+            plot=plot,
+            duration=duration,
+            net=quote.net_cost,
+            rebate=(
+                f"Rebate: ₱{quote.rebate:,}\n" if quote.rebate > 0 else ""
+            ),
+        ),
+    )
+
+
 @register("ServerRentHouse")
 async def handle_rent(event, player, character, ctx):
     logger.info(
@@ -103,67 +397,67 @@ async def handle_rent(event, player, character, ctx):
         event["data"].get("HouseGuid"),
         event["data"].get("Blocked"),
     )
-    if event["data"].get("Blocked") and ctx.http_client_mod:
-        house_guid = event["data"].get("HouseGuid")
-        rent_info = await _fetch_rent_info(ctx.http_client_mod, house_guid)
-        rent_cost = await _compute_rent_cost(
-            ctx.http_client_mod, house_guid, rent_info=rent_info
-        )
+    if not event["data"].get("Blocked") or not ctx.http_client_mod:
+        return 0, 0, 0, 0
 
-        refunded = False
-        if rent_cost > 0:
-            try:
-                await transfer_money(
-                    ctx.http_client_mod,
-                    rent_cost,
-                    "House Rent Refund",
-                    str(player.unique_id),
-                )
-                refunded = True
-                logger.info(
-                    "Refunded rent of %d to player=%s character=%s house=%s",
-                    rent_cost, player.unique_id, character.guid, house_guid,
-                )
-            except Exception:
-                logger.warning(
-                    "Failed to refund rent of %d to %s",
-                    rent_cost, character.guid, exc_info=True,
-                )
+    house_guid = event["data"].get("HouseGuid")
+    rent_info = await _fetch_rent_info(ctx.http_client_mod, house_guid)
 
-        message = RENT_BLOCKED_POPUP.format(plot=_plot_label(rent_info, house_guid))
-        if refunded:
-            message += "\n\nYour in-game payment has been refunded."
+    # The blocked in-game rent already charged the wallet; refund it before the
+    # automatic path re-executes the rental with a controlled float.
+    rent_cost = await _compute_rent_cost(
+        ctx.http_client_mod, house_guid, rent_info=rent_info
+    )
+    if rent_cost > 0:
         try:
-            await show_popup(
+            await transfer_money(
                 ctx.http_client_mod,
-                message,
-                character_guid=str(character.guid),
+                rent_cost,
+                "House Rent Refund",
+                str(player.unique_id),
+            )
+            logger.info(
+                "Refunded rent of %d to player=%s character=%s house=%s",
+                rent_cost, player.unique_id, character.guid, house_guid,
             )
         except Exception:
-            logger.warning("Failed to send rent-blocked popup to %s", character.guid, exc_info=True)
+            logger.warning(
+                "Failed to refund rent of %d to %s", rent_cost, character.guid,
+                exc_info=True,
+            )
+
+    await _auto_pay_rent(
+        mode="buy",
+        data=event["data"],
+        player=player,
+        character=character,
+        ctx=ctx,
+        rent_info=rent_info,
+    )
     return 0, 0, 0, 0
 
 
 @register("ServerRentExtendHouse")
 async def handle_rent_extend(event, player, character, ctx):
     data = event["data"]
-    rent_cost = int(data.get("Money", 0))
-    if rent_cost <= 0:
+
+    # Echo of a backend-initiated execution: the blocked branch already did the
+    # payment and the treasury posting, so don't account for it twice.
+    if data.get("AutoManaged"):
         return 0, 0, 0, 0
 
     if data.get("Blocked") and ctx.http_client_mod:
-        house_guid = data.get("HouseGuid")
-        rent_info = await _fetch_rent_info(ctx.http_client_mod, house_guid)
-        try:
-            await show_popup(
-                ctx.http_client_mod,
-                RENT_EXTEND_BLOCKED_POPUP.format(
-                    plot=_plot_label(rent_info, house_guid)
-                ),
-                character_guid=str(character.guid),
-            )
-        except Exception:
-            logger.warning("Failed to send extend-blocked popup to %s", character.guid, exc_info=True)
+        await _auto_pay_rent(
+            mode="extend",
+            data=data,
+            player=player,
+            character=character,
+            ctx=ctx,
+        )
+        return 0, 0, 0, 0
+
+    rent_cost = int(data.get("Money", 0))
+    if rent_cost <= 0:
         return 0, 0, 0, 0
 
     await record_treasury_rent_income(rent_cost, f"House Rent — {character.guid}")
