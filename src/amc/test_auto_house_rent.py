@@ -154,7 +154,12 @@ class BlockedExtendTests(_Base):
         self.transfer_money.assert_not_awaited()
         self.extend_house_rent.assert_not_awaited()
         self.show_popup.assert_awaited_once()
-        self.assertIn("/verify", self.show_popup.await_args.args[1])
+        args = self.show_popup.await_args
+        self.assertIn("/verify", args.args[1])
+        # The popup names the plot and is addressed to the character, never
+        # broadcast to the whole server.
+        self.assertIn(RENT_INFO["HousegKey"], args.args[1])
+        self.assertEqual(args.kwargs["character_guid"], self.character.guid)
 
     async def test_insufficient_bank_blocks_without_charging(self):
         await self._fixtures()
