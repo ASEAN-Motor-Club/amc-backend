@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import logging
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -41,7 +42,10 @@ CENTERLINE_PATH = Path(__file__).parent / "data" / "jeju_roads.json.gz"
 FINE_SUBDIV = 16  # Hermite subdivisions per segment for the arc-length tables
 EPS = 1e-9
 DEFAULT_MATCH_DISTANCE = 3000.0  # cm; a start line should sit on the road
+DEFAULT_MATCH_HEIGHT = 1000.0  # cm; rejects a road on a flyover above the line
 DEFAULT_GRID_LIFT = 20.0  # cm above the road surface, as the straight grid did
+
+logger = logging.getLogger("amc.grid_spline")
 
 Point = tuple[float, float, float]
 
@@ -357,14 +361,19 @@ def compute_grid_slots(
     reverse_starting_direction: bool = False,
     roads: Iterable[HermiteRoad] | None = None,
     max_match_distance: float = DEFAULT_MATCH_DISTANCE,
+    max_match_height: float = DEFAULT_MATCH_HEIGHT,
     lift: float = DEFAULT_GRID_LIFT,
 ) -> list[GridSlot]:
     """Place ``count`` cars in two-wide rows behind ``anchor``.
 
     ``anchor`` is ``RaceSetup`` waypoint 0 (the start line) and ``forward`` its
     forward direction in world space. Rows follow the road the start line sits
-    on; if no road is within ``max_match_distance`` the old straight-line layout
-    is used, and an open road that runs out simply continues straight.
+    on; if no road is close enough the old straight-line layout is used, and an
+    open road that runs out simply continues straight.
+
+    Road matching is XY-only, so ``max_match_height`` rejects a road that passes
+    over or under the start line (a flyover) rather than laying the grid out on
+    the wrong deck.
     """
     if count <= 0:
         return []
@@ -382,6 +391,17 @@ def compute_grid_slots(
         match = match_road(anchor, roads if roads is not None else load_roads())
         if match is not None and match.distance > max_match_distance:
             match = None
+        if match is not None:
+            height = match.road.eval_arc(match.arc)[2] - anchor[2]
+            if abs(height) > max_match_height:
+                match = None
+        if match is None:
+            # A stale road dataset (map change) or an off-road start line lands
+            # here; the grid still works, just without the centreline.
+            logger.warning(
+                "no usable road for grid anchor %s; using the straight layout",
+                anchor,
+            )
 
     if match is None:
         return [

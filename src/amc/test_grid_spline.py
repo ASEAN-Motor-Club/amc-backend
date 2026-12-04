@@ -47,6 +47,7 @@ def grid(
     initial_offset=1000.0,
     pole_side_right=True,
     reverse_starting_direction=False,
+    max_match_height=1000.0,
 ):
     return compute_grid_slots(
         anchor,
@@ -57,6 +58,7 @@ def grid(
         initial_offset=initial_offset,
         pole_side_right=pole_side_right,
         reverse_starting_direction=reverse_starting_direction,
+        max_match_height=max_match_height,
         roads=(road,),
     )
 
@@ -156,6 +158,19 @@ class DegenerateGridTests(TestCase):
             [9_999_700, 10_000_300, 9_999_700, 10_000_300],
         )
         self.assertEqual([round(s.yaw) for s in slots], [90, 90, 90, 90])
+
+    def test_start_line_under_a_flyover_ignores_the_road_above_it(self):
+        road = linear_road([(0.0, 0.0, 5000.0), (STRAIGHT, 0.0, 5000.0)])
+        # direct hit in XY, 50 m below the road deck
+        slots = grid(road, (50_000.0, 0.0, 0.0), (1.0, 0.0, 0.0), count=2)
+        self.assertEqual([round(s.x) for s in slots], [49_000, 49_000])
+        self.assertEqual([round(s.z) for s in slots], [20, 20])
+
+    def test_falling_back_to_the_straight_layout_is_logged(self):
+        road = linear_road([(0.0, 0.0, 0.0), (STRAIGHT, 0.0, 0.0)])
+        with self.assertLogs("amc.grid_spline", level="WARNING") as logs:
+            grid(road, (10_000_000.0, 10_000_000.0, 0.0), (0.0, 1.0, 0.0))
+        self.assertIn("straight layout", " ".join(logs.output))
 
     def test_grid_longer_than_the_road_continues_straight(self):
         road = linear_road([(0.0, 0.0, 0.0), (3000.0, 0.0, 0.0)])
