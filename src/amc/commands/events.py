@@ -229,7 +229,10 @@ async def cmd_race_legality(ctx: CommandContext):
             ),
             state__lt=3,
         )
-        .alatest("start_time")
+        # .alatest() raises GameEvent.DoesNotExist on an empty queryset, so the
+        # "not inside an active event" reply below was unreachable.
+        .order_by("-start_time")
+        .afirst()
     )
 
     if not event:
