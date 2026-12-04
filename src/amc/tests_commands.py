@@ -34,6 +34,7 @@ from amc.commands.events import (
     cmd_auto_grid,
     cmd_countdown,
     cmd_events_list,
+    cmd_race_legality,
     cmd_results,
     cmd_setup_event,
     cmd_staggered_start,
@@ -655,6 +656,18 @@ class CommandsTestCase(TestCase):
             ) as mock_grid:
                 await cmd_auto_grid(self.ctx)
                 mock_grid.assert_called()
+
+    async def test_cmd_race_legality_not_in_event(self):
+        """Must reply, never raise GameEvent.DoesNotExist on an empty queryset."""
+        with patch("amc.models.GameEvent.objects.filter") as mock_filter:
+            afirst = AsyncMock(return_value=None)
+            mock_qs = MagicMock()
+            mock_qs.order_by.return_value.afirst = afirst
+            mock_filter.return_value = mock_qs
+
+            await cmd_race_legality(self.ctx)
+            self.ctx.reply.assert_called_once()
+            self.assertIn("not inside an active event", self.ctx.reply.call_args[0][0])
 
     async def test_cmd_auto_grid_not_joined(self):
         """No matching GameEvent must reply, never raise GameEvent.DoesNotExist."""
