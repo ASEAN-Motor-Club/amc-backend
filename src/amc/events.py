@@ -22,6 +22,7 @@ from amc.config import (
     underground_blood_money,
 )
 from amc.game_server import announce
+from amc.grid_spline import compute_grid_slots, load_roads
 from amc.mod_server import (
     send_message_as_player,
     show_popup,
@@ -954,65 +955,34 @@ async def auto_starting_grid(http_client_mod, game_event):
     initial_offset = int(config.get("initial_offset", 1000))
     pole_side = str(config.get("pole_side", "right"))
 
-    # --- 2. Vector Calculations from Quaternion ---
-    # Define base vectors in a standard coordinate system (e.g., X-Forward, Y-Left, Z-Up)
-    base_forward = {"X": -1, "Y": 0, "Z": 0}
-    base_right = {"X": 0, "Y": -1, "Z": 0}  # Negative Y is right if positive Y is left
+    # The grid follows the road the start line sits on, so cars stay on the
+    # centreline through a curved start section instead of stacking in a
+    # straight line off the road.
+    forward_vec = _rotate_vector_by_quaternion(
+        {"X": -1, "Y": 0, "Z": 0}, start_quat
+    )
+    roads = await asyncio.to_thread(load_roads)
+    slots = compute_grid_slots(
+        (start_pos["X"], start_pos["Y"], start_pos["Z"]),
+        (forward_vec["X"], forward_vec["Y"], forward_vec["Z"]),
+        len(participants),
+        lateral_spacing=lateral_spacing,
+        longitudinal_spacing=longitudinal_spacing,
+        initial_offset=initial_offset,
+        pole_side_right=pole_side == "right",
+        reverse_starting_direction=bool(
+            config.get("reverse_starting_direction", False)
+        ),
+        roads=roads,
+    )
 
-    # Rotate these base vectors by the start line's quaternion to get world-space directions
-    forward_vec = _rotate_vector_by_quaternion(base_forward, start_quat)
-    right_vec = _rotate_vector_by_quaternion(base_right, start_quat)
-
-    # For the output, calculate the effective yaw from the new forward vector
-    yaw_deg = math.degrees(math.atan2(forward_vec["Y"], forward_vec["X"]))
-    if config.get("reverse_starting_direction", False):
-        yaw_deg += 180
-
-    pole_side_multiplier = 1 if pole_side == "right" else -1
-
-    for i, player_info in enumerate(participants):
-        row = i // 2
-        side = 1 if i % 2 == 0 else -1
-
-        # a) Longitudinal offset (how far back from the line)
-        total_longitudinal_offset = initial_offset + (row * longitudinal_spacing)
-        longitudinal_displacement = {
-            "X": -total_longitudinal_offset * forward_vec["X"],
-            "Y": -total_longitudinal_offset * forward_vec["Y"],
-            "Z": -total_longitudinal_offset * forward_vec["Z"],
-        }
-
-        # b) Lateral offset (how far to the side of the line)
-        total_lateral_offset = side * pole_side_multiplier * (lateral_spacing / 2)
-        lateral_displacement = {
-            "X": total_lateral_offset * right_vec["X"],
-            "Y": total_lateral_offset * right_vec["Y"],
-            "Z": total_lateral_offset * right_vec["Z"],  # Account for roll
-        }
-
-        # --- 4. Final Position Calculation ---
-        final_x = (
-            start_pos["X"] + longitudinal_displacement["X"] + lateral_displacement["X"]
-        )
-        final_y = (
-            start_pos["Y"] + longitudinal_displacement["Y"] + lateral_displacement["Y"]
-        )
-        final_z = (
-            start_pos["Z"] + longitudinal_displacement["Z"] + lateral_displacement["Z"]
-        )
-
-        player_location = {
-            "X": final_x,
-            "Y": final_y,
-            "Z": final_z + 20,
-        }
-        player_rotation = {"Roll": 0, "Pitch": 0, "Yaw": yaw_deg}
+    for player_info, slot in zip(participants, slots):
         await asyncio.sleep(0.2)
         await teleport_player(
             http_client_mod,
             player_info["CharacterId"]["UniqueNetId"],
-            player_location,
-            player_rotation,
+            {"X": slot.x, "Y": slot.y, "Z": slot.z},
+            {"Roll": 0, "Pitch": 0, "Yaw": slot.yaw},
         )
 
 
