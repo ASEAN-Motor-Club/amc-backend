@@ -4,6 +4,7 @@ from django.utils import timezone
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, F, OuterRef
 from django.contrib.gis.geos import Point
+from django.core.cache import cache
 from django.conf import settings
 from asgiref.sync import sync_to_async
 from psycopg.types.range import Range
@@ -552,6 +553,62 @@ async def _resolve_guid(http_client_mod, player_id, player_name, http_client=Non
     return None, None
 
 
+NEWS_POPUP_DELAY_SECONDS = 10
+NEWS_POPUP_THROTTLE_SECONDS = 24 * 60 * 60
+
+
+def _news_popup_cache_key(character_guid):
+    return f"news_popup_shown:{character_guid}"
+
+
+async def _show_news_popup_after_delay(
+    http_client_mod, news_items, character_guid, player_unique_id
+):
+    """Deliver the login news popup once the client has settled.
+
+    The delay exists because the popup used to land while the client was
+    still loading in — players closed it before reading a word. The throttle
+    key is reserved by the caller BEFORE this task is scheduled, so a fast
+    relogin cannot queue a second popup; it is released here when the send
+    fails, so a failed delivery does not cost the player 24h of silence.
+    """
+    from amc.commands.news import format_news_popup
+
+    key = _news_popup_cache_key(character_guid)
+    try:
+        await asyncio.sleep(NEWS_POPUP_DELAY_SECONDS)
+        await show_popup(
+            http_client_mod,
+            format_news_popup(news_items),
+            character_guid=character_guid,
+            player_id=str(player_unique_id),
+        )
+    except Exception as e:  # noqa: BLE001 — any send failure must release the throttle
+        logger.warning(f"News popup delivery failed for {character_guid}: {e}")
+        await cache.adelete(key)
+
+
+async def _announce_login_news(http_client_mod, character_guid, player_unique_id):
+    """Show server news on login, at most once per character per 24 hours.
+
+    No key is set when there is nothing active, so a player who logs in
+    before the first news item exists still sees that item later.
+    """
+    news_items = await NewsItem.aget_active()
+    if not news_items:
+        return
+
+    key = _news_popup_cache_key(character_guid)
+    if await cache.aget(key):
+        return
+    await cache.aset(key, True, timeout=NEWS_POPUP_THROTTLE_SECONDS)
+    asyncio.create_task(
+        _show_news_popup_after_delay(
+            http_client_mod, news_items, character_guid, player_unique_id
+        )
+    )
+
+
 async def _login_guid_dependent_actions(
     character,
     player,
@@ -690,19 +747,10 @@ async def _login_guid_dependent_actions(
                 _welcome_new_player(http_client_mod, character, player)
             )
 
-        # --- News popup ---
-        news_items = await NewsItem.aget_active()
-        if news_items:
-            from amc.commands.news import format_news_popup
-
-            asyncio.create_task(
-                show_popup(
-                    http_client_mod,
-                    format_news_popup(news_items),
-                    character_guid=character_guid,
-                    player_id=str(player.unique_id),
-                )
-            )
+        # --- News popup (delayed + once per 24h per character) ---
+        await _announce_login_news(
+            http_client_mod, character_guid, player.unique_id
+        )
 
         # --- New player / suspect teleport check ---
         if (
