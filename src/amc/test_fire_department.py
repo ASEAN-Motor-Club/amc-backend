@@ -1,0 +1,590 @@
+"""Tests for the Fire Department ([AMC FD]) subsystem.
+
+Covers the pure helpers (rank, tag, presence gate) and the money paths: the UBI
+salary multiplier, the per-fire response reward, /respond claims and the
+/firetruck deployment.
+
+Test-shape note: every DB fixture here is created INSIDE the coroutine with the
+async ORM. A plain ``TestCase`` wraps sync writes in a transaction the async ORM
+cannot see (it runs on its own connection in a worker thread), so sync fixtures
+make ``_close_incident`` fail with "Save with update_fields did not affect any
+rows" and make duty sessions invisible to the commands. Async writes commit
+immediately, so they are visible everywhere — and therefore have to be deleted
+by hand in ``tearDown``.
+"""
+
+import asyncio
+from datetime import timedelta
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from django.core.cache import cache
+from django.test import TestCase
+from django.utils import timezone
+
+from amc.fire_department import (
+    FIRE_RESPONSE_DAILY_CAP,
+    FIRE_RESPONSE_MIN_PRESENCE_SECONDS,
+    FIRE_RESPONSE_REWARD,
+    _close_incident,
+    calculate_fire_level,
+    is_eligible_for_reward,
+    parse_location,
+    presence_radius,
+)
+from amc.models import (
+    Character,
+    FireDutySession,
+    FireIncident,
+    FireIncidentResponder,
+    JobPostingConfig,
+    Player,
+)
+from amc.player_tags import build_display_name, strip_all_tags
+from amc_finance.models import BankPolicy
+
+PLAYED_IDS = (8801, 8802, 8810, 8820)
+TEST_GUIDS = (
+    "ffee001122334455ffee001122334455",
+    "aabb001122334455aabb001122334455",
+    "1234aabbccdd00112233aabbccdd0011",
+    "aabbccdd11223344aabbccdd11223300",
+)
+
+
+class FireHelpersTest(TestCase):
+    def test_level_scales_with_cells(self):
+        self.assertEqual(calculate_fire_level(0), 1)
+        self.assertEqual(calculate_fire_level(999), 1)
+        self.assertEqual(calculate_fire_level(1_000), 2)
+        self.assertEqual(calculate_fire_level(5_500), 6)
+
+    def test_display_name_carries_amc_fd_only_on_duty(self):
+        self.assertEqual(
+            build_display_name("Aisyah", fire_duty=True), "[AMC FD] Aisyah"
+        )
+        self.assertEqual(build_display_name("Aisyah", fire_duty=False), "Aisyah")
+
+    def test_amc_fd_sits_outside_the_compact_tag(self):
+        name = build_display_name("Aisyah", police_level=2, fire_duty=True)
+        self.assertEqual(name, "[AMC FD] [P2] Aisyah")
+
+    def test_amc_fd_tag_is_stripped(self):
+        self.assertEqual(strip_all_tags("[AMC FD] Aisyah"), "Aisyah")
+
+    def test_presence_radius_never_below_floor(self):
+        self.assertEqual(presence_radius(0), 1_500.0)
+        self.assertEqual(presence_radius(2_000), 4_000.0)
+
+    def test_declared_responder_needs_only_one_observation(self):
+        """A /respond claim pays on a short fire the 30 s floor would miss."""
+        self.assertTrue(is_eligible_for_reward(0, 0, declared=True, observed=True))
+        self.assertFalse(is_eligible_for_reward(0, 0, declared=True, observed=False))
+
+    def test_reward_eligibility(self):
+        self.assertFalse(is_eligible_for_reward(10, 0))
+        self.assertTrue(is_eligible_for_reward(FIRE_RESPONSE_MIN_PRESENCE_SECONDS, 0))
+        self.assertFalse(is_eligible_for_reward(FIRE_RESPONSE_MIN_PRESENCE_SECONDS, 99))
+        self.assertFalse(
+            is_eligible_for_reward(
+                FIRE_RESPONSE_MIN_PRESENCE_SECONDS, FIRE_RESPONSE_DAILY_CAP
+            )
+        )
+
+    def test_parse_location(self):
+        self.assertEqual(parse_location("X=1.5 Y=-2 Z=3"), (1.5, -2.0, 3.0))
+        self.assertIsNone(parse_location(""))
+        self.assertIsNone(parse_location("garbage"))
+
+
+class FireDbTestCase(TestCase):
+    """Async fixtures + explicit cleanup (see the module docstring)."""
+
+    async def create_character(self, unique_id, guid, name="Aisyah", level=100):
+        player = await Player.objects.acreate(unique_id=unique_id)
+        return await Character.objects.acreate(
+            player=player, name=name, guid=guid, driver_level=level
+        )
+
+    async def create_incident(self, fire_id=4242, peak_cells=80, x=0.0, y=0.0):
+        now = timezone.now()
+        return await FireIncident.objects.acreate(
+            fire_id=fire_id,
+            x=x,
+            y=y,
+            z=0.0,
+            peak_cells=peak_cells,
+            first_seen=now,
+            last_seen=now,
+        )
+
+    def tearDown(self):
+        # Cleanup must go through the async ORM too: the rows were written on
+        # the async connection (committed), so a sync DELETE inside the test
+        # transaction cannot see them and they leak into the next test.
+        asyncio.run(self._cleanup())
+        cache.clear()
+
+    async def _cleanup(self):
+        await FireIncident.objects.all().adelete()
+        await Character.objects.filter(guid__in=TEST_GUIDS).adelete()
+        await Player.objects.filter(unique_id__in=PLAYED_IDS).adelete()
+
+
+class FireRewardTest(FireDbTestCase):
+    GUID = "ffee001122334455ffee001122334455"
+
+    async def _close(self, incident, now):
+        await _close_incident(incident, {}, AsyncMock(), AsyncMock(), now)
+
+    async def _character(self):
+        return await self.create_character(8801, self.GUID)
+
+    @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
+    @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
+    @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
+    def test_completed_fire_pays_each_responder(
+        self, mock_fund, mock_transfer, mock_profit
+    ):
+        async def body():
+            character = await self._character()
+            incident = await self.create_incident()
+            now = timezone.now()
+            await FireIncidentResponder.objects.acreate(
+                incident=incident,
+                character=character,
+                first_seen=now - timedelta(seconds=120),
+                last_seen=now,
+                observed=True,
+            )
+            await self._close(incident, now)
+
+        asyncio.run(body())
+
+        mock_fund.assert_awaited_once()
+        self.assertEqual(mock_fund.await_args.args[0], FIRE_RESPONSE_REWARD)
+        mock_transfer.assert_awaited_once()
+        mock_profit.assert_awaited_once()
+
+        incident = FireIncident.objects.get(fire_id=4242)
+        responder = FireIncidentResponder.objects.get(incident=incident)
+        character = Character.objects.get(guid=self.GUID)
+        self.assertEqual(incident.closed_reason, "extinguished")
+        self.assertEqual(incident.reward_total, FIRE_RESPONSE_REWARD)
+        self.assertTrue(responder.rewarded)
+        # Cells are credited for rank/identity even though pay is flat.
+        self.assertEqual(character.fire_cells_extinguished, 80)
+
+    @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
+    @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
+    @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
+    def test_fire_nobody_attended_pays_nothing(
+        self, mock_fund, mock_transfer, _mock_profit
+    ):
+        async def body():
+            await self._character()
+            incident = await self.create_incident()
+            await self._close(incident, timezone.now())
+
+        asyncio.run(body())
+
+        mock_fund.assert_not_awaited()
+        mock_transfer.assert_not_awaited()
+        incident = FireIncident.objects.get(fire_id=4242)
+        self.assertEqual(incident.closed_reason, "expired")
+        self.assertEqual(incident.reward_total, 0)
+
+    @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
+    @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
+    @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
+    def test_drive_by_is_not_a_response(self, mock_fund, _t, _p):
+        async def body():
+            character = await self._character()
+            incident = await self.create_incident()
+            now = timezone.now()
+            await FireIncidentResponder.objects.acreate(
+                incident=incident,
+                character=character,
+                first_seen=now - timedelta(seconds=5),
+                last_seen=now,
+                observed=True,
+            )
+            await self._close(incident, now)
+
+        asyncio.run(body())
+
+        mock_fund.assert_not_awaited()
+
+    @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
+    @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
+    @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
+    def test_already_rewarded_responder_is_not_paid_twice(self, mock_fund, _t, _p):
+        async def body():
+            character = await self._character()
+            incident = await self.create_incident()
+            now = timezone.now()
+            await FireIncidentResponder.objects.acreate(
+                incident=incident,
+                character=character,
+                first_seen=now - timedelta(seconds=120),
+                last_seen=now,
+                observed=True,
+                rewarded=True,
+            )
+            await self._close(incident, now)
+
+        asyncio.run(body())
+
+        mock_fund.assert_not_awaited()
+
+    @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
+    @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
+    @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
+    def test_declared_but_never_on_scene_is_not_a_response(self, mock_fund, _t, _p):
+        """Typing /respond and driving away must not pay — nor mark it extinguished."""
+
+        async def body():
+            character = await self._character()
+            incident = await self.create_incident()
+            now = timezone.now()
+            await FireIncidentResponder.objects.acreate(
+                incident=incident,
+                character=character,
+                first_seen=now,
+                last_seen=now,
+                declared=True,
+                observed=False,
+            )
+            await self._close(incident, now)
+
+        asyncio.run(body())
+
+        mock_fund.assert_not_awaited()
+        self.assertEqual(
+            FireIncident.objects.get(fire_id=4242).closed_reason, "expired"
+        )
+
+
+class FirePollerTest(FireDbTestCase):
+    """monitor_fires creates incidents from /fire/list and closes them later."""
+
+    def _ctx(self):
+        return {"http_client": AsyncMock(), "http_client_mod": AsyncMock()}
+
+    @patch("amc.fire_department.announce", new_callable=AsyncMock)
+    @patch("amc.fire_department.get_players_with_location", new_callable=AsyncMock)
+    @patch("amc.fire_department.game_api_request", new_callable=AsyncMock)
+    def test_new_fire_is_tracked_then_closed_when_it_vanishes(
+        self, mock_api, mock_players, mock_announce
+    ):
+        from amc.fire_department import monitor_fires
+
+        mock_players.return_value = []
+        mock_api.return_value = {
+            "succeeded": True,
+            "data": {
+                "num_fires": 1,
+                "fires": [
+                    {
+                        "fire_id": 4133727198,
+                        "location": "X=-471144.795 Y=1088839.293 Z=-20050.030",
+                        "num_cells": 12,
+                        "fire_radius": 327.3,
+                    }
+                ],
+            },
+        }
+
+        asyncio.run(monitor_fires(self._ctx()))
+
+        incident = FireIncident.objects.get(fire_id=4133727198)
+        self.assertIsNone(incident.closed_at)
+        self.assertEqual(incident.peak_cells, 12)
+        # No fire duty session => no recruitment announcement.
+        mock_announce.assert_not_awaited()
+
+        # Fire is gone from the next snapshot: nobody attended it.
+        mock_api.return_value = {
+            "succeeded": True,
+            "data": {"num_fires": 0, "fires": []},
+        }
+        asyncio.run(monitor_fires(self._ctx()))
+
+        incident.refresh_from_db()
+        self.assertEqual(incident.closed_reason, "expired")
+
+    @patch("amc.fire_department.announce", new_callable=AsyncMock)
+    @patch("amc.fire_department.get_players_with_location", new_callable=AsyncMock)
+    @patch("amc.fire_department.game_api_request", new_callable=AsyncMock)
+    def test_shared_fire_id_becomes_one_incident_per_location(
+        self, mock_api, mock_players, _mock_announce
+    ):
+        """Staging serves distinct fires under one shared fire_id.
+
+        Keying on fire_id alone would collapse four fires into a single row and
+        attribute every responder to the wrong one.
+        """
+        from amc.fire_department import monitor_fires
+
+        mock_players.return_value = []
+        mock_api.return_value = {
+            "succeeded": True,
+            "data": {
+                "num_fires": 2,
+                "fires": [
+                    {
+                        "fire_id": 4133727198,
+                        "location": "X=-11658.072 Y=490920.782 Z=-5333.528",
+                        "num_cells": 1,
+                        "fire_radius": 294.2,
+                    },
+                    {
+                        "fire_id": 4133727198,
+                        "location": "X=129337.549 Y=-152043.223 Z=-20660.963",
+                        "num_cells": 1,
+                        "fire_radius": 321.6,
+                    },
+                ],
+            },
+        }
+
+        asyncio.run(monitor_fires(self._ctx()))
+
+        incidents = list(FireIncident.objects.all())
+        self.assertEqual(len(incidents), 2)
+        self.assertEqual(len({(round(i.x), round(i.y)) for i in incidents}), 2)
+
+    @patch("amc.fire_department.game_api_request", new_callable=AsyncMock)
+    def test_api_failure_does_not_raise(self, mock_api):
+        from amc.fire_department import monitor_fires
+
+        mock_api.side_effect = Exception("boom")
+        asyncio.run(monitor_fires(self._ctx()))  # must not raise
+
+
+class FireRespondCommandTest(FireDbTestCase):
+    """Bare /respond claims the nearest open fire — no id typed."""
+
+    GUID = "aabbccdd11223344aabbccdd11223300"
+
+    def _ctx(self, character, location):
+        from amc.command_framework import CommandContext
+
+        ctx = MagicMock(spec=CommandContext)
+        ctx.character = character
+        ctx.player_info = {"Location": location} if location else {}
+        ctx.reply = AsyncMock()
+        ctx.announce = AsyncMock()
+        ctx.http_client_mod = AsyncMock()
+        return ctx
+
+    def test_claims_the_nearest_fire(self):
+        from amc.commands.fire import cmd_respond_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            far = await self.create_incident(fire_id=7, x=200_000.0)
+            near = await self.create_incident(fire_id=8, x=10_000.0, y=5_000.0)
+
+            await cmd_respond_fire(self._ctx(character, "X=0 Y=0 Z=0"))
+
+            responder = await FireIncidentResponder.objects.aget(character=character)
+            self.assertEqual(responder.incident_id, near.id)
+            self.assertNotEqual(responder.incident_id, far.id)
+            self.assertTrue(responder.declared)
+            self.assertFalse(responder.observed)
+
+        asyncio.run(body())
+
+    def test_no_fire_in_range(self):
+        from amc.commands.fire import cmd_respond_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            await self.create_incident(fire_id=9, x=2_000_000.0)  # 20 km away
+
+            ctx = self._ctx(character, "X=0 Y=0 Z=0")
+            await cmd_respond_fire(ctx)
+
+            self.assertFalse(
+                await FireIncidentResponder.objects.filter(
+                    character=character
+                ).aexists()
+            )
+            ctx.reply.assert_awaited()
+
+        asyncio.run(body())
+
+
+class FireTruckCommandTest(FireDbTestCase):
+    """`/firetruck` is duty-gated and spawns a session-only engine."""
+
+    GUID = "1234aabbccdd00112233aabbccdd0011"
+
+    def _ctx(self, character, player_info):
+        from amc.command_framework import CommandContext
+
+        ctx = MagicMock(spec=CommandContext)
+        ctx.character = character
+        ctx.player_info = player_info
+        ctx.reply = AsyncMock()
+        ctx.announce = AsyncMock()
+        ctx.http_client_mod = AsyncMock()
+        return ctx
+
+    async def _character(self, on_duty):
+        character = await self.create_character(8810, self.GUID, name="Engineer")
+        if on_duty:
+            await FireDutySession.objects.acreate(character=character)
+        return character
+
+    @patch("amc.commands.fire.spawn_vehicle", new_callable=AsyncMock)
+    def test_off_duty_cannot_deploy(self, mock_spawn):
+        from amc.commands.fire import cmd_firetruck
+
+        async def body():
+            character = await self._character(on_duty=False)
+            await cmd_firetruck(self._ctx(character, {"Location": "X=1 Y=2 Z=3"}))
+
+        asyncio.run(body())
+
+        mock_spawn.assert_not_awaited()
+
+    @patch("amc.commands.fire.spawn_vehicle", new_callable=AsyncMock)
+    def test_on_duty_deploys_engine_at_player(self, mock_spawn):
+        from amc.commands.fire import FIRE_TRUCK_LABEL, cmd_firetruck
+
+        async def body():
+            character = await self._character(on_duty=True)
+            await cmd_firetruck(self._ctx(character, {"Location": "X=1 Y=2 Z=3"}))
+
+        asyncio.run(body())
+
+        mock_spawn.assert_awaited_once()
+        args, kwargs = mock_spawn.await_args
+        self.assertEqual(args[1], FIRE_TRUCK_LABEL)
+        self.assertEqual(args[2], "X=1 Y=2 Z=3")
+        self.assertEqual(kwargs["driver_guid"], self.GUID)
+        # Recall works by despawn_by_tag, which matches the actor tag LIST.
+        self.assertIn(f"fire-engine-{self.GUID}", kwargs["extra_data"]["tags"])
+
+    @patch("amc.commands.fire.spawn_vehicle", new_callable=AsyncMock)
+    def test_on_duty_in_a_car_cannot_deploy(self, mock_spawn):
+        from amc.commands.fire import cmd_firetruck
+
+        async def body():
+            character = await self._character(on_duty=True)
+            await cmd_firetruck(
+                self._ctx(
+                    character,
+                    {"Location": "X=1 Y=2 Z=3", "vehicle": {"name": "Hana Pickup"}},
+                )
+            )
+
+        asyncio.run(body())
+
+        mock_spawn.assert_not_awaited()
+
+    @patch("amc.commands.fire.despawn_by_tag", new_callable=AsyncMock)
+    @patch("amc.commands.fire.spawn_vehicle", new_callable=AsyncMock)
+    def test_stand_down_recalls_only_the_tagged_duty_engine(
+        self, _mock_spawn, mock_despawn
+    ):
+        """A player who OWNS a fire engine must not lose it on stand-down.
+
+        Recall targets the per-character spawn tag, never "the vehicle they
+        are sitting in".
+        """
+        from amc.commands.fire import FIRE_TRUCK_TAG_PREFIX, cmd_fireduty
+
+        async def body():
+            character = await self._character(on_duty=True)
+            # The character deployed an engine earlier in the shift.
+            await cache.aset(f"firetruck_deployed:{self.GUID}", True, timeout=60)
+            await cmd_fireduty(
+                self._ctx(character, {"vehicle": {"name": "Brutus Fire Engine"}})
+            )
+
+        asyncio.run(body())
+
+        mock_despawn.assert_awaited_once()
+        self.assertEqual(
+            mock_despawn.await_args.args[1],
+            f"{FIRE_TRUCK_TAG_PREFIX}{self.GUID}",
+        )
+
+
+class FireSalaryUbiTest(FireDbTestCase):
+    """The on-duty multiplier rides the existing UBI tick, like police."""
+
+    GUID = "aabb001122334455aabb001122334455"
+
+    def tearDown(self):
+        # handout_ubi creates the JobPostingConfig singleton on its own
+        # connection, where it survives the test transaction and would make an
+        # "empty table" assertion in another module fail with a duplicate key.
+        asyncio.run(self._reset_policy())
+        super().tearDown()
+
+    async def _reset_policy(self):
+        await JobPostingConfig.objects.all().adelete()
+        policy = await BankPolicy.objects.filter(pk=1).afirst()
+        if policy:
+            policy.fire_salary_multiplier = 1.75
+            policy.gov_salary_multiplier = 2
+            await policy.asave(
+                update_fields=["fire_salary_multiplier", "gov_salary_multiplier"]
+            )
+
+    @patch("amc.ubi.get_activity_multiplier", new_callable=AsyncMock, return_value=1.0)
+    @patch("amc.ubi.calculate_treasury_multiplier", return_value=1.0)
+    @patch("amc.ubi.on_player_profit", new_callable=AsyncMock)
+    @patch("amc.ubi.transfer_money", new_callable=AsyncMock)
+    @patch("amc.ubi.send_fund_to_player_wallet", new_callable=AsyncMock)
+    @patch("amc.ubi.get_players", new_callable=AsyncMock)
+    @patch("amc.ubi.get_treasury_fund_balance", new_callable=AsyncMock)
+    @patch(
+        "amc.ubi.CharacterLocation.batch_get_character_activity",
+        new_callable=AsyncMock,
+    )
+    def test_on_duty_firefighter_earns_fire_department_salary(
+        self,
+        mock_activity,
+        mock_treasury,
+        mock_players,
+        mock_fund,
+        _mock_transfer,
+        _mock_profit,
+        _mock_scale,
+        _mock_activity_scale,
+    ):
+        from amc.ubi import ACTIVE_GRANT_AMOUNT, handout_ubi
+
+        async def body():
+            character = await self.create_character(8802, self.GUID, name="Bakar")
+            character.driver_level = 400
+            await character.asave(update_fields=["driver_level"])
+            await FireDutySession.objects.acreate(character=character)
+
+            policy, _created = await BankPolicy.objects.aget_or_create(pk=1)
+            policy.gov_salary_multiplier = 2
+            policy.fire_salary_multiplier = 3
+            await policy.asave(
+                update_fields=["gov_salary_multiplier", "fire_salary_multiplier"]
+            )
+
+            mock_treasury.return_value = 10_000_000
+            mock_players.return_value = [
+                (str(character.player_id), {"character_guid": character.guid})
+            ]
+            mock_activity.return_value = {character.id: (True, True)}
+
+            await handout_ubi(
+                {"http_client": AsyncMock(), "http_client_mod": AsyncMock()}
+            )
+
+        asyncio.run(body())
+
+        mock_fund.assert_awaited_once()
+        amount, _character, label = mock_fund.await_args.args
+        self.assertEqual(label, "Fire Department Salary")
+        self.assertEqual(amount, ACTIVE_GRANT_AMOUNT * 3)

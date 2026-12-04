@@ -28,6 +28,7 @@ from amc.criminals import (  # noqa: E402
     tick_wanted_countdown,
 )
 
+from amc.fire_department import monitor_fires  # noqa: E402
 from amc.jobs import monitor_jobs  # noqa: E402
 from amc.status import monitor_server_status, check_start_event_health  # noqa: E402
 from amc.gov_employee import expire_gov_employees  # noqa: E402
@@ -268,6 +269,10 @@ class WorkerSettings:
             if _heist_enabled()
             else []
         ),
+        # Fire Department — reads /fire/list, tracks responders, pays completed
+        # fires. Backend-only: no mod hook exists for fire payouts.
+        # pyrefly: ignore [bad-argument-type]
+        cron(monitor_fires, second=set(range(0, 60, 30))),
         # pyrefly: ignore [bad-argument-type]
         # Delivery telemetry — pricing context snapshot for cargo rows
         # pyrefly: ignore [bad-argument-type]

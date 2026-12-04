@@ -1,0 +1,500 @@
+"""Fire Department (``[AMC FD]``) — duty sessions, fire tracking, response pay.
+
+**Modless by design.** Everything here reads the game's own Host Web API
+(``/fire/list`` and ``/player/list``); there is no UE4SS hook, no pak, and no
+dependance on a mod release. That is a deliberate constraint: the game credits
+fire payouts straight to the player wallet where the backend cannot see them,
+so AMC pays its own money instead of trying to mirror the game's number.
+
+Two independent money paths:
+
+1. **Salary** — an on-duty firefighter's UBI tick is multiplied by
+   ``BankPolicy.fire_salary_multiplier`` (see ``amc.ubi``), exactly like
+   on-duty police. Free toggle, no session cap.
+2. **Response reward** — the poller watches every fire. A fire that closes
+   while responders were tracked on scene pays a flat reward per responder.
+   This is the "sense of identity" money: it does not depend on the game's
+   invisible payout formula, and it pays crews the same as solo players.
+
+Attribution is presence-based (distance to the fire at poll time), because the
+dedicated server never tells us who sprayed water. Fire that closes with nobody
+near it expired by itself and pays nothing.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from datetime import timedelta
+
+from asgiref.sync import sync_to_async
+from django.core.cache import cache
+from django.db.models import F
+from django.utils import timezone
+
+from amc.game_server import announce, game_api_request, get_players_with_location
+from amc.mod_server import transfer_money
+from amc.models import Character, FireDutySession, FireIncident, FireIncidentResponder
+from amc.pipeline.profit import on_player_profit
+from amc.player_tags import refresh_player_name
+from amc_finance.models import BankPolicy
+from amc_finance.services import send_fund_to_player_wallet
+
+logger = logging.getLogger(__name__)
+
+FIRE_DUTY_LABEL = "Fire Department Salary"
+FIRE_REWARD_LABEL = "Fire Response Reward"
+
+# Rank: one FD level per this many cells of fire extinguished. Infinite scale,
+# same shape as POLICE_LEVEL_STEP / GOV_LEVEL_STEP.
+FIRE_LEVEL_STEP = 1_000
+
+# Poller cadence. One /fire/list + one /player/list per tick (both are cached
+# for 1s upstream), so 30s costs nothing and still catches short engagements.
+POLL_SECONDS = 30
+# Cache flag: has the poller seen one snapshot yet (suppresses boot announcement burst).
+PRIME_CACHE_KEY = "fire_poller_primed"
+
+# Presence radius: fires report `fire_radius` in game units (~1 cm each).
+# Players park outside the burning area and spray inwards, so widen it.
+PRESENCE_RADIUS_MULTIPLIER = 2.0
+PRESENCE_MIN_UNITS = 1_500.0
+# Two open incidents only count as the same fire if they are this close (or
+# within the fire's own radius) — fire centres drift as cells burn down.
+MATCH_LOCATION_UNITS = 1_000.0
+
+# How far away a /respond declaration will look for a fire to claim (5 km).
+FIRE_DECLARE_RADIUS_UNITS = 500_000.0
+
+# Flat reward per responding character per completed fire.
+FIRE_RESPONSE_REWARD = 15_000
+# A drive-by past a burning field is not a response.
+FIRE_RESPONSE_MIN_PRESENCE_SECONDS = 30
+# Bound the treasury exposure of someone idling in a fire truck all day.
+FIRE_RESPONSE_DAILY_CAP = 10
+# How long an untracked incident may stay open before the poller gives up on it.
+INCIDENT_MAX_AGE_HOURS = 6
+
+
+def calculate_fire_level(cells_extinguished: int) -> int:
+    """FD rank from lifetime cells extinguished (level 1 at zero)."""
+    return (int(cells_extinguished or 0) // FIRE_LEVEL_STEP) + 1
+
+
+async def is_fire_duty(character) -> bool:
+    """True when the character has an open fire duty session."""
+    return await FireDutySession.objects.filter(
+        character=character, ended_at__isnull=True
+    ).aexists()
+
+
+async def get_active_fire_duty_character_ids() -> set[int]:
+    """Character ids currently on fire duty — one query for the UBI tick."""
+    return {
+        character_id
+        async for character_id in FireDutySession.objects.filter(
+            ended_at__isnull=True
+        ).values_list("character_id", flat=True)
+    }
+
+
+async def get_active_fire_duty_count() -> int:
+    return await FireDutySession.objects.filter(ended_at__isnull=True).acount()
+
+
+async def activate_fire_duty(character, session):
+    """Start a fire duty session and refresh the display tag."""
+    await FireDutySession.objects.filter(
+        character=character, ended_at__isnull=True
+    ).aupdate(ended_at=timezone.now())
+
+    await FireDutySession.objects.acreate(character=character)
+    await refresh_player_name(character, session)
+
+
+async def deactivate_fire_duty(character, session):
+    """End the open fire duty session and drop the display tag."""
+    await FireDutySession.objects.filter(
+        character=character, ended_at__isnull=True
+    ).aupdate(ended_at=timezone.now())
+
+    await refresh_player_name(character, session)
+
+
+async def get_fire_salary_multiplier():
+    return await sync_to_async(BankPolicy.get_fire_salary_multiplier)()
+
+
+async def respond_to_nearest_fire(character, location_string):
+    """Declare a response to the fire nearest the player.
+
+    Returns ``(incident, distance_units)``. The incident is None when there is
+    nothing open within FIRE_DECLARE_RADIUS_UNITS. The player never types a fire
+    id — the id is not reliable (staging serves four fires under one id), so
+    the nearest incident to the player's own position is the only sane key.
+    """
+    location = parse_location(location_string)
+    if location is None:
+        return None, None
+
+    nearest = None
+    nearest_distance = None
+    async for incident in FireIncident.objects.filter(closed_at__isnull=True):
+        distance = _distance((incident.x, incident.y, incident.z), location)
+        if nearest_distance is None or distance < nearest_distance:
+            nearest, nearest_distance = incident, distance
+
+    if (
+        nearest is None
+        or nearest_distance is None
+        or nearest_distance > FIRE_DECLARE_RADIUS_UNITS
+    ):
+        return None, nearest_distance
+
+    now = timezone.now()
+    responder, created = await FireIncidentResponder.objects.aget_or_create(
+        incident=nearest,
+        character=character,
+        defaults={"first_seen": now, "last_seen": now, "declared": True},
+    )
+    if not created and not responder.declared:
+        responder.declared = True
+        await responder.asave(update_fields=["declared"])
+    return nearest, nearest_distance
+
+
+def presence_radius(fire_radius: float) -> float:
+    """Radius (game units) within which a player counts as responding."""
+    return max(float(fire_radius or 0) * PRESENCE_RADIUS_MULTIPLIER, PRESENCE_MIN_UNITS)
+
+
+def is_eligible_for_reward(
+    presence_seconds: float,
+    rewarded_today: int,
+    *,
+    declared: bool = False,
+    observed: bool = True,
+) -> bool:
+    """Pure gate for a response reward — kept standalone so it is testable.
+
+    Being on scene is mandatory (a declaration alone is not a response), but a
+    player who declared with /respond only needs to be seen once — that is what
+    makes short one-cell fires payable, where the 30 s presence floor can never
+    be met before the fire is out.
+    """
+    if not observed:
+        return False
+    if rewarded_today >= FIRE_RESPONSE_DAILY_CAP:
+        return False
+    if declared:
+        return True
+    return presence_seconds >= FIRE_RESPONSE_MIN_PRESENCE_SECONDS
+
+
+def parse_location(location: str | None) -> tuple[float, float, float] | None:
+    """Parse the game API's ``"X=1.0 Y=2.0 Z=3.0"`` location string."""
+    if not location:
+        return None
+    values: dict[str, float] = {}
+    for part in str(location).split():
+        axis, _, value = part.partition("=")
+        try:
+            values[axis.strip()] = float(value)
+        except ValueError:
+            return None
+    if not {"X", "Y", "Z"} <= set(values):
+        return None
+    return values["X"], values["Y"], values["Z"]
+
+
+def _distance(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+    return math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2)
+
+
+# ---------------------------------------------------------------- poller
+
+
+async def monitor_fires(ctx):
+    """Cron: track live fires, attribute responders, pay completed ones.
+
+    Read-only against the game; every write is a backend row or a wallet
+    transfer funded by the treasury. Any HTTP failure skips the tick rather
+    than raising into the worker.
+    """
+    http_client = ctx.get("http_client")
+    http_client_mod = ctx.get("http_client_mod")
+    if http_client is None:
+        return
+
+    try:
+        payload = await game_api_request(http_client, "/fire/list")
+    except Exception:
+        logger.warning("fire poller: /fire/list failed", exc_info=True)
+        return
+
+    data = (payload or {}).get("data") or {}
+    fires = data.get("fires") or []
+    now = timezone.now()
+    seen: set[int] = set()
+
+    # Fire identity is NOT the fire_id alone. Staging was observed serving four
+    # distinct fires that all reported fire_id 4133727198 with different
+    # locations, so keying on it alone collapses four fires into one row.
+    # Match on (fire_id, nearby location) instead.
+    open_incidents = [
+        incident
+        async for incident in FireIncident.objects.filter(closed_at__isnull=True)
+    ]
+    by_fire_id: dict[int, list] = {}
+    for incident in open_incidents:
+        by_fire_id.setdefault(incident.fire_id, []).append(incident)
+
+    # Skip announcements on the first poll after a worker start: every fire
+    # already burning in the world looks "new" then, and a 4-fire burst of
+    # "fire spotted" chat on every deploy is noise, not signal.
+    primed = bool(await cache.aget(PRIME_CACHE_KEY))
+    if not primed:
+        await cache.aset(PRIME_CACHE_KEY, True, timeout=None)
+
+    for fire in fires:
+        parsed = _read_fire(fire)
+        if parsed is None:
+            continue
+        fire_id, cells, radius, location = parsed
+
+        candidates = by_fire_id.get(fire_id, [])
+        incident = _match_incident(candidates, location, radius)
+        if incident is None:
+            incident = await FireIncident.objects.acreate(
+                fire_id=fire_id,
+                x=location[0],
+                y=location[1],
+                z=location[2],
+                peak_cells=cells,
+                first_seen=now,
+                last_seen=now,
+            )
+            by_fire_id.setdefault(fire_id, []).append(incident)
+            await _announce_new_fire(cells, http_client, primed)
+        else:
+            incident.last_seen = now
+            update = ["last_seen"]
+            if cells > incident.peak_cells:
+                incident.peak_cells = cells
+                update.append("peak_cells")
+            await incident.asave(update_fields=update)
+        seen.add(incident.id)
+
+        try:
+            await _track_responders(incident, radius, location, http_client, now)
+        except Exception:
+            logger.warning("fire poller: responder tracking failed", exc_info=True)
+
+    await _close_vanished(seen, ctx, http_client, http_client_mod, now)
+
+
+def _match_incident(candidates, location, radius):
+    """Pick the open incident that is this fire: same fire_id AND nearby.
+
+    Staging serves several distinct fires under one shared fire_id, so the id
+    alone would merge them. The nearest same-id incident within the fire's own
+    radius (never below MATCH_LOCATION_UNITS) wins.
+    """
+    limit = max(float(radius or 0), MATCH_LOCATION_UNITS)
+    best = None
+    best_distance = None
+    for incident in candidates:
+        distance = _distance((incident.x, incident.y, incident.z), location)
+        if distance <= limit and (best_distance is None or distance < best_distance):
+            best, best_distance = incident, distance
+    return best
+
+
+def _read_fire(
+    fire: dict,
+) -> tuple[int, int, float, tuple[float, float, float]] | None:
+    try:
+        fire_id = int(fire["fire_id"])
+        cells = int(fire.get("num_cells") or 0)
+        radius = float(fire.get("fire_radius") or 0)
+    except (KeyError, TypeError, ValueError):
+        return None
+    location = parse_location(fire.get("location"))
+    if location is None:
+        return None
+    return fire_id, cells, radius, location
+
+
+async def _announce_new_fire(cells, http_client, primed: bool):
+    """Announce a fresh fire only when someone is actually on fire duty.
+
+    Without this the announcement is pure chat noise; with it, it is the whole
+    recruitment engine — nobody sees a fire spawn otherwise.
+    """
+    if not primed:
+        return
+    try:
+        if not await FireDutySession.objects.filter(ended_at__isnull=True).aexists():
+            return
+        size = "Large" if cells >= 50 else "Small"
+        # No coordinates in the text: the game draws fires on the player map,
+        # and raw game units (1 unit ~ 1 cm) mean nothing to a player reading
+        # chat. The announcement's job is "a fire exists, look at your map".
+        await announce(
+            f"🔥 {size} fire spotted ({cells} cells)! "
+            f"Fire crew, check your map and respond.",
+            http_client,
+            color="FF6B35",
+        )
+    except Exception:
+        logger.warning("fire poller: announce failed", exc_info=True)
+
+
+async def _track_responders(incident, radius, location, http_client, now):
+    players = await get_players_with_location(http_client)
+    if not players:
+        return
+
+    limit = presence_radius(radius)
+    guids = [
+        p["CharacterGuid"]
+        for p in players
+        if "CharacterGuid" in p and p.get("Location")
+    ]
+    if not guids:
+        return
+
+    # The Host API upper-cases character guids; the DB column's case has never
+    # been pinned down by a test, so match case-insensitively by widening the
+    # IN list rather than betting on one casing.
+    wanted = {g.upper() for g in guids} | {g.lower() for g in guids}
+    characters = {
+        c.guid.upper(): c
+        async for c in Character.objects.select_related("player").filter(
+            guid__in=wanted
+        )
+    }
+
+    for player in players:
+        guid = (player.get("CharacterGuid") or "").upper()
+        character = characters.get(guid)
+        player_location = player.get("Location")
+        if character is None or not player_location:
+            continue
+        # get_players_with_location yields X/Y/Z; accept lower-case too so a
+        # future parser change cannot silently kill attribution.
+        try:
+            coords = (
+                float(player_location.get("x", player_location["X"])),
+                float(player_location.get("y", player_location["Y"])),
+                float(player_location.get("z", player_location["Z"])),
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+        if _distance(coords, location) > limit:
+            continue
+
+        responder = await FireIncidentResponder.objects.filter(
+            incident=incident, character=character
+        ).afirst()
+        if responder is None:
+            await FireIncidentResponder.objects.acreate(
+                incident=incident,
+                character=character,
+                first_seen=now,
+                last_seen=now,
+                observed=True,
+            )
+        else:
+            responder.last_seen = now
+            responder.observed = True
+            await responder.asave(update_fields=["last_seen", "observed"])
+
+
+async def _close_vanished(seen, ctx, http_client, http_client_mod, now):
+    horizon = now - timedelta(hours=INCIDENT_MAX_AGE_HOURS)
+    # Materialise before closing: the loop writes closed_at, which is part of
+    # the filter, and mutating a live async iterator's result set is undefined.
+    open_incidents = [
+        incident
+        async for incident in FireIncident.objects.filter(
+            closed_at__isnull=True, last_seen__gte=horizon
+        )
+    ]
+    for incident in open_incidents:
+        if incident.id in seen:
+            continue
+        await _close_incident(incident, ctx, http_client, http_client_mod, now)
+
+
+async def _close_incident(incident, ctx, http_client, http_client_mod, now):
+    responders = [
+        row
+        async for row in FireIncidentResponder.objects.filter(
+            incident=incident
+        ).select_related("character__player")
+    ]
+
+    # A /respond declaration without anyone ever on scene is not an extinguish:
+    # somebody typed a command and drove away. Classification follows presence.
+    if not any(responder.observed for responder in responders):
+        incident.closed_at = now
+        incident.closed_reason = "expired"
+        await incident.asave(update_fields=["closed_at", "closed_reason"])
+        return
+
+    incident.closed_at = now
+    incident.closed_reason = "extinguished"
+    await incident.asave(update_fields=["closed_at", "closed_reason"])
+
+    paid_total = 0
+    for responder in responders:
+        if responder.rewarded:
+            continue
+        character = responder.character
+        presence = (responder.last_seen - responder.first_seen).total_seconds()
+        rewarded_today = await FireIncidentResponder.objects.filter(
+            character=character,
+            rewarded=True,
+            incident__closed_at__gte=now - timedelta(days=1),
+        ).acount()
+        if not is_eligible_for_reward(
+            presence,
+            rewarded_today,
+            declared=responder.declared,
+            observed=responder.observed,
+        ):
+            continue
+
+        try:
+            await send_fund_to_player_wallet(
+                FIRE_RESPONSE_REWARD, character, FIRE_REWARD_LABEL
+            )
+            await transfer_money(
+                http_client_mod,
+                FIRE_RESPONSE_REWARD,
+                FIRE_REWARD_LABEL,
+                str(character.player.unique_id),
+            )
+            await on_player_profit(
+                character,
+                0,
+                FIRE_RESPONSE_REWARD,
+                http_client_mod,
+                http_client=http_client,
+            )
+        except Exception:
+            logger.warning("fire reward failed for %s", character.name, exc_info=True)
+            continue
+
+        responder.rewarded = True
+        await responder.asave(update_fields=["rewarded"])
+        character.fire_cells_extinguished = (
+            F("fire_cells_extinguished") + incident.peak_cells
+        )
+        await character.asave(update_fields=["fire_cells_extinguished"])
+        paid_total += FIRE_RESPONSE_REWARD
+
+    if paid_total:
+        incident.reward_total = paid_total
+        await incident.asave(update_fields=["reward_total"])

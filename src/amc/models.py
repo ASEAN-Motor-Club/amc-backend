@@ -447,6 +447,10 @@ class Character(models.Model):
     # Police
     police_confiscated_total = models.PositiveBigIntegerField(default=0)
 
+    # Fire Department — lifetime cells of fire extinguished while tracked by the
+    # /fire/list poller (drives the FD rank shown by /fireduty).
+    fire_cells_extinguished = models.PositiveBigIntegerField(default=0)
+
     # Wealth tax crossover DM — sent once when tax > interest, 30-day cooldown
     crossover_warning_sent_at = models.DateTimeField(null=True, blank=True)
 
@@ -965,6 +969,102 @@ class TeamMembership(models.Model):
     @override
     def __str__(self):
         return f"{self.player.discord_name} in {self.team.name}"
+
+
+@final
+class FireDutySession(models.Model):
+    """An on-duty stretch for the Fire Department ([AMC FD]) role.
+
+    Free toggle (`/fireduty`) — no duration cap, no verification code. Salary
+    rides the existing UBI tick (see `amc.ubi`), so the session only has to
+    answer "is this character on duty right now?".
+    """
+
+    character = models.ForeignKey(
+        Character, on_delete=models.CASCADE, related_name="fire_duty_sessions"
+    )
+    started_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["character", "ended_at"], name="fire_duty_char_idx")
+        ]
+
+    @override
+    def __str__(self):
+        status = "active" if self.ended_at is None else f"ended {self.ended_at}"
+        return f"{self.character.name} — {status}"
+
+
+@final
+class FireIncident(models.Model):
+    """One row per fire observed by the /fire/list poller.
+
+    The game's Host Web API exposes fires but no payout and no history, so the
+    poller keeps the timeline: when a fire first/last appeared, how big it got,
+    who was on scene, and how it closed. A fire that disappears while nobody
+    was ever near it closed by itself (expired); one that disappears after
+    responders were tracked counts as extinguished and pays a flat reward.
+
+    `fire_id` is a game-side unsigned 32-bit value (seen at 4,133,727,198), hence
+    BigInteger rather than Integer. It is deliberately NOT unique: staging was
+    observed serving four distinct fires all reporting the same id, so identity
+    is (fire_id, nearby location) and enforced by the poller, not the schema.
+    """
+
+    fire_id = models.BigIntegerField(db_index=True)
+    # Game coordinates, ~1 cm per unit (same convention as CharacterLocation).
+    x = models.FloatField()
+    y = models.FloatField()
+    z = models.FloatField()
+    peak_cells = models.PositiveIntegerField(default=0)
+    first_seen = models.DateTimeField()
+    last_seen = models.DateTimeField()
+    closed_at = models.DateTimeField(null=True, blank=True)
+    # "extinguished" | "expired"
+    closed_reason = models.CharField(max_length=16, blank=True, default="")
+    reward_total = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["closed_at"], name="fire_incident_closed_idx"),
+        ]
+
+    @override
+    def __str__(self):
+        return f"fire {self.fire_id} ({self.peak_cells} cells)"
+
+
+@final
+class FireIncidentResponder(models.Model):
+    """A character observed inside an incident's radius while it was burning."""
+
+    incident = models.ForeignKey(
+        FireIncident, on_delete=models.CASCADE, related_name="responders"
+    )
+    character = models.ForeignKey(
+        Character, on_delete=models.CASCADE, related_name="fire_responses"
+    )
+    first_seen = models.DateTimeField()
+    last_seen = models.DateTimeField()
+    rewarded = models.BooleanField(default=False)
+    # Opted in with /respond (declares intent before spraying).
+    declared = models.BooleanField(default=False)
+    # Position-tracked at least once inside the fire's radius.
+    observed = models.BooleanField(default=False)
+
+    class Meta:
+        unique_together = (("incident", "character"),)
+        indexes = [
+            models.Index(
+                fields=["character", "rewarded"], name="fire_response_char_idx"
+            )
+        ]
+
+    @override
+    def __str__(self):
+        return f"{self.character.name} @ fire {self.incident.fire_id}"
 
 
 @final

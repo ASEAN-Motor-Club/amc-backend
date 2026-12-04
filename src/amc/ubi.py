@@ -7,8 +7,9 @@ from amc.models import (
     CharacterLocation,
     JobPostingConfig,
 )
-from amc.game_server import get_players
 from amc.economy_homeostasis import get_activity_multiplier
+from amc.fire_department import FIRE_DUTY_LABEL, get_active_fire_duty_character_ids
+from amc.game_server import get_players
 from amc.jobs import calculate_treasury_multiplier
 from amc.mod_server import transfer_money
 from amc.pipeline.profit import on_player_profit
@@ -39,6 +40,11 @@ async def handout_ubi(ctx):
     gov_salary_multiplier = await sync_to_async(
         BankPolicy.get_gov_salary_multiplier
     )()
+    fire_salary_multiplier = await sync_to_async(
+        BankPolicy.get_fire_salary_multiplier
+    )()
+    # One query instead of an is_fire_duty() round-trip per online player.
+    fire_duty_ids = await get_active_fire_duty_character_ids()
 
     config = await JobPostingConfig.aget_config()
     ubi_scale = calculate_treasury_multiplier(
@@ -107,6 +113,9 @@ async def handout_ubi(ctx):
             elif character.is_gov_employee:
                 amount *= gov_salary_multiplier
                 label = "Government Salary"
+            elif character.id in fire_duty_ids:
+                amount *= fire_salary_multiplier
+                label = FIRE_DUTY_LABEL
             else:
                 label = "Universal Basic Income"
 

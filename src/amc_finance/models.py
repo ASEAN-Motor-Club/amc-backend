@@ -225,6 +225,15 @@ class BankPolicy(models.Model):
         "(default 2 = gov employees and on-duty police earn 2x UBI).",
     )
 
+    fire_salary_multiplier = models.DecimalField(
+        max_digits=6,
+        decimal_places=3,
+        default=Decimal("1.750"),
+        help_text="UBI multiplier applied to Fire Department Salary for "
+        "on-duty /fireduty players (default 1.75 = 1.75x UBI; kept below the "
+        "gov/police 2x because firefighting already pays in game).",
+    )
+
     wealth_tax_multiplier = models.DecimalField(
         max_digits=6,
         decimal_places=3,
@@ -240,6 +249,10 @@ class BankPolicy(models.Model):
     @classmethod
     def get_gov_salary_multiplier(cls) -> Decimal:
         return cls.load().gov_salary_multiplier
+
+    @classmethod
+    def get_fire_salary_multiplier(cls) -> Decimal:
+        return cls.load().fire_salary_multiplier
 
     @classmethod
     def get_wealth_tax_multiplier(cls) -> Decimal:
