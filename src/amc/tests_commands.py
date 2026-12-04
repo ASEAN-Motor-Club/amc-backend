@@ -615,9 +615,8 @@ class CommandsTestCase(TestCase):
 
         with patch("amc.models.GameEvent.objects.filter") as mock_filter:
             mock_qs = MagicMock()
-            mock_qs.select_related.return_value.alatest = AsyncMock(
-                return_value=mock_event
-            )
+            afirst = AsyncMock(return_value=mock_event)
+            mock_qs.select_related.return_value.order_by.return_value.afirst = afirst
             mock_filter.return_value = mock_qs
 
             with patch(
@@ -626,14 +625,29 @@ class CommandsTestCase(TestCase):
                 await cmd_staggered_start(self.ctx, 5)
                 mock_start.assert_called()
 
+    async def test_cmd_staggered_start_not_joined(self):
+        """No matching GameEvent must reply, never raise GameEvent.DoesNotExist."""
+        with patch("amc.models.GameEvent.objects.filter") as mock_filter:
+            afirst = AsyncMock(return_value=None)
+            mock_qs = MagicMock()
+            mock_qs.select_related.return_value.order_by.return_value.afirst = afirst
+            mock_filter.return_value = mock_qs
+
+            with patch(
+                "amc.commands.events.staggered_start", new=AsyncMock()
+            ) as mock_start:
+                await cmd_staggered_start(self.ctx, 5)
+                mock_start.assert_not_called()
+                self.ctx.reply.assert_called_once()
+                self.assertIn("not in an active event", self.ctx.reply.call_args[0][0])
+
     async def test_cmd_auto_grid(self):
         mock_event = MagicMock()
 
         with patch("amc.models.GameEvent.objects.filter") as mock_filter:
             mock_qs = MagicMock()
-            mock_qs.select_related.return_value.alatest = AsyncMock(
-                return_value=mock_event
-            )
+            afirst = AsyncMock(return_value=mock_event)
+            mock_qs.select_related.return_value.order_by.return_value.afirst = afirst
             mock_filter.return_value = mock_qs
 
             with patch(
@@ -641,6 +655,22 @@ class CommandsTestCase(TestCase):
             ) as mock_grid:
                 await cmd_auto_grid(self.ctx)
                 mock_grid.assert_called()
+
+    async def test_cmd_auto_grid_not_joined(self):
+        """No matching GameEvent must reply, never raise GameEvent.DoesNotExist."""
+        with patch("amc.models.GameEvent.objects.filter") as mock_filter:
+            afirst = AsyncMock(return_value=None)
+            mock_qs = MagicMock()
+            mock_qs.select_related.return_value.order_by.return_value.afirst = afirst
+            mock_filter.return_value = mock_qs
+
+            with patch(
+                "amc.commands.events.auto_starting_grid", new=AsyncMock()
+            ) as mock_grid:
+                await cmd_auto_grid(self.ctx)
+                mock_grid.assert_not_called()
+                self.ctx.reply.assert_called_once()
+                self.assertIn("not in an active event", self.ctx.reply.call_args[0][0])
 
     async def test_cmd_results(self):
         mock_event = MagicMock()
@@ -695,6 +725,9 @@ class CommandsTestCase(TestCase):
             ) as mock_setup:
                 await cmd_setup_event(self.ctx, event_id=42)
                 mock_setup.assert_called()
+                # A silent success reads as "nothing happened" in game.
+                self.ctx.reply.assert_called()
+                self.assertIn("Event is up", self.ctx.reply.call_args[0][0])
 
     async def test_cmd_events_list(self):
         mock_event = MagicMock()

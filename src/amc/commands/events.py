@@ -42,11 +42,17 @@ async def cmd_staggered_start(ctx: CommandContext, delay: int | None = None):
             )
         )
         .select_related("race_setup", "scheduled_event")
-        .alatest("last_updated")
+        # .afirst() over an empty queryset returns None, while .alatest() raises
+        # GameEvent.DoesNotExist — that turned "you have not joined an event
+        # yet" into a command traceback for the player who created it.
+        .order_by("-last_updated")
+        .afirst()
     )
 
     if not active_event:
-        await ctx.reply("No active events")
+        await ctx.reply(
+            "You are not in an active event. Join it from the Events tab first."
+        )
         return
     await staggered_start(
         ctx.http_client,
@@ -72,11 +78,15 @@ async def cmd_auto_grid(ctx: CommandContext):
             )
         )
         .select_related("race_setup")
-        .alatest("last_updated")
+        # See cmd_staggered_start: .alatest() raises on an empty queryset.
+        .order_by("-last_updated")
+        .afirst()
     )
 
     if not active_event:
-        await ctx.reply("No active events")
+        await ctx.reply(
+            "You are not in an active event. Join it from the Events tab first."
+        )
         return
     await auto_starting_grid(ctx.http_client_mod, active_event)
 
@@ -138,6 +148,13 @@ async def cmd_setup_event(ctx: CommandContext, event_id: Optional[int] = None):
         )
         if not event_setup:
             await ctx.reply("There does not seem to be an active event.")
+        else:
+            # A silent success reads as "nothing happened" in game: the event
+            # only shows up in the Events tab. Name it and say how to get in.
+            await ctx.reply(
+                f"Event is up: {scheduled_event.name}. "
+                "Open the Events tab and join it to race."
+            )
     except Exception as e:
         await ctx.reply(f"Failed to setup event: {e}")
         raise e
