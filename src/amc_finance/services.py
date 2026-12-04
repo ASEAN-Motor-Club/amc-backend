@@ -206,6 +206,94 @@ async def refund_player_teleport_fee(
     )
 
 
+#: Revenue account the fuel value (as opposed to the markup) is booked to.
+FUEL_COST_ACCOUNT = "On-Call Fuel Cost"
+
+
+async def _government_account(account_type, name):
+    account, _ = await Account.objects.aget_or_create(
+        account_type=account_type,
+        book=Account.Book.GOVERNMENT,
+        character=None,
+        name=name,
+    )
+    return account
+
+
+def _refuel_split(total, surcharge):
+    total = int(total)
+    surcharge = max(0, min(int(surcharge), total))
+    return surcharge, total - surcharge
+
+
+async def register_oncall_refuel_fee(
+    total, surcharge, character, player, description="On-Call Refuel Service"
+):
+    """Charge a player for fuel delivered on their behalf, split at the markup.
+
+    The player pays ``total``: the pump-price value of the fuel plus our markup.
+    ``surcharge`` is how much of that is markup; pass ``total`` to book the whole
+    thing as Treasury Revenue, which is right when the treasury is also the one
+    providing the fuel (nothing to recover), or a smaller figure to carve the
+    fuel value out into its own revenue account if a supplier ever exists.
+    Raises ValueError when the player's balance is short (nothing is posted).
+    """
+    if total <= 0:
+        raise ValueError("Refuel amount must be positive")
+
+    surcharge, fuel_cost = _refuel_split(total, surcharge)
+
+    await register_player_withdrawal(total, character, player, description=description)
+
+    treasury_fund = await _government_account(Account.AccountType.ASSET, "Treasury Fund")
+    treasury_revenue = await _government_account(
+        Account.AccountType.REVENUE, "Treasury Revenue"
+    )
+    fuel_revenue = await _government_account(
+        Account.AccountType.REVENUE, FUEL_COST_ACCOUNT
+    )
+
+    lines = [{"account": treasury_fund, "debit": total, "credit": 0}]
+    if surcharge:
+        lines.append({"account": treasury_revenue, "debit": 0, "credit": surcharge})
+    if fuel_cost:
+        lines.append({"account": fuel_revenue, "debit": 0, "credit": fuel_cost})
+
+    return await sync_to_async(create_journal_entry, thread_sensitive=True)(
+        timezone.now(), description, character, lines
+    )
+
+
+async def refund_oncall_refuel_fee(
+    total, surcharge, character, player, description="Refuel Refund"
+):
+    """Exact reverse of register_oncall_refuel_fee."""
+    if total <= 0:
+        return
+
+    surcharge, fuel_cost = _refuel_split(total, surcharge)
+
+    await register_player_deposit(total, character, player, description=description)
+
+    treasury_fund = await _government_account(Account.AccountType.ASSET, "Treasury Fund")
+    treasury_revenue = await _government_account(
+        Account.AccountType.REVENUE, "Treasury Revenue"
+    )
+    fuel_revenue = await _government_account(
+        Account.AccountType.REVENUE, FUEL_COST_ACCOUNT
+    )
+
+    lines = [{"account": treasury_fund, "debit": 0, "credit": total}]
+    if surcharge:
+        lines.append({"account": treasury_revenue, "debit": surcharge, "credit": 0})
+    if fuel_cost:
+        lines.append({"account": fuel_revenue, "debit": fuel_cost, "credit": 0})
+
+    return await sync_to_async(create_journal_entry, thread_sensitive=True)(
+        timezone.now(), description, character, lines
+    )
+
+
 async def player_donation(amount, character, description="Player Donation"):
     if amount <= 0:
         # Non-positive "donations" must never book a journal or touch

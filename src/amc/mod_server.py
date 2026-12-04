@@ -371,6 +371,52 @@ async def get_player(session, player_id, force_refresh=False):
         _inflight.pop(player_id, None)
 
 
+async def get_player_fuel(session, player_id):
+    """Return ``(fuel, capacity)`` in litres for a player's current vehicle.
+
+    Reads the mod's ``GET /repair`` status, which reports every connected
+    player's vehicle with its live fuel level and tank capacity, and picks out
+    the one asked for. Returns None when the player has no usable vehicle (or
+    is not connected), so callers can tell "no vehicle" from "empty tank".
+    """
+    async with session.get("/repair") as resp:
+        if resp.status != 200:
+            return None
+        data = await resp.json()
+    if not isinstance(data, dict):
+        return None
+    for row in data.get("players") or []:
+        if str(row.get("UniqueID")) != str(player_id):
+            continue
+        fuel = row.get("fuel")
+        capacity = row.get("fuelCapacity")
+        if fuel is None or not capacity:
+            return None
+        return float(fuel), float(capacity)
+    return None
+
+
+async def refuel_player_vehicle(session, character_guid):
+    """Fill one player's current vehicle tank to capacity.
+
+    Wraps the mod's ``POST /repair/fuel_probe`` route, which is the only
+    fuel-only write the deployed mod exposes: called without ``Value`` it
+    targets the tank capacity, i.e. a full tank under both the litre and the
+    0..1 ratio interpretations of ``ServerSetFuel``. Part damage is untouched.
+
+    Returns the mod's result dict (``before`` / ``after`` / ``capacity``), or
+    None when the mod could not resolve a usable vehicle for that character.
+    """
+    await _write_limiter.acquire()
+    async with session.post(
+        "/repair/fuel_probe", json={"CharacterGuid": character_guid}
+    ) as resp:
+        if resp.status != 200:
+            return None
+        data = await resp.json()
+        return data if isinstance(data, dict) else None
+
+
 _MOD_PLAYERS_LIST_TTL = 2
 _MOD_STATUS_TTL = 2
 _MOD_PARTIES_TTL = 2
