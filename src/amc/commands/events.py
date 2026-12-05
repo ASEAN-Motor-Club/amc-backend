@@ -68,7 +68,8 @@ async def cmd_staggered_start(ctx: CommandContext, delay: int | None = None):
 @registry.register(
     "/auto_grid",
     description=gettext_lazy(
-        "Automatically grid players for event (optionally by a previous event's hash)"
+        "Automatically grid players for event "
+        "(optionally by a previous event's hash, or 'last')"
     ),
     category="Events",
 )
@@ -98,7 +99,9 @@ async def cmd_auto_grid(ctx: CommandContext, hash_prefix: str | None = None):
         return
 
     try:
-        grid_order, previous, ranked = await resolve_grid_order(hash_prefix)
+        grid_order, previous, ranked = await resolve_grid_order(
+            hash_prefix, character=ctx.character
+        )
     except ValueError as e:
         await ctx.reply(str(e))
         return
@@ -112,23 +115,29 @@ async def cmd_auto_grid(ctx: CommandContext, hash_prefix: str | None = None):
     )
 
 
-async def resolve_grid_order(hash_prefix: str):
+async def resolve_grid_order(hash_prefix: str, character=None):
     """Player unique ids of a previous event's clean finishers, best rank first.
 
-    Returns ``(unique_ids, game_event, classified_count)``; raises ValueError
-    with a user-facing message when the prefix is ambiguous or has no result.
+    ``hash_prefix`` is a ``GameEvent.guid`` prefix, or ``last``/``prev`` for the
+    caller's own most recently finished event. Returns
+    ``(unique_ids, game_event, classified_count)``; raises ValueError with a
+    user-facing message when there is nothing to grid from.
     """
-    matches = [
-        event
-        async for event in GameEvent.objects.filter(
-            guid__istartswith=hash_prefix
-        ).order_by("-last_updated")
-    ]
-    if not matches:
-        raise ValueError(f"No event matches hash {hash_prefix.upper()}")
-    # A guid is reused across GameEvent rows (the game re-creates the same event
-    # id), so the most recently updated row is the run the caller means.
-    previous = matches[0]
+    if hash_prefix.lower() in ("last", "prev"):
+        previous = await _latest_finished_event(character)
+    else:
+        matches = [
+            event
+            async for event in GameEvent.objects.filter(
+                guid__istartswith=hash_prefix
+            ).order_by("-last_updated")
+        ]
+        if not matches:
+            raise ValueError(f"No event matches hash {hash_prefix.upper()}")
+        # A guid is reused across GameEvent rows (the game re-creates the same
+        # event id), so the most recently updated row is the run the caller
+        # means.
+        previous = matches[0]
     rows = [
         row
         async for row in GameEventCharacter.objects.filter(
@@ -143,6 +152,23 @@ async def resolve_grid_order(hash_prefix: str):
             f"(every entry was disqualified or did not finish)"
         )
     return [row.character.player.unique_id for row in rows], previous, len(rows)
+
+
+async def _latest_finished_event(character):
+    """The newest finished GameEvent the character took part in."""
+    if character is None:
+        raise ValueError("No character for 'last' — use an event hash instead")
+    participant = (
+        await GameEventCharacter.objects.filter(
+            character=character, game_event__state=3
+        )
+        .select_related("game_event")
+        .order_by("-game_event__last_updated")
+        .afirst()
+    )
+    if participant is None:
+        raise ValueError("You have no finished event to grid from")
+    return participant.game_event
 
 
 @registry.register(
