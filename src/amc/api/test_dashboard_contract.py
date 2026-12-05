@@ -1,7 +1,8 @@
 """Contract and auth-gate tests for phase 00b dashboard routers.
 
 Covers:
-- All 66 stubbed endpoints across the 8 new flat feature routers:
+- All 65 stubbed endpoints across the 8 new flat feature routers (EP-61, the
+  language preference, is implemented and lives in ``amc.test_dashboard_settings``):
   - 401 without a JWT (never 501)
   - 403 ``not_member`` for a linked non-member JWT (never 501)
   - 404 ``not_found`` for every ``/admin/*`` route as a non-admin member
@@ -99,7 +100,6 @@ STUB_ENDPOINTS: list[tuple[Any, str, str, str, str]] = [
     (dashboard_settings_routes.dashboard_settings_router, "post", "/vouchers/redeem", "EP-58", "member"),
     (dashboard_settings_routes.dashboard_settings_router, "post", "/gov/activate", "EP-59", "member"),
     (dashboard_settings_routes.dashboard_settings_router, "post", "/character/rename", "EP-60", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "patch", "/player/language", "EP-61", "member"),
     (dashboard_settings_routes.dashboard_settings_router, "post", "/character/rp-mode", "EP-62", "member"),
     (dashboard_settings_routes.dashboard_settings_router, "get", "/player", "EP-76", "member"),
     # dashboard_admin_routes (17)
@@ -172,6 +172,14 @@ async def _call(client: TestAsyncClient, method: str, path: str, headers: dict |
     return await cast(Any, fn(path, **kwargs))
 
 
+# Operations on the stub routers that 00b stubs no longer cover because the
+# endpoint is implemented for real (tested in their own modules).
+IMPLEMENTED_ENDPOINTS: list[tuple[Any, str, str]] = [
+    (dashboard_settings_routes.dashboard_settings_router, "get", "/settings"),
+    (dashboard_settings_routes.dashboard_settings_router, "patch", "/settings/language"),
+]
+
+
 def test_every_stub_router_operation_is_covered_by_contract_table():
     """Ensure the parametrised list stays in sync with all 8 stub routers."""
     registered_count = sum(
@@ -179,7 +187,7 @@ def test_every_stub_router_operation_is_covered_by_contract_table():
         for router in _STUB_ROUTERS
         for path_view in router.path_operations.values()
     )
-    assert registered_count == len(STUB_ENDPOINTS)
+    assert registered_count == len(STUB_ENDPOINTS) + len(IMPLEMENTED_ENDPOINTS)
 
 
 def test_stub_routers_are_mounted_on_api():
