@@ -1,7 +1,7 @@
 """Tests for the daily Active Discord role sync (amc.active_role)."""
 
 from datetime import timedelta
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from django.utils import timezone
@@ -9,6 +9,7 @@ from django.utils import timezone
 from amc.active_role import (
     compute_role_changes,
     get_active_discord_ids,
+    get_recent_chatter_ids,
 )
 from amc.models import Character, Player, PlayerStatusLog
 
@@ -140,6 +141,10 @@ def _bot(role_members, guild_members):
     import discord
 
     guild.fetch_member = AsyncMock(side_effect=discord.NotFound(MagicMock(), "x"))
+    # Real guilds expose channel collections; an empty sweep keeps these tests
+    # focused on the role diff (chatter tests below drive the sweep directly).
+    guild.text_channels = []
+    guild.threads = []
     bot = MagicMock()
     bot.get_guild.return_value = guild
     return bot, guild, role
@@ -188,7 +193,14 @@ async def test_sync_skips_when_role_id_unset(settings):
     settings.DISCORD_ACTIVE_ROLE_ID = 0
     bot, _guild, _role = _bot(role_members=[], guild_members=[])
     summary = await sync_active_role(bot)
-    assert summary == {"skipped": True, "added": 0, "removed": 0, "missing": 0}
+    assert summary == {
+        "skipped": True,
+        "added": 0,
+        "removed": 0,
+        "missing": 0,
+        "logins": 0,
+        "chatters": 0,
+    }
     bot.get_guild.assert_not_called()
 
 
@@ -247,6 +259,133 @@ async def test_sync_counts_missing_member_without_raising(settings):
         assert summary["missing"] >= 1  # own player (31) is not in the guild
     finally:
         await _cleanup_players(31)
+
+
+# ---------------------------------------------------------------------------
+# get_recent_chatter_ids — Discord-side activity
+# ---------------------------------------------------------------------------
+
+
+class _FakeChannel:
+    """Minimal text-channel stand-in: permissions + an async history stream."""
+
+    def __init__(self, cid: int, messages, readable: bool = True):
+        self.id = cid
+        self._messages = messages
+        self._readable = readable
+
+    def permissions_for(self, me):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(read_message_history=self._readable)
+
+    def history(self, limit=None, after=None):
+        async def _gen():
+            for message in self._messages:
+                yield message
+
+        return _gen()
+
+
+def _message(uid: int, bot: bool = False):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(author=SimpleNamespace(id=uid, bot=bot), id=uid)
+
+
+def _guild_with(channels, threads=None):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        me=SimpleNamespace(id=999), text_channels=channels, threads=threads or []
+    )
+
+
+@pytest.mark.asyncio
+async def test_chatter_sweep_collects_human_authors_and_skips_bots():
+    guild = _guild_with(
+        [
+            _FakeChannel(1, [_message(501), _message(502), _message(999, bot=True)]),
+            _FakeChannel(2, [_message(503)]),
+            _FakeChannel(3, [_message(504), _message(505)]),
+        ]
+    )
+    # only the middle channel is readable, so 503 must survive alone
+    guild.text_channels[0]._readable = False
+    guild.text_channels[2]._readable = False
+
+    ids = await get_recent_chatter_ids(guild)
+    assert ids == {503}
+
+
+@pytest.mark.asyncio
+async def test_chatter_sweep_includes_active_threads():
+    from types import SimpleNamespace
+
+    thread = _FakeChannel(77, [_message(601)])
+    guild = SimpleNamespace(
+        me=SimpleNamespace(id=999), text_channels=[], threads=[thread]
+    )
+
+    assert await get_recent_chatter_ids(guild) == {601}
+
+
+@pytest.mark.asyncio
+async def test_chatter_sweep_swallows_forbidden_and_keeps_going():
+    import discord
+
+    class _ForbiddenChannel(_FakeChannel):
+        def history(self, limit=None, after=None):
+            raise discord.Forbidden(MagicMock(), "nope")
+
+    guild = _guild_with([_ForbiddenChannel(1, []), _FakeChannel(2, [_message(701)])])
+
+    assert await get_recent_chatter_ids(guild) == {701}
+
+
+@pytest.mark.asyncio
+async def test_chatter_sweep_respects_budget():
+    """A zero budget must not sweep anything rather than hanging the cron."""
+    guild = _guild_with([_FakeChannel(1, [_message(801)])])
+
+    assert await get_recent_chatter_ids(guild, budget_seconds=0) == set()
+
+
+@pytest.mark.asyncio
+async def test_chatter_sweep_returns_empty_without_self_member():
+    from types import SimpleNamespace
+
+    guild = SimpleNamespace(me=None, text_channels=[_FakeChannel(1, [_message(901)])])
+
+    assert await get_recent_chatter_ids(guild) == set()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_sync_grants_role_to_discord_chatter(settings):
+    """A chat-only member (no linked player) must still be Active."""
+    from amc.active_role import sync_active_role
+
+    settings.DISCORD_ACTIVE_ROLE_ID = 555
+    settings.DISCORD_GUILD_ID = 42
+
+    chatter = _member(777)
+    bot, _guild, _role = _bot(role_members=[], guild_members=[chatter])
+
+    with (
+        patch(
+            "amc.active_role.get_active_discord_ids", new=AsyncMock(return_value=set())
+        ),
+        patch(
+            "amc.active_role.get_recent_chatter_ids",
+            new=AsyncMock(return_value={777}),
+        ),
+    ):
+        summary = await sync_active_role(bot)
+
+    chatter.add_roles.assert_awaited_once()
+    assert summary["chatters"] == 1
+    assert summary["logins"] == 0
 
 
 @pytest.mark.asyncio
