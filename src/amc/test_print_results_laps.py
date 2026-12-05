@@ -121,6 +121,7 @@ def test_lap_segment_best_only_in_lap_times():
 def _embed_participants_field(participants):
     game_event = SimpleNamespace(
         name="Qualifying",
+        guid="4A83E3484E1B3B3044F2A0B4FB142AF7",
         state=1,
         race_setup=SimpleNamespace(
             hash="abc123",
@@ -153,3 +154,23 @@ def test_event_embed_shows_laps():
     assert "LL 01:43.900" in fast_line
     assert "BL" not in slow_line
     assert "LL" not in slow_line
+
+
+def test_embed_footer_carries_the_event_hash():
+    """The footer hash is what /auto_grid <hash> takes — keep it visible."""
+    game_event = SimpleNamespace(
+        name="Qualifying",
+        guid="4A83E3484E1B3B3044F2A0B4FB142AF7",
+        state=3,
+        race_setup=SimpleNamespace(
+            hash="abc123",
+            num_laps=2,
+            num_sections=10,
+            vehicles=[],
+            engines=[],
+        ),
+        scheduled_event=None,
+        participants=SimpleNamespace(all=list),
+    )
+    embed = create_event_embed(game_event)
+    assert embed.footer.text == "Status: Finished • Hash: 4A83E348"
