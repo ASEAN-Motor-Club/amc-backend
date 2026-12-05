@@ -5,6 +5,11 @@ fixtures are torn down explicitly in ``finally`` blocks. Async ``TestCase``
 methods are silently skipped (vacuous) under pytest — which is why these are
 ``pytest.mark.asyncio`` functions with explicit cleanup instead of
 ``async def test_*`` on ``django.test.TestCase``.
+
+Send-path fixtures deliberately use ASCII text: the CI check's throwaway Postgres
+is initialised without a locale (SQL_ASCII), so non-ASCII cannot round-trip
+through a ``jsonb`` column there. Production is UTF-8 and the read-path tests
+already cover CJK text; what matters here is WHICH string is delivered.
 """
 
 import asyncio
@@ -394,7 +399,7 @@ async def test_online_character_sends_the_translated_text_through_the_controller
         with harness.patcher(roster):
             response = await harness.client.post(
                 "/chat",
-                json={"text": "みんなこんにちは", "client_id": "online"},
+                json={"text": "minna konnichiwa", "client_id": "online"},
                 headers=_headers(token),
             )
         assert response.status_code == 200, response.json()
@@ -402,7 +407,7 @@ async def test_online_character_sends_the_translated_text_through_the_controller
         assert data["delivered_as"] == "player"
         assert data["translated"] is True
         assert data["roster_stale"] is False
-        assert data["message"]["text"] == "みんなこんにちは"
+        assert data["message"]["text"] == "minna konnichiwa"
         assert data["message"]["translated_text"] == "Hello everyone"
         assert data["message"]["character_name"] == "Alpha"
 
@@ -415,7 +420,7 @@ async def test_online_character_sends_the_translated_text_through_the_controller
         audit = await DashboardChatSend.objects.filter(player=player).afirst()
         assert audit is not None
         assert audit.sent_text == "Hello everyone"
-        assert audit.original_text == "みんなこんにちは"
+        assert audit.original_text == "minna konnichiwa"
         assert audit.delivered_as == "player"
         assert audit.translated is True
         assert audit.source_language == "ja"
@@ -526,7 +531,7 @@ async def test_translation_timeout_still_sends_the_original():
         ):
             response = await harness.client.post(
                 "/chat",
-                json={"text": "まだ終わってない", "client_id": "slow"},
+                json={"text": "mada owattenai", "client_id": "slow"},
                 headers=_headers(token),
             )
         assert response.status_code == 200, response.json()
@@ -534,7 +539,7 @@ async def test_translation_timeout_still_sends_the_original():
         assert data["translated"] is False
         assert data["message"]["translated_text"] is None
         harness.send.assert_awaited_once()
-        assert harness.send.await_args.args[1] == "まだ終わってない"
+        assert harness.send.await_args.args[1] == "mada owattenai"
     finally:
         await _cleanup(fixtures, harness.hashes)
 
