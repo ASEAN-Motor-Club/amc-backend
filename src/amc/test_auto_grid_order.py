@@ -4,7 +4,7 @@ from contextlib import ExitStack
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from amc.commands.events import cmd_auto_grid
+from amc.commands.events import _latest_finished_event, cmd_auto_grid
 from amc.events import auto_starting_grid
 
 
@@ -222,3 +222,33 @@ class AutoGridCommandTests(IsolatedAsyncioTestCase):
 
         grid.assert_not_awaited()
         ctx.reply.assert_awaited()
+
+class LatestFinishedEventTests(IsolatedAsyncioTestCase):
+    def _patch_participants(self, participant):
+        queryset = MagicMock()
+        queryset.select_related.return_value.order_by.return_value.afirst = AsyncMock(
+            return_value=participant
+        )
+        return patch(
+            "amc.commands.events.GameEventCharacter.objects.filter",
+            return_value=queryset,
+        )
+
+    async def test_returns_the_newest_finished_event_of_the_caller(self):
+        previous = MagicMock()
+        participant = MagicMock()
+        participant.game_event = previous
+        with self._patch_participants(participant):
+            self.assertIs(await _latest_finished_event(MagicMock()), previous)
+
+    async def test_no_finished_event_raises_a_user_facing_message(self):
+        with (
+            self._patch_participants(None),
+            self.assertRaises(ValueError) as raised,
+        ):
+            await _latest_finished_event(MagicMock())
+        self.assertIn("no finished event", str(raised.exception))
+
+    async def test_missing_character_raises(self):
+        with self.assertRaises(ValueError):
+            await _latest_finished_event(None)
