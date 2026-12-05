@@ -1610,6 +1610,21 @@ class LapBreakdownTests(TestCase):
         self.assertNotIn("  P1", text)  # no in-lap position for solo runs
 
 
+async def _wait_for(predicate, timeout=10.0, interval=0.01):
+    """Poll ``predicate`` until true or ``timeout`` elapses.
+
+    Deterministic replacement for a fixed ``asyncio.sleep`` that has to cover a
+    DB round-trip: the work happens in a thread pool, so its latency scales with
+    host load and a fixed sleep is a flake waiting to happen.
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        await asyncio.sleep(interval)
+    return False
+
+
 class FinishResultsPopupTests(TestCase):
     @patch("amc.handlers.events.delay", new=lambda coro, seconds: coro)
     async def test_finish_schedules_results_popup(self):
@@ -1636,7 +1651,11 @@ class FinishResultsPopupTests(TestCase):
             "amc.handlers.events.show_results_popup", new=AsyncMock()
         ) as mock_popup:
             await handle_change_event_state(event, None, None, ctx)
-            await asyncio.sleep(0.05)  # flush the task scheduled by the handler
+            # The popup task re-reads the participants through the async ORM
+            # before calling show_results_popup, so a fixed sleep races the DB
+            # round-trip and flakes on a loaded machine (seen on a 16-minute
+            # full-suite run under a parallel nix deploy). Wait for the call.
+            await _wait_for(lambda: mock_popup.await_count, timeout=10.0)
 
         mock_popup.assert_awaited_once()
         args = mock_popup.await_args.args
