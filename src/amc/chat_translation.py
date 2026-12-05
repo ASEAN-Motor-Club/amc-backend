@@ -15,9 +15,11 @@ import asyncio
 import hashlib
 import json
 import logging
+import time
 from dataclasses import dataclass
 
 from django.conf import settings
+from django.utils import timezone
 from openai import AsyncOpenAI
 
 logger = logging.getLogger(__name__)
@@ -44,6 +46,18 @@ _TARGET_ALIASES = {
 _MAX_BATCH = 25
 _TIMEOUT_S = 15
 
+# Hard ceiling on LLM translation calls per UTC day, counted from the cache
+# rows they produce (one row per real call). Every dashboard surface shares the
+# meter; once it is spent all callers degrade to the original text, which is the
+# same behaviour as a translation outage. The count is cached in-process for
+# BUDGET_CACHE_TTL_S so the read feed's per-request path stays cheap.
+DAILY_TRANSLATION_CAP = 10_000
+CAP_WARNING_RATIO = 0.8
+BUDGET_CACHE_TTL_S = 60
+
+_budget_cache: tuple[float, int] | None = None
+_warned_on: str = ""
+
 _client: AsyncOpenAI | None = None
 
 
@@ -61,6 +75,58 @@ def resolve_target(language: str | None) -> str:
 
 def _source_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+async def _count_translations_today() -> int:
+    from amc.models import ChatTranslation
+
+    midnight = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    return await ChatTranslation.objects.filter(created_at__gte=midnight).acount()
+
+
+async def outbound_translations_today() -> int:
+    """Real LLM translation calls so far today (cache misses, one row each)."""
+    global _budget_cache
+    now = time.monotonic()
+    if _budget_cache is not None and now - _budget_cache[0] < BUDGET_CACHE_TTL_S:
+        return _budget_cache[1]
+    try:
+        count = await _count_translations_today()
+    except Exception:
+        # The meter must never block chat. An unreadable budget reads as 0.
+        logger.warning("Could not read the daily translation budget", exc_info=True)
+        return 0
+    _budget_cache = (now, count)
+    return count
+
+
+def reset_translation_budget_cache() -> None:
+    """Drop the in-process budget cache (tests)."""
+    global _budget_cache, _warned_on
+    _budget_cache = None
+    _warned_on = ""
+
+
+def _note_translation_spend(count: int) -> None:
+    global _budget_cache
+    _budget_cache = (time.monotonic(), count)
+
+
+def _maybe_warn_budget(count: int) -> None:
+    global _warned_on
+    if count < DAILY_TRANSLATION_CAP * CAP_WARNING_RATIO:
+        return
+    today = timezone.now().date().isoformat()
+    if _warned_on == today:
+        return
+    _warned_on = today
+    logger.warning(
+        "Chat translation budget at %.0f%% (%s/%s) for %s",
+        100 * count / DAILY_TRANSLATION_CAP,
+        count,
+        DAILY_TRANSLATION_CAP,
+        today,
+    )
 
 
 def _get_client() -> AsyncOpenAI | None:
@@ -167,6 +233,13 @@ async def translate_texts(texts: list[str], target: str) -> dict[str, Translatio
 
     missing = [text for text in unique if hashes[text] not in cached][:_MAX_BATCH]
     if missing:
+        spent = await outbound_translations_today()
+        if spent >= DAILY_TRANSLATION_CAP:
+            logger.warning(
+                "Daily chat translation cap reached (%s); serving originals", spent
+            )
+            return result
+        _maybe_warn_budget(spent)
         parsed = await _call_llm(missing, target)
         to_create = []
         for index, text in enumerate(missing, start=1):
@@ -192,6 +265,7 @@ async def translate_texts(texts: list[str], target: str) -> dict[str, Translatio
         if to_create:
             from amc.models import ChatTranslation
 
+            _note_translation_spend(spent + len(to_create))
             try:
                 await ChatTranslation.objects.abulk_create(
                     [

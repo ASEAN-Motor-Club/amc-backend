@@ -4397,3 +4397,53 @@ class DashboardIdempotencyKey(models.Model):
     @override
     def __str__(self):
         return f"DashboardIdempotencyKey({self.player_id}, {self.endpoint})"
+
+
+@final
+class DashboardChatSend(models.Model):
+    """One dashboard-authored line delivered to the game's public chat.
+
+    Written by ``POST /api/dashboard/chat`` after delivery. ``original_text`` is
+    what the player typed; ``sent_text`` is the English canonical line that
+    actually reached the game (identical when translation was skipped or
+    failed). ``delivered_as`` records which transport was used:
+
+    - ``player``   -> ``POST /players/{id}/chat`` through the player controller
+    - ``announce`` -> server announce fallback (character offline or the live
+      roster read failed)
+
+    It doubles as the rate-limit ledger: the send route counts rows per player
+    over a 60 s / 1 h window, so the counters survive a process restart and are
+    shared by every uvicorn worker.
+    """
+
+    class DeliveredAs(models.TextChoices):
+        PLAYER = "player", _("Player controller")
+        ANNOUNCE = "announce", _("Server announce")
+
+    player = models.ForeignKey(
+        Player,
+        on_delete=models.CASCADE,
+        related_name="dashboard_chat_sends",
+    )
+    character_guid = models.CharField(max_length=64, blank=True, default="")
+    original_text = models.TextField()
+    sent_text = models.TextField()
+    source_language = models.CharField(max_length=16, blank=True, default="")
+    delivered_as = models.CharField(
+        max_length=16, choices=DeliveredAs.choices, default=DeliveredAs.ANNOUNCE
+    )
+    translated = models.BooleanField(default=False)
+    model = models.CharField(max_length=64, blank=True, default="")
+    latency_ms = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["player", "created_at"]),
+        ]
+
+    @override
+    def __str__(self):
+        return f"DashboardChatSend({self.player_id}, {self.delivered_as})"
