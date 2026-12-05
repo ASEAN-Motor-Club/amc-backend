@@ -25,6 +25,13 @@ class cannot be read is billed as gasoline, which overcharges rather than
 undercharges; a diesel misread the same way would be undercharged, so the
 capacity rule is the fallback rather than a guess about fuel.
 
+RP mode refuses the service: an on-call fill is a remote delivery, the same class
+of convenience as the teleport and roadside actions RP mode already blocks, and
+RP players are expected to use a pump or call a rescuer. The gate reads
+``character.rp_mode`` — the DB flag the toggle writes and the one the rest of the
+economy keys on — not the ``[R]`` name tag, which is enforcement-only and can lag
+or flap.
+
 The fee is recorded twice, because they are two different records: the ledger
 entries (player statement + treasury revenue) and the in-game wallet move. The
 wallet move carries a message, and that message is the line the player sees in
@@ -286,6 +293,15 @@ async def _charge(ctx: CommandContext, bill: Fee):
 )
 async def cmd_refuel(ctx: CommandContext):
     if ctx.character is None or ctx.player is None:
+        return
+
+    if ctx.character.rp_mode:
+        await ctx.reply(
+            _(
+                "<Bold>Refuel</>\n\n<Small>On-call refuelling is unavailable in RP mode — "
+                "find a pump, or call /rescue.</>"
+            )
+        )
         return
 
     player_id = str(ctx.player.unique_id)
