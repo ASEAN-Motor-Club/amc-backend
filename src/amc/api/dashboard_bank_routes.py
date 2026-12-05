@@ -42,6 +42,8 @@ CONFIRMATION_THRESHOLD = 1_000_000
 # Chosen default for the per-character UTC-day cap; operator-tunable policy
 # would belong on a singleton, but no such knob exists yet.
 DAILY_WITHDRAWAL_CAP = 5_000_000
+MAX_WITHDRAWAL_AMOUNT = DAILY_WITHDRAWAL_CAP
+MAX_CHARACTER_GUID_LENGTH = 64
 MAX_IDEMPOTENCY_KEY_LENGTH = 200
 
 
@@ -84,7 +86,7 @@ class WithdrawalResponse(Schema):
 
 
 def _parse_amount(value) -> int | None:
-    """Mirrors the in-game ``_parse_amount`` guard: positive integer only."""
+    """Mirrors the in-game ``_parse_amount`` guard: positive integer within cap."""
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
@@ -96,7 +98,7 @@ def _parse_amount(value) -> int | None:
             return None
     else:
         return None
-    return amount if amount > 0 else None
+    return amount if 0 < amount <= MAX_WITHDRAWAL_AMOUNT else None
 
 
 async def _bump_replay(key: str) -> None:
@@ -351,14 +353,27 @@ async def _resume_challenge(
 
     The challenge was stored as a failed attempt, so a plain replay would be
     stuck at HTTP 400 forever. Verify against the STORED amount/GUID (not the
-    replay body) and finish the same audit row on success: one attempt, one
-    bank debit. A missing, wrong or mismatched replay returns the challenge.
+    replay body), atomically claim the resumable row once, and finish the same
+    audit row on success: one attempt, one bank debit. A missing, wrong or
+    mismatched replay returns the challenge; a losing concurrent resume gets
+    409 withdrawal_in_progress.
     """
     if not code or amount != audit.amount or guid != audit.character_guid:
         return audit.http_status, audit.response
     _code, verified = with_verification_code((audit.amount, audit.character_guid), code)
     if not verified:
         return audit.http_status, audit.response
+    claimed = await DashboardWithdrawal.objects.filter(
+        pk=audit.pk,
+        status=DashboardWithdrawal.Status.FAILED,
+        error_code="confirmation_required",
+    ).aupdate(
+        status=DashboardWithdrawal.Status.PENDING,
+        error_code="",
+        response={},
+    )
+    if claimed == 0:
+        return 409, {"error": "withdrawal_in_progress"}
     return await _complete_withdrawal(
         audit, key=key, player=player, amount=audit.amount, guid=guid
     )
@@ -418,6 +433,9 @@ async def withdraw(request, payload: WithdrawRequest):
                 code=payload.confirmation_code,
             )
         return existing.http_status, existing.response
+
+    if not guid or len(guid) > MAX_CHARACTER_GUID_LENGTH:
+        return 422, {"error": "invalid_character"}
 
     audit, replay = await _start_attempt(key, player, guid, amount or 0)
     if replay is not None:
