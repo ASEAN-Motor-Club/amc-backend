@@ -1291,6 +1291,25 @@ class ScheduledEvent(models.Model):
     )
     objects: ClassVar[ScheduledEventManager] = ScheduledEventManager()
 
+    @classmethod
+    async def aget_upcoming(cls, within_days=3, limit=3):
+        """Events starting within *within_days* plus any running right now.
+
+        Drives the login popup countdown. Rows with ``end_time = NULL`` are
+        treated as instantaneous: they qualify while they are still upcoming
+        and drop out the moment their start passes, so a windowless row can
+        never sit in the popup as "happening now" forever.
+        """
+        now = timezone.now()
+        horizon = now + timedelta(days=within_days)
+        return [
+            event
+            async for event in cls.objects.filter(
+                Q(start_time__gte=now, start_time__lte=horizon)
+                | Q(end_time__gte=now)
+            ).order_by("start_time")[:limit]
+        ]
+
     @override
     def __str__(self):
         return self.name

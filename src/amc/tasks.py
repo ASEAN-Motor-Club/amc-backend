@@ -43,6 +43,7 @@ from amc.models import (
     WorldText,
     WorldObject,
     NewsItem,
+    ScheduledEvent,
     FactionMembership,
     PoliceSession,
     TeleportPoint,
@@ -555,6 +556,8 @@ async def _resolve_guid(http_client_mod, player_id, player_name, http_client=Non
 
 NEWS_POPUP_DELAY_SECONDS = 10
 NEWS_POPUP_THROTTLE_SECONDS = 24 * 60 * 60
+# How far ahead a scheduled event (re)triggers the login popup.
+EVENT_POPUP_HORIZON_DAYS = 3
 
 
 def _news_popup_cache_key(character_guid):
@@ -562,7 +565,7 @@ def _news_popup_cache_key(character_guid):
 
 
 async def _show_news_popup_after_delay(
-    http_client_mod, news_items, character_guid, player_unique_id
+    http_client_mod, news_items, events, character_guid, player_unique_id
 ):
     """Deliver the login news popup once the client has settled.
 
@@ -579,7 +582,7 @@ async def _show_news_popup_after_delay(
         await asyncio.sleep(NEWS_POPUP_DELAY_SECONDS)
         await show_popup(
             http_client_mod,
-            format_news_popup(news_items),
+            format_news_popup(news_items, events),
             character_guid=character_guid,
             player_id=str(player_unique_id),
         )
@@ -589,13 +592,17 @@ async def _show_news_popup_after_delay(
 
 
 async def _announce_login_news(http_client_mod, character_guid, player_unique_id):
-    """Show server news on login, at most once per character per 24 hours.
+    """Show server news and upcoming events on login, once per 24 hours.
 
-    No key is set when there is nothing active, so a player who logs in
-    before the first news item exists still sees that item later.
+    The popup also fires when there is no news but an event starts within
+    ``EVENT_POPUP_HORIZON_DAYS`` — the countdown is the reason a player who
+    never reads news still wants this. No key is set when both lists are
+    empty, so a player who logs in before the first item/event exists still
+    sees it later.
     """
     news_items = await NewsItem.aget_active()
-    if not news_items:
+    events = await ScheduledEvent.aget_upcoming(within_days=EVENT_POPUP_HORIZON_DAYS)
+    if not news_items and not events:
         return
 
     key = _news_popup_cache_key(character_guid)
@@ -604,7 +611,7 @@ async def _announce_login_news(http_client_mod, character_guid, player_unique_id
     await cache.aset(key, True, timeout=NEWS_POPUP_THROTTLE_SECONDS)
     asyncio.create_task(
         _show_news_popup_after_delay(
-            http_client_mod, news_items, character_guid, player_unique_id
+            http_client_mod, news_items, events, character_guid, player_unique_id
         )
     )
 
