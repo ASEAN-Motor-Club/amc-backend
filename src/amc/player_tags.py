@@ -130,7 +130,7 @@ def build_display_name(
 
 
 async def refresh_player_name(
-    character, session, *, has_custom_parts: bool | None = None
+    character, session, *, has_custom_parts: bool | None = None, force: bool = False
 ):
     """Recompute and apply the correct display name for a character.
 
@@ -142,6 +142,9 @@ async def refresh_player_name(
         session: HTTP client for mod server
         has_custom_parts: If provided, use this value. If None, preserve the
             character's current MOD tag state (from custom_name).
+        force: Push unconditionally, ignoring the "already pushed" cache. Use
+            on login: the game does not preserve a modded name across a relog,
+            so the cached marker is stale no matter what it says.
     """
     if not character:
         return
@@ -264,9 +267,10 @@ async def refresh_player_name(
     # Push to game server if GUID exists
     if session and character.guid:
         cache_key = f"pushed_name:{character.guid}"
-        last_pushed = await cache.aget(cache_key)
-        if last_pushed == new_name:
-            return  # already correct on game server
+        if not force:
+            last_pushed = await cache.aget(cache_key)
+            if last_pushed == new_name:
+                return  # already correct on game server
 
         try:
             await set_character_name(session, character.guid, new_name)

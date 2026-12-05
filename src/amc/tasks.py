@@ -1381,7 +1381,9 @@ async def process_log_event(
             if character:
                 await process_login_event(character.id, timestamp, hostname)
                 asyncio.create_task(send_player_messages(http_client_mod, player))
-                await refresh_player_name(character, http_client_mod)
+                # force=True: the game drops the modded display name on relog,
+                # so the "already pushed" cache must not suppress the re-push.
+                await refresh_player_name(character, http_client_mod, force=True)
                 # Non-blocking auto-moderation of the display name (LLM judge)
                 # — login is never gated on it; failures degrade to no-op.
                 from amc.name_policy import run_name_moderation

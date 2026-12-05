@@ -664,6 +664,40 @@ async def test_refresh_player_name_skips_push_when_cached(mock_cache_aget, mock_
 
 
 @pytest.mark.asyncio
+@pytest.mark.django_db
+@patch("amc.player_tags.set_character_name", new_callable=AsyncMock)
+@patch("amc.player_tags.cache.aset", new_callable=AsyncMock)
+@patch("amc.player_tags.cache.aget", new_callable=AsyncMock)
+async def test_refresh_player_name_force_ignores_cache(
+    mock_cache_aget, mock_cache_aset, mock_set_name
+):
+    """force=True pushes even when the cache claims the name is already correct.
+
+    The game does not preserve a modded display name across a relog, so login
+    must never trust the pushed_name marker — otherwise tags (R/X/M/P/G) are
+    silently lost for up to the cache TTL.
+    """
+    from amc.factories import CharacterFactory, PlayerFactory
+    from asgiref.sync import sync_to_async
+
+    player = await sync_to_async(PlayerFactory)()
+    character = await sync_to_async(CharacterFactory)(
+        player=player,
+        name="TestPlayer",
+        guid="test-guid-cache-force",
+    )
+
+    mock_cache_aget.return_value = "[M] TestPlayer"
+    session = MagicMock()
+    await refresh_player_name(character, session, has_custom_parts=True, force=True)
+
+    mock_set_name.assert_awaited_once_with(
+        session, "test-guid-cache-force", "[M] TestPlayer"
+    )
+    mock_cache_aget.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 @patch("amc.mod_server.cache.aset", new_callable=AsyncMock)
 @patch("amc.mod_server.cache.aget", new_callable=AsyncMock)
 async def test_get_player_singleflight(mock_cache_aget, mock_cache_aset):
