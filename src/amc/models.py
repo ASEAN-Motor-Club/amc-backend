@@ -4329,3 +4329,71 @@ class StorageSnapshot(models.Model):
 
     def __str__(self):
         return f"{self.delivery_point.name} {self.kind} {self.cargo_key} @ {self.captured_at:%Y-%m-%d %H:%M}"
+
+
+@final
+class DashboardAuditLog(models.Model):
+    """Audit trail for dashboard write and admin actions."""
+
+    actor_player = models.ForeignKey(
+        Player,
+        on_delete=models.CASCADE,
+        related_name="dashboard_audit_logs",
+    )
+    actor_character = models.ForeignKey(
+        Character,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="dashboard_audit_logs",
+    )
+    action = models.CharField(max_length=100, db_index=True)
+    target_kind = models.CharField(max_length=64, blank=True, default="")
+    target_id = models.CharField(max_length=128, blank=True, default="")
+    request_id = models.CharField(max_length=64, blank=True, default="")
+    idempotency_key = models.CharField(max_length=255, blank=True, default="")
+    outcome = models.CharField(max_length=32, default="ok")
+    detail = models.JSONField(default=dict, blank=True)
+    ip_hash = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["actor_player", "created_at"]),
+            models.Index(fields=["idempotency_key"]),
+        ]
+
+    @override
+    def __str__(self):
+        return f"DashboardAuditLog({self.action}, {self.outcome})"
+
+
+@final
+class DashboardIdempotencyKey(models.Model):
+    """Per-player idempotency record for dashboard mutation endpoints."""
+
+    key = models.CharField(max_length=255)
+    player = models.ForeignKey(
+        Player,
+        on_delete=models.CASCADE,
+        related_name="dashboard_idempotency_keys",
+    )
+    endpoint = models.CharField(max_length=128)
+    request_hash = models.CharField(max_length=64, blank=True, default="")
+    response_code = models.PositiveSmallIntegerField(default=200)
+    response_body = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["player", "key"],
+                name="unique_dashboard_idempotency_player_key",
+            )
+        ]
+
+    @override
+    def __str__(self):
+        return f"DashboardIdempotencyKey({self.player_id}, {self.endpoint})"
