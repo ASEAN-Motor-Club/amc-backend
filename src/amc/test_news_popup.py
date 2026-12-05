@@ -18,7 +18,7 @@ from amc.commands.news import (
     format_event_section,
     format_news_popup,
 )
-from amc.models import NewsItem, ScheduledEvent
+from amc.models import NewsItem, RaceSetup, ScheduledEvent
 from amc.tasks import (
     EVENT_POPUP_HORIZON_DAYS,
     NEWS_POPUP_DELAY_SECONDS,
@@ -302,3 +302,39 @@ async def test_aget_upcoming_window_and_ordering():
         assert "E2E-Out5d" not in [e.name for e in events]
     finally:
         await ScheduledEvent.objects.filter(name__in=names).adelete()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_aget_upcoming_skips_time_trials_and_collapses_twins():
+    """Races only, one line per window: TT excluded, duplicate row collapsed."""
+    now = timezone.now()
+    setup = await RaceSetup.objects.acreate(hash="E2E2-hash", name="E2E2 setup")
+    try:
+        await ScheduledEvent.objects.acreate(
+            name="E2E2-TT",
+            start_time=now + timedelta(days=1),
+            end_time=now + timedelta(days=1, hours=2),
+            time_trial=True,
+        )
+        # Same window twice: the race-setup row and its twin.
+        await ScheduledEvent.objects.acreate(
+            name="E2E2-Race",
+            start_time=now + timedelta(days=2),
+            end_time=now + timedelta(days=2, hours=3),
+            race_setup=setup,
+        )
+        await ScheduledEvent.objects.acreate(
+            name="E2E2-RaceTwin",
+            start_time=now + timedelta(days=2),
+            end_time=now + timedelta(days=2, hours=3),
+        )
+
+        events = await ScheduledEvent.aget_upcoming(within_days=3, limit=50)
+        names = [e.name for e in events if e.name.startswith("E2E2-")]
+
+        assert "E2E2-TT" not in names
+        assert names == ["E2E2-Race"]
+    finally:
+        await ScheduledEvent.objects.filter(name__startswith="E2E2-").adelete()
+        await RaceSetup.objects.filter(hash__startswith="E2E2-").adelete()

@@ -1293,22 +1293,41 @@ class ScheduledEvent(models.Model):
 
     @classmethod
     async def aget_upcoming(cls, within_days=3, limit=3):
-        """Events starting within *within_days* plus any running right now.
+        """Race events starting within *within_days* (plus any running now).
 
-        Drives the login popup countdown. Rows with ``end_time = NULL`` are
-        treated as instantaneous: they qualify while they are still upcoming
-        and drop out the moment their start passes, so a windowless row can
-        never sit in the popup as "happening now" forever.
+        Drives the login popup countdown, so it is deliberately narrow:
+
+        - **Time trials are excluded** — the popup is about races people can
+          enter; a TT event has no grid to show up for.
+        - **One row per window.** Event creation leaves a second row for the
+          same start/end (one carries ``race_setup``, the other the Discord
+          event). The popup keeps the race-setup row and drops the twin
+          instead of printing the same race twice.
+        - Rows with ``end_time = NULL`` are instantaneous: they qualify while
+          upcoming and drop out the moment their start passes, so a windowless
+          row can never sit in the popup as "happening now" forever.
         """
         now = timezone.now()
         horizon = now + timedelta(days=within_days)
-        return [
-            event
-            async for event in cls.objects.filter(
+        qs = (
+            cls.objects.filter(
                 Q(start_time__gte=now, start_time__lte=horizon)
                 | Q(end_time__gte=now)
-            ).order_by("start_time")[:limit]
-        ]
+            )
+            .filter(time_trial=False)
+            .order_by("start_time", "id")
+        )
+
+        # Over-fetch so dropping twins cannot starve the limit.
+        by_window: dict = {}
+        async for event in qs[: limit * 5]:
+            key = (event.start_time, event.end_time)
+            kept = by_window.get(key)
+            if kept is None or (kept.race_setup_id is None and event.race_setup_id):
+                by_window[key] = event
+
+        events = sorted(by_window.values(), key=lambda event: event.start_time)
+        return events[:limit]
 
     @override
     def __str__(self):
