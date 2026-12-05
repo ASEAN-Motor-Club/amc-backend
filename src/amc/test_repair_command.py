@@ -121,7 +121,12 @@ async def test_repairs_after_five_second_countdown():
     repair.assert_awaited_once_with(ctx.http_client_mod, ctx.character.guid)
     messages = [call.args[1] for call in say.await_args_list]
     assert messages[0] == "Repair in 2..."
-    assert messages[-1] == "<Bold>Repaired</> 3 of 3 damaged parts."
+    assert messages[-1] == "Repaired 3 of 3 damaged parts."
+    # Company chat (EMTChatCategory.Company = 2), never local/small-area chat.
+    assert all(call.kwargs["category"] == 2 for call in say.await_args_list)
+    assert all(call.args[2] == PLAYER_ID for call in say.await_args_list)
+    # Chat lines must be plain text: rich-text markup only renders in popups.
+    assert not any("<" in m or "</>" in m for m in messages)
 
 
 @pytest.mark.asyncio
