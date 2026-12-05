@@ -69,11 +69,11 @@ async def cmd_staggered_start(ctx: CommandContext, delay: int | None = None):
     "/auto_grid",
     description=gettext_lazy(
         "Automatically grid players for event "
-        "(optionally by a route hash, or 'last')"
+        "(optionally by the id of a previous event, or 'last')"
     ),
     category="Events",
 )
-async def cmd_auto_grid(ctx: CommandContext, hash_prefix: str | None = None):
+async def cmd_auto_grid(ctx: CommandContext, event_id: str | None = None):
     active_event = await (
         GameEvent.objects.filter(
             Exists(
@@ -94,13 +94,13 @@ async def cmd_auto_grid(ctx: CommandContext, hash_prefix: str | None = None):
         )
         return
 
-    if not hash_prefix:
+    if not event_id:
         await auto_starting_grid(ctx.http_client_mod, active_event)
         return
 
     try:
         grid_order, previous, ranked = await resolve_grid_order(
-            hash_prefix, character=ctx.character
+            event_id, character=ctx.character
         )
     except ValueError as e:
         await ctx.reply(str(e))
@@ -111,38 +111,37 @@ async def cmd_auto_grid(ctx: CommandContext, hash_prefix: str | None = None):
     )
     await ctx.reply(
         f"[GRID] {placed} of {ranked} classified finishers from "
-        f"#{previous.id} (route {previous.race_setup.hash[:8]}) are in this event."
+        f"#{previous.id} are in this event."
     )
 
 
-async def resolve_grid_order(hash_prefix: str, character=None):
+async def resolve_grid_order(event_id: str, character=None):
     """Player unique ids of a previous event's clean finishers, best rank first.
 
-    ``hash_prefix`` is a ``RaceSetup.hash`` prefix — the ROUTE hash the event
-    embed shows, not an event id, since the club identifies a race by its route
-    and reruns the same route across heats. ``last``/``prev`` instead uses the
-    caller's own most recently finished event. Returns
+    ``event_id`` is the ``GameEvent`` id shown as ``#225`` in results and chat —
+    the handle operators and players quote at each other. ``last``/``prev``
+    instead uses the caller's own most recently finished event. Returns
     ``(unique_ids, game_event, classified_count)``; raises ValueError with a
     user-facing message when there is nothing to grid from.
     """
-    if hash_prefix.lower() in ("last", "prev"):
+    if event_id.lower() in ("last", "prev"):
         previous = await _latest_finished_event(character)
     else:
-        # Newest FINISHED event on that route (state 3). A route runs many
-        # heats, so the caller means the most recent one, which is also the one
-        # whose classification they just saw in the results.
-        previous = (
-            await GameEvent.objects.filter(
-                race_setup__hash__istartswith=hash_prefix.lower(), state=3
-            )
-            .select_related("race_setup")
-            .order_by("-last_updated")
-            .afirst()
-        )
-        if previous is None:
+        try:
+            wanted_id = int(event_id)
+        except ValueError:
             raise ValueError(
-                f"No finished event on route {hash_prefix.lower()[:8]}"
-            )
+                f"Event id must be a number (e.g. /auto_grid 225), "
+                f"not {event_id!r}"
+            ) from None
+        previous = await GameEvent.objects.select_related("race_setup").filter(
+            pk=wanted_id
+        ).afirst()
+        if previous is None:
+            raise ValueError(f"No event #{wanted_id}")
+        if previous.state != 3:
+            # Only a finished event has a final classification to grid by.
+            raise ValueError(f"Event #{wanted_id} is not finished yet")
     rows = [
         row
         async for row in GameEventCharacter.objects.filter(
@@ -153,8 +152,8 @@ async def resolve_grid_order(hash_prefix: str, character=None):
     ]
     if not rows:
         raise ValueError(
-            f"#{previous.id} ({previous.race_setup.hash[:8]}) has no classified "
-            f"finishers (every entry was disqualified or did not finish)"
+            f"Event #{previous.id} has no classified finishers "
+            f"(every entry was disqualified or did not finish)"
         )
     return [row.character.player.unique_id for row in rows], previous, len(rows)
 
@@ -162,7 +161,7 @@ async def resolve_grid_order(hash_prefix: str, character=None):
 async def _latest_finished_event(character):
     """The newest finished GameEvent the character took part in."""
     if character is None:
-        raise ValueError("No character for 'last' — use a route hash instead")
+        raise ValueError("No character for 'last' — use an event id instead")
     participant = (
         await GameEventCharacter.objects.filter(
             character=character,

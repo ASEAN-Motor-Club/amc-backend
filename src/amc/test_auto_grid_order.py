@@ -277,11 +277,13 @@ class _EventQuery:
 
     def __init__(self, event):
         self._event = event
+        self.filter_kwargs = None
 
     def select_related(self, *args, **kwargs):
         return self
 
-    def order_by(self, *args, **kwargs):
+    def filter(self, *args, **kwargs):
+        self.filter_kwargs = kwargs
         return self
 
     async def afirst(self):
@@ -304,14 +306,17 @@ class _RowQuery:
         return _aiter(self._rows)
 
 
-class RouteHashResolutionTests(IsolatedAsyncioTestCase):
-    """The hash argument addresses a ROUTE (RaceSetup.hash), not an event id."""
+class EventIdResolutionTests(IsolatedAsyncioTestCase):
+    """The argument is the GameEvent id (`#225`), not a guid and not a route."""
 
     def _patch(self, previous, rows):
-        self.ge_patch = MagicMock(side_effect=lambda *a, **k: _EventQuery(previous))
+        self.qs = _EventQuery(previous)
         self.stack = ExitStack()
         self.stack.enter_context(
-            patch("amc.commands.events.GameEvent.objects.filter", self.ge_patch)
+            patch(
+                "amc.commands.events.GameEvent.objects.select_related",
+                return_value=self.qs,
+            )
         )
         self.stack.enter_context(
             patch(
@@ -321,32 +326,35 @@ class RouteHashResolutionTests(IsolatedAsyncioTestCase):
         )
         return self.stack
 
-    async def test_prefix_selects_the_newest_finished_event_on_the_route(self):
-        previous = SimpleNamespace(
-            id=225, race_setup=SimpleNamespace(hash="8f5382fb" + "0" * 56)
-        )
+    async def test_event_id_selects_that_events_classification(self):
+        previous = SimpleNamespace(id=225, state=3)
         rows = [_finisher(333), _finisher(111)]
         with self._patch(previous, rows):
-            ids, event, ranked = await resolve_grid_order("8F5382FB")
+            ids, event, ranked = await resolve_grid_order("225")
 
         self.assertEqual(ids, [333, 111])
         self.assertIs(event, previous)
         self.assertEqual(ranked, 2)
-        # Matched against the route hash, lowercased, finished events only.
-        self.assertEqual(
-            self.ge_patch.call_args.kwargs,
-            {"race_setup__hash__istartswith": "8f5382fb", "state": 3},
-        )
+        self.assertEqual(self.qs.filter_kwargs, {"pk": 225})
 
-    async def test_unknown_route_raises_a_user_facing_message(self):
+    async def test_unknown_event_id_raises(self):
         with self._patch(None, []), self.assertRaises(ValueError) as raised:
-            await resolve_grid_order("deadbeef")
-        self.assertIn("No finished event on route deadbeef", str(raised.exception))
+            await resolve_grid_order("999")
+        self.assertIn("No event #999", str(raised.exception))
 
-    async def test_route_whose_event_had_no_classified_finishers_raises(self):
-        previous = SimpleNamespace(
-            id=225, race_setup=SimpleNamespace(hash="8f5382fb" + "0" * 56)
-        )
+    async def test_unfinished_event_raises_instead_of_gridding_stale_ranks(self):
+        previous = SimpleNamespace(id=226, state=2)
         with self._patch(previous, []), self.assertRaises(ValueError) as raised:
+            await resolve_grid_order("226")
+        self.assertIn("not finished yet", str(raised.exception))
+
+    async def test_non_numeric_argument_raises(self):
+        with self._patch(None, []), self.assertRaises(ValueError) as raised:
             await resolve_grid_order("8f5382fb")
+        self.assertIn("must be a number", str(raised.exception))
+
+    async def test_event_with_no_classified_finishers_raises(self):
+        previous = SimpleNamespace(id=225, state=3)
+        with self._patch(previous, []), self.assertRaises(ValueError) as raised:
+            await resolve_grid_order("225")
         self.assertIn("no classified finishers", str(raised.exception))
