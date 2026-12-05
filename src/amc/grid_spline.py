@@ -32,7 +32,7 @@ import gzip
 import json
 import logging
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -363,6 +363,7 @@ def compute_grid_slots(
     max_match_distance: float = DEFAULT_MATCH_DISTANCE,
     max_match_height: float = DEFAULT_MATCH_HEIGHT,
     lift: float = DEFAULT_GRID_LIFT,
+    ground_z: Callable[[float, float], float | None] | None = None,
 ) -> list[GridSlot]:
     """Place ``count`` cars in two-wide rows behind ``anchor``.
 
@@ -374,6 +375,16 @@ def compute_grid_slots(
     Road matching is XY-only, so ``max_match_height`` rejects a road that passes
     over or under the start line (a flyover) rather than laying the grid out on
     the wrong deck.
+
+    ``forward`` is the RACE direction. Rows are laid out behind the start line
+    and every car faces the road's travel direction — never the start line's own
+    vector — because a road that bends more than 90 degrees behind the line
+    stops agreeing with it.
+
+    ``ground_z`` (optional) maps world X/Y to terrain height in cm. It is used as
+    a floor so a slot can never sit under the terrain (cambered road, grid drawn
+    on the shoulder, rows extrapolated past the end of a spline). A bridge deck
+    is unaffected: the deck is above the terrain, so the maximum keeps it.
     """
     if count <= 0:
         return []
@@ -384,7 +395,6 @@ def compute_grid_slots(
     else:
         forward = (forward[0] / fwd_len, forward[1] / fwd_len, 0.0)
     pole_multiplier = 1.0 if pole_side_right else -1.0
-    reverse_yaw = 180.0 if reverse_starting_direction else 0.0
 
     match = None
     if max_match_distance > 0:
@@ -408,25 +418,37 @@ def compute_grid_slots(
             _straight_slot(
                 anchor,
                 forward,
-                initial_offset + (i // 2) * longitudinal_spacing,
+                (
+                    initial_offset + (i // 2) * longitudinal_spacing
+                )
+                * (-1.0 if reverse_starting_direction else 1.0),
                 (1.0 if i % 2 == 0 else -1.0)
                 * pole_multiplier
                 * (lateral_spacing / 2.0),
-                reverse_yaw,
                 lift,
+                ground_z,
             )
             for i in range(count)
         ]
 
     roadmap, anchor_arc = match.road, match.arc
-    # ``direction_arc`` points along *increasing* arc; the start line may point
-    # either way along the road, so walk in the sign that puts the grid behind
-    # it.
+    # ``direction_arc`` points along *increasing* arc; the race may run either
+    # way along the road, so pick the sign that agrees with ``forward``.
     direction = roadmap.direction_arc(anchor_arc)
-    arc_sign = -1.0 if _dot(direction, forward) >= 0 else 1.0
+    travel_sign = 1.0 if _dot(direction, forward) >= 0 else -1.0
+    # Heading is the road's travel direction at every row. It must NOT be
+    # re-derived against the start line's ``forward``: once the road bends more
+    # than 90 degrees behind the line the local tangent disagrees with it, and
+    # the car would be rotated 180 degrees (and the pole side swapped).
+    travel = _scale(direction, travel_sign)
+    # Step along increasing arc (``-travel_sign``) to walk BACK from the start
+    # line; ``reverse_starting_direction`` seats the grid on the other side.
+    step_sign = -travel_sign
+    if reverse_starting_direction:
+        step_sign = -step_sign
     # Distance from the centreline to the start line, kept for every row, so a
     # grid drawn on the shoulder stays on the shoulder.
-    anchor_normal = _right_of(_oriented(direction, forward))
+    anchor_normal = _right_of(travel)
     lateral_offset = _dot(_sub(anchor, roadmap.eval_arc(anchor_arc)), anchor_normal)
 
     slots: list[GridSlot] = []
@@ -435,24 +457,37 @@ def compute_grid_slots(
         side = 1.0 if i % 2 == 0 else -1.0
         back = initial_offset + row * longitudinal_spacing
 
-        centre, heading = _position_at(roadmap, anchor_arc + arc_sign * back, forward)
+        centre, heading = _position_at(
+            roadmap, anchor_arc + step_sign * back, travel_sign
+        )
         normal = _right_of(heading)
         offset = lateral_offset + side * pole_multiplier * (lateral_spacing / 2.0)
+        x = centre[0] + normal[0] * offset
+        y = centre[1] + normal[1] * offset
+        z = centre[2] + lift
+        if ground_z is not None:
+            ground = ground_z(x, y)
+            if ground is not None:
+                z = max(z, ground + lift)
         slots.append(
             GridSlot(
-                x=centre[0] + normal[0] * offset,
-                y=centre[1] + normal[1] * offset,
-                z=centre[2] + lift,
-                yaw=math.degrees(math.atan2(heading[1], heading[0])) + reverse_yaw,
+                x=x,
+                y=y,
+                z=z,
+                yaw=math.degrees(math.atan2(heading[1], heading[0])),
             )
         )
     return slots
 
 
 def _position_at(
-    road: HermiteRoad, arc: float, forward: Point
+    road: HermiteRoad, arc: float, travel_sign: float
 ) -> tuple[Point, Point]:
-    """Road point and forward-facing heading at ``arc``.
+    """Road point and travel-facing heading at ``arc``.
+
+    ``travel_sign`` is ``+1`` when the race runs along increasing arc and
+    ``-1`` when it runs the other way; the heading is the road tangent scaled by
+    it, so the car always faces the way it will drive.
 
     Past the end of an *open* road the walk continues straight along the
     tangent, so a grid longer than the last road segment still lays out
@@ -461,21 +496,16 @@ def _position_at(
     length = road.total_length
     if road.closed:
         arc = road.wrap_arc(arc)
-        return road.eval_arc(arc), _oriented(road.direction_arc(arc), forward)
+        return road.eval_arc(arc), _scale(road.direction_arc(arc), travel_sign)
     if -EPS <= arc <= length + EPS:
-        return road.eval_arc(arc), _oriented(road.direction_arc(arc), forward)
+        return road.eval_arc(arc), _scale(road.direction_arc(arc), travel_sign)
     end_arc = 0.0 if arc < 0 else length
     end_pos = road.eval_arc(end_arc)
     tangent = road.direction_arc(end_arc)  # direction of increasing arc
     return (
         _add(end_pos, _scale(tangent, arc - end_arc)),
-        _oriented(tangent, forward),
+        _scale(tangent, travel_sign),
     )
-
-
-def _oriented(direction: Point, travel: Point) -> Point:
-    """Flip ``direction`` so it points the same way as ``travel``."""
-    return direction if _dot(direction, travel) >= 0 else _scale(direction, -1.0)
 
 
 def _straight_slot(
@@ -483,11 +513,19 @@ def _straight_slot(
     forward: Point,
     back: float,
     lateral: float,
-    reverse_yaw: float,
     lift: float,
+    ground_z: Callable[[float, float], float | None] | None = None,
 ) -> GridSlot:
     right = _right_of(forward)
     x = anchor[0] - forward[0] * back + right[0] * lateral
     y = anchor[1] - forward[1] * back + right[1] * lateral
-    yaw = math.degrees(math.atan2(forward[1], forward[0])) + reverse_yaw
-    return GridSlot(x=x, y=y, z=anchor[2] + lift, yaw=yaw)
+    yaw = math.degrees(math.atan2(forward[1], forward[0]))
+    # No road to follow, so the terrain is the only height reference: the old
+    # frozen anchor Z floats the grid metres above a descending slope and
+    # buries it on a climb.
+    z = anchor[2] + lift
+    if ground_z is not None:
+        ground = ground_z(x, y)
+        if ground is not None:
+            z = ground + lift
+    return GridSlot(x=x, y=y, z=z, yaw=yaw)

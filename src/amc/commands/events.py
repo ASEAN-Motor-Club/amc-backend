@@ -102,13 +102,14 @@ async def cmd_auto_grid(ctx: CommandContext, event_id: str | None = None):
         grid_order, previous, ranked = await resolve_grid_order(
             event_id, character=ctx.character
         )
+        placed = await auto_starting_grid(
+            ctx.http_client_mod, active_event, grid_order=grid_order
+        )
     except ValueError as e:
+        # Includes "None of the ranked drivers are in this event": answer in
+        # chat instead of failing the command handler.
         await ctx.reply(str(e))
         return
-
-    placed = await auto_starting_grid(
-        ctx.http_client_mod, active_event, grid_order=grid_order
-    )
     await ctx.reply(
         f"[GRID] {placed} of {ranked} classified finishers from "
         f"#{previous.id} are in this event."
@@ -128,7 +129,8 @@ async def resolve_grid_order(event_id: str, character=None):
         previous = await _latest_finished_event(character)
     else:
         try:
-            wanted_id = int(event_id)
+            # Accept the form the embed and replies show ("Event #225").
+            wanted_id = int(str(event_id).lstrip("#"))
         except ValueError:
             raise ValueError(
                 f"Event id must be a number (e.g. /auto_grid 225), "
