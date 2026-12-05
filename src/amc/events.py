@@ -927,7 +927,14 @@ def _rotate_vector_by_quaternion(vector, quat):
     return {"X": final_x, "Y": final_y, "Z": final_z}
 
 
-async def auto_starting_grid(http_client_mod, game_event):
+async def auto_starting_grid(http_client_mod, game_event, grid_order=None):
+    """Teleport the event's players onto the starting grid.
+
+    ``grid_order`` (optional) is a list of player unique ids, best first — used
+    for "grid by previous result". Only those drivers are placed, in that order;
+    anyone else in the event keeps whatever position they already have. Returns
+    how many cars were gridded.
+    """
     async with http_client_mod.get(f"/events/{game_event.guid}") as resp:
         events = (await resp.json()).get("data", [])
 
@@ -939,6 +946,19 @@ async def auto_starting_grid(http_client_mod, game_event):
         raise Exception("Event is not in Ready state")
 
     participants = [player_info for player_info in event["Players"]]
+
+    if grid_order is not None:
+        by_player_id = {
+            str(player_info["CharacterId"]["UniqueNetId"]): player_info
+            for player_info in participants
+        }
+        participants = [
+            by_player_id[ranked_id]
+            for ranked_id in (str(player_id) for player_id in grid_order)
+            if ranked_id in by_player_id
+        ]
+        if not participants:
+            raise ValueError("None of the ranked drivers are in this event")
 
     config = {
         "lateral_spacing": game_event.race_setup.lateral_spacing,
@@ -984,6 +1004,7 @@ async def auto_starting_grid(http_client_mod, game_event):
             {"X": slot.x, "Y": slot.y, "Z": slot.z},
             {"Roll": 0, "Pitch": 0, "Yaw": slot.yaw},
         )
+    return len(slots)
 
 
 def _underground_description(tt_class, checkpoints: int, allowed: list[str]) -> str:
