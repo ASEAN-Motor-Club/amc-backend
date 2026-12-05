@@ -13,10 +13,17 @@ that path entirely.
 
 Pricing is what the pumps charge plus a 20% on-call surcharge, billed on the
 litres actually delivered, so a 40 L top-up costs 40 L of fuel and no more.
-Gasoline is 4/L and diesel 5/L in the live balance table, giving 4.8/L and
-6.0/L; the total rounds up to the next 10 so the surcharge is never rounded
-away. The fuel type is not readable from the mod's status, so tank capacity
-stands in for it: everything over 100 L in the catalogue is a diesel truck.
+The live balance table prices gasoline at 4/L, diesel at 5/L and electric at
+2/L, giving 4.8/L, 6.0/L and 2.4/L; the total rounds up to the next 10 so the
+surcharge is never rounded away.
+
+The mod's fuel status does not carry the fuel type, so it is inferred: pure
+electric vehicles are identified by their vehicle class (the four EVs in the
+0.7.20 catalogue all ship an ``Electric1Speed_01`` transmission and no engine),
+and everything else over 100 L of tank is a diesel truck or semi. An EV whose
+class cannot be read is billed as gasoline, which overcharges rather than
+undercharges; a diesel misread the same way would be undercharged, so the
+capacity rule is the fallback rather than a guess about fuel.
 
 The fee is recorded twice, because they are two different records: the ledger
 entries (player statement + treasury revenue) and the in-game wallet move. The
@@ -32,7 +39,12 @@ from typing import NamedTuple
 from django.utils.translation import gettext as _, gettext_lazy
 
 from amc.command_framework import registry, CommandContext
-from amc.mod_server import get_player_fuel, refuel_player_vehicle, transfer_money
+from amc.mod_server import (
+    get_player_fuel,
+    get_player_last_vehicle,
+    refuel_player_vehicle,
+    transfer_money,
+)
 from amc_finance.loans import get_player_bank_balance
 from amc_finance.services import (
     refund_oncall_refuel_fee,
@@ -46,14 +58,22 @@ FUEL_EPSILON = 0.5
 
 #: What the pumps charge, used as the base the surcharge is applied to.
 #:
-#: The live balance table prices gasoline at 4/L and diesel at 5/L (electric 2),
-#: but a vehicle's fuel type lives on its engine part and is not readable from
-#: the status the mod exposes, so class stands in for it: every vehicle with a
-#: tank over 100 L in the catalogue is a diesel truck or semi, everything
-#: smaller is gasoline. (Two small EVs exist; they ride the gasoline rate.)
+#: Straight from the live balance table (``FuelCostPerLiter`` 4,
+#: ``FuelCostPerLiters`` diesel 5 / electric 2).
 PUMP_PRICE_GASOLINE = 4
 PUMP_PRICE_DIESEL = 5
+PUMP_PRICE_ELECTRIC = 2
+
+#: Vehicles with a tank bigger than this are diesel trucks or machinery.
 DIESEL_ABOVE_LITRES = 100.0
+
+#: Vehicle classes that are pure electric, by class asset name.
+#:
+#: Taken from the 0.7.20 ``Vehicles`` DataTable: these four are the only rows
+#: whose default parts carry an ``Electric1Speed_01`` transmission and no
+#: engine. Re-check this list when the game adds vehicles — a new EV that is
+#: missing here is billed as gasoline (overcharged, not undercharged).
+EV_CLASS_ASSETS = frozenset({"Pulse_C", "EVan_C", "Zydro_C", "Zydro_Police_C"})
 
 #: On-call surcharge on top of the pump price.
 SURCHARGE = 1.20
@@ -81,23 +101,30 @@ class Fee(NamedTuple):
     surcharge: int  # the markup on top, which is treasury revenue
 
 
-def pump_price(capacity):
-    """Return ``(pump_price_per_litre, fuel_label)`` for a tank capacity."""
+def pump_price(capacity, fuel=None):
+    """Return ``(pump_price_per_litre, fuel_label)`` for a tank and fuel type.
+
+    ``fuel`` is an explicit fuel label (``"electric"``) when the vehicle could be
+    identified; otherwise the tank size decides, which separates the diesel
+    trucks from the cars.
+    """
+    if fuel == "electric":
+        return PUMP_PRICE_ELECTRIC, "electric"
     if capacity > DIESEL_ABOVE_LITRES:
         return PUMP_PRICE_DIESEL, "diesel"
     return PUMP_PRICE_GASOLINE, "gasoline"
 
 
-def rate_for(capacity):
-    """Return ``(billed_price_per_litre, fuel_label)`` for a tank capacity.
+def rate_for(capacity, fuel=None):
+    """Return ``(billed_price_per_litre, fuel_label)``.
 
     The billed rate already includes the on-call surcharge.
     """
-    price, label = pump_price(capacity)
+    price, label = pump_price(capacity, fuel)
     return round(price * SURCHARGE, 2), label
 
 
-def fee_for(litres, capacity):
+def fee_for(litres, capacity, fuel=None):
     """Return a :class:`Fee` for the litres actually delivered.
 
     The player pays the fuel's pump value plus the on-call surcharge, rounded up
@@ -105,14 +132,44 @@ def fee_for(litres, capacity):
     and ``surcharge`` are the pricing decomposition; billing books the whole fee
     as treasury revenue, because the fuel itself came out of the treasury.
     """
-    price, label = pump_price(capacity)
+    price, label = pump_price(capacity, fuel)
     litres = max(litres, 0)
     base = int(round(litres * price))
     fee = int(math.ceil(base * SURCHARGE / FEE_ROUNDING) * FEE_ROUNDING)
     if fee < FEE_ROUNDING:
         fee = FEE_ROUNDING
     surcharge = max(fee - base, 0)
-    return Fee(fee=fee, rate=rate_for(capacity)[0], label=label, base=base, surcharge=surcharge)
+    return Fee(
+        fee=fee,
+        rate=rate_for(capacity, fuel)[0],
+        label=label,
+        base=base,
+        surcharge=surcharge,
+    )
+
+
+def _class_asset(class_full_name):
+    """Pull the asset name out of ``/Game/Cars/Models/EVan/EVan.EVan_C``."""
+    if not class_full_name:
+        return ""
+    tail = str(class_full_name).rsplit("/", 1)[-1]
+    return tail.rsplit(".", 1)[-1]
+
+
+async def vehicle_fuel(ctx: CommandContext):
+    """Return ``"electric"`` when the player's current vehicle is an EV.
+
+    Reads the class name off the mod's minimal last-vehicle record. Any failure
+    (route missing, no vehicle, malformed payload) returns None, which leaves the
+    price to be decided by tank size alone.
+    """
+    try:
+        data = await get_player_last_vehicle(ctx.http_client_mod, ctx.character.guid)
+    except Exception:
+        logger.info("refuel: could not read the vehicle class, pricing by tank size")
+        return None
+    vehicle = (data or {}).get("vehicle") or {}
+    return "electric" if _class_asset(vehicle.get("classFullName")) in EV_CLASS_ASSETS else None
 
 
 async def _refund(ctx: CommandContext, amount: int, surcharge: int = 0):
@@ -194,7 +251,7 @@ async def cmd_refuel(ctx: CommandContext):
         )
         return
 
-    bill = fee_for(litres_needed, capacity)
+    bill = fee_for(litres_needed, capacity, await vehicle_fuel(ctx))
 
     balance = await get_player_bank_balance(ctx.character)
     if balance < bill.fee:
