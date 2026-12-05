@@ -1,7 +1,7 @@
-"""Login news popup: novelty formatting, 10 s delay, 24 h throttle.
+"""Login popup: news + upcoming-event countdown, 10 s delay, 24 h throttle.
 
-These are plain pytest-asyncio tests with everything external mocked, so they
-run in ~1 s and don't need the Postgres/Redis gate.
+Everything external (cache, mod HTTP, news/event queries) is mocked except the
+``aget_upcoming`` DB test, so this runs in a couple of seconds.
 """
 
 import asyncio
@@ -12,9 +12,15 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from django.utils import timezone
 
-from amc.commands.news import NEWS_POPUP_FOOTER, format_news_popup
-from amc.models import NewsItem
+from amc.commands.news import (
+    NEWS_POPUP_FOOTER,
+    format_countdown,
+    format_event_section,
+    format_news_popup,
+)
+from amc.models import NewsItem, ScheduledEvent
 from amc.tasks import (
+    EVENT_POPUP_HORIZON_DAYS,
     NEWS_POPUP_DELAY_SECONDS,
     NEWS_POPUP_THROTTLE_SECONDS,
     _announce_login_news,
@@ -32,6 +38,12 @@ def _item(title, hours_ago, body=""):
         body=body,
         created_at=timezone.now() - timedelta(hours=hours_ago),
     )
+
+
+def _event(name, starts_in_hours, length_hours=None):
+    start = timezone.now() + timedelta(hours=starts_in_hours)
+    end = start + timedelta(hours=length_hours) if length_hours else None
+    return SimpleNamespace(name=name, start_time=start, end_time=end)
 
 
 class TestNewsPopupFormatting:
@@ -68,13 +80,75 @@ class TestNewsPopupFormatting:
         assert format_news_popup([]) == ""
 
 
-class TestLoginNewsThrottle:
+class TestCountdown:
+    def test_days_and_hours(self):
+        assert format_countdown(timedelta(days=2, hours=5, minutes=59)) == "2d 5h"
+
+    def test_hours_and_minutes(self):
+        assert format_countdown(timedelta(hours=5, minutes=12)) == "5h 12m"
+
+    def test_minutes(self):
+        assert format_countdown(timedelta(minutes=12, seconds=30)) == "12m"
+
+    def test_under_a_minute(self):
+        assert format_countdown(timedelta(seconds=30)) == "under a minute"
+
+    def test_negative_clamps(self):
+        assert format_countdown(timedelta(minutes=-5)) == "under a minute"
+
+
+class TestEventSection:
+    def test_future_event_shows_countdown(self):
+        section = format_event_section([_event("Sunday Meet", starts_in_hours=50)])
+        assert section.startswith("<Title>Upcoming Event</>")
+        assert "<Highlight>Sunday Meet</>" in section
+        assert "<Bold>Starts in 2d 1h</>" in section
+        # Absolute start time rides along in club time (Asia/Bangkok).
+        assert "GMT+07" in section
+
+    def test_running_event_says_happening_now(self):
+        section = format_event_section(
+            [_event("Live Race", starts_in_hours=-1, length_hours=2)]
+        )
+        assert "<Bold>Happening now</>" in section
+
+    def test_started_windowless_event_is_dropped(self):
+        """A NULL end_time row is instantaneous — never 'happening now' forever."""
+        assert format_event_section([_event("Stale", starts_in_hours=-3)]) == ""
+
+    def test_multiple_events_use_plural_title(self):
+        section = format_event_section(
+            [_event("First", starts_in_hours=2), _event("Second", starts_in_hours=30)]
+        )
+        assert section.startswith("<Title>Upcoming Events</>")
+
+    def test_event_only_popup_is_self_contained(self):
+        text = format_news_popup([], [_event("Sunday Meet", starts_in_hours=5)])
+        assert text.startswith("<Title>Upcoming Event</>")
+        assert "Starts in 4h" in text
+        assert "Type /events in chat" in text
+        assert "Type /news in chat" not in text
+
+    def test_news_and_event_both_render_news_first(self):
+        text = format_news_popup([_item("News", 1)], [_event("Race", starts_in_hours=5)])
+        assert text.index("News") < text.index("Upcoming Event")
+        assert NEWS_POPUP_FOOTER in text
+
+    def test_nothing_to_say_renders_nothing(self):
+        assert format_news_popup([], []) == ""
+
+
+class TestLoginPopupTrigger:
     @pytest.mark.asyncio
     async def test_schedules_delayed_popup_and_reserves_24h_key(self):
         with (
             patch.object(
                 NewsItem, "aget_active", new_callable=AsyncMock,
                 return_value=[_item("News", 1)],
+            ),
+            patch.object(
+                ScheduledEvent, "aget_upcoming", new_callable=AsyncMock,
+                return_value=[],
             ),
             patch("amc.tasks.cache.aget", new_callable=AsyncMock, return_value=None),
             patch("amc.tasks.cache.aset", new_callable=AsyncMock) as aset,
@@ -93,11 +167,41 @@ class TestLoginNewsThrottle:
         delayed.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_upcoming_event_alone_fires_the_popup(self):
+        with (
+            patch.object(
+                NewsItem, "aget_active", new_callable=AsyncMock, return_value=[]
+            ),
+            patch.object(
+                ScheduledEvent, "aget_upcoming", new_callable=AsyncMock,
+                return_value=[_event("Sunday Meet", starts_in_hours=20)],
+            ) as upcoming,
+            patch("amc.tasks.cache.aget", new_callable=AsyncMock, return_value=None),
+            patch("amc.tasks.cache.aset", new_callable=AsyncMock) as aset,
+            patch(
+                "amc.tasks._show_news_popup_after_delay",
+                new_callable=AsyncMock,
+            ) as delayed,
+        ):
+            await _announce_login_news("client", GUID, PLAYER_ID)
+            await asyncio.sleep(0)
+
+        assert upcoming.await_args.kwargs["within_days"] == EVENT_POPUP_HORIZON_DAYS
+        assert EVENT_POPUP_HORIZON_DAYS == 3
+        aset.assert_awaited_once()
+        delayed.assert_awaited_once()
+        assert delayed.await_args.args[2]  # events handed to the sender
+
+    @pytest.mark.asyncio
     async def test_second_login_within_24h_is_silent(self):
         with (
             patch.object(
                 NewsItem, "aget_active", new_callable=AsyncMock,
                 return_value=[_item("News", 1)],
+            ),
+            patch.object(
+                ScheduledEvent, "aget_upcoming", new_callable=AsyncMock,
+                return_value=[_event("Race", starts_in_hours=5)],
             ),
             patch(
                 "amc.tasks.cache.aget", new_callable=AsyncMock, return_value=True
@@ -114,10 +218,14 @@ class TestLoginNewsThrottle:
         delayed.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_no_active_news_does_not_consume_the_window(self):
+    async def test_no_news_and_no_event_does_not_consume_the_window(self):
         with (
             patch.object(
                 NewsItem, "aget_active", new_callable=AsyncMock, return_value=[]
+            ),
+            patch.object(
+                ScheduledEvent, "aget_upcoming", new_callable=AsyncMock,
+                return_value=[],
             ),
             patch("amc.tasks.cache.aget", new_callable=AsyncMock, return_value=None),
             patch("amc.tasks.cache.aset", new_callable=AsyncMock) as aset,
@@ -134,7 +242,9 @@ class TestDelayedDelivery:
             patch("amc.tasks.asyncio.sleep", new_callable=AsyncMock) as sleep,
             patch("amc.tasks.show_popup", new_callable=AsyncMock) as show,
         ):
-            await _show_news_popup_after_delay("client", [_item("News", 1)], GUID, PLAYER_ID)
+            await _show_news_popup_after_delay(
+                "client", [_item("News", 1)], [], GUID, PLAYER_ID
+            )
 
         sleep.assert_awaited_once_with(NEWS_POPUP_DELAY_SECONDS)
         assert NEWS_POPUP_DELAY_SECONDS == 10
@@ -154,6 +264,41 @@ class TestDelayedDelivery:
             ),
             patch("amc.tasks.cache.adelete", new_callable=AsyncMock) as adelete,
         ):
-            await _show_news_popup_after_delay("client", [_item("News", 1)], GUID, PLAYER_ID)
+            await _show_news_popup_after_delay(
+                "client", [_item("News", 1)], [], GUID, PLAYER_ID
+            )
 
         adelete.assert_awaited_once_with(_news_popup_cache_key(GUID))
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_aget_upcoming_window_and_ordering():
+    """3-day horizon, plus whatever is running right now, nearest first."""
+    now = timezone.now()
+    names = ["E2E-In2d", "E2E-Out5d", "E2E-Running", "E2E-In1d"]
+    try:
+        await ScheduledEvent.objects.acreate(
+            name="E2E-In2d", start_time=now + timedelta(days=2)
+        )
+        await ScheduledEvent.objects.acreate(
+            name="E2E-Out5d", start_time=now + timedelta(days=5)
+        )
+        await ScheduledEvent.objects.acreate(
+            name="E2E-Running",
+            start_time=now - timedelta(hours=1),
+            end_time=now + timedelta(hours=1),
+        )
+        await ScheduledEvent.objects.acreate(
+            name="E2E-In1d", start_time=now + timedelta(days=1)
+        )
+
+        # Only our own rows: other suite tests write ScheduledEvents outside the
+        # pytest transaction, so an exact full-list comparison is not stable.
+        events = await ScheduledEvent.aget_upcoming(within_days=3, limit=50)
+        ours = [e.name for e in events if e.name.startswith("E2E-")]
+        assert ours == ["E2E-Running", "E2E-In1d", "E2E-In2d"]
+        # The 5-day-out row is outside the horizon entirely.
+        assert "E2E-Out5d" not in [e.name for e in events]
+    finally:
+        await ScheduledEvent.objects.filter(name__in=names).adelete()
