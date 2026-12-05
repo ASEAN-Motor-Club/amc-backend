@@ -75,6 +75,23 @@ api.add_router("/dashboard/", "amc.api.dashboard_bank_routes.dashboard_bank_rout
 # Live in-game chat (read-only history + SSE) for the player dashboard
 api.add_router("/dashboard/", "amc.api.dashboard_chat_routes.dashboard_chat_router")
 
+# Dashboard live presence probe (EP-06) and phase 00b feature routers
+api.add_router(
+    "/dashboard/", "amc.api.dashboard_presence_routes.dashboard_presence_router"
+)
+api.add_router(
+    "/dashboard/", "amc.api.dashboard_vehicles_routes.dashboard_vehicles_router"
+)
+api.add_router("/dashboard/", "amc.api.dashboard_power_routes.dashboard_power_router")
+api.add_router("/dashboard/", "amc.api.dashboard_rescue_routes.dashboard_rescue_router")
+api.add_router("/dashboard/", "amc.api.dashboard_social_routes.dashboard_social_router")
+api.add_router("/dashboard/", "amc.api.dashboard_travel_routes.dashboard_travel_router")
+api.add_router("/dashboard/", "amc.api.dashboard_events_routes.dashboard_events_router")
+api.add_router(
+    "/dashboard/", "amc.api.dashboard_settings_routes.dashboard_settings_router"
+)
+api.add_router("/dashboard/", "amc.api.dashboard_admin_routes.dashboard_admin_router")
+
 # Auction System — private balance endpoint
 api.add_router("/auction/", "amc.api.auction_routes.router")
 

@@ -17,6 +17,12 @@ from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
 from ninja import Query, Router, Schema
 
+from amc.api.dashboard_deps import (
+    CapabilitiesOut,
+    compute_capabilities,
+    require_member,
+    resolve_character,
+)
 from amc_backend.dashboard_auth import DashboardJWTBearer, DashboardUser
 
 dashboard_router = Router(tags=["dashboard"])
@@ -46,6 +52,7 @@ class MeResponse(Schema):
     verified: bool
     member: bool
     characters: list[CharacterSummary]
+    capabilities: CapabilitiesOut
 
 
 class ErrorResponse(Schema):
@@ -55,30 +62,16 @@ class ErrorResponse(Schema):
 async def _require_member(request) -> tuple[DashboardUser | None, str | None]:
     """Return (authenticated user, error code) for every dashboard handler.
 
-    The auth class already rejects a missing/invalid token with 401. A token
-    whose player no longer exists, or which predates the membership claim, is
-    rejected here so no handler can serve one player's rows to another.
+    Delegates to ``dashboard_deps.require_member`` so all dashboard routers
+    share one membership guard while keeping the local symbol used by existing
+    handlers and structural tests.
     """
-    user: DashboardUser | None = getattr(request, "auth", None)
-    if user is None or user.player is None:
-        return None, "not_linked"
-    if not user.member:
-        return None, "not_member"
-    return user, None
+    return require_member(getattr(request, "auth", None))
 
 
 async def _resolve_character_by_guid(player, character_guid: str | None):
-    """Resolve a character by GUID, or the default one when none is given.
-
-    A caller may only ever select a character that belongs to the JWT player.
-    Characters without a GUID cannot be addressed and are never selected by
-    the implicit fallback.
-    """
-    if character_guid is None:
-        return await (
-            player.characters.filter(guid__isnull=False).order_by("id").afirst()
-        )
-    return await player.characters.filter(guid=character_guid).afirst()
+    """Resolve a character by GUID, or the default one when none is given."""
+    return await resolve_character(player, character_guid)
 
 
 class CharacterContext(Schema):
@@ -126,12 +119,14 @@ async def me(request):
             "id", "guid", "name", "last_online"
         )
     ]
+    capabilities = await compute_capabilities(player)
     return {
         "player_id": player.unique_id,
         "discord_name": player.discord_name,
         "verified": player.verified,
         "member": user.member,
         "characters": characters,
+        "capabilities": capabilities,
     }
 
 
