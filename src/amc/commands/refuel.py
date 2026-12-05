@@ -32,6 +32,7 @@ their in-game bank statement, so the charge reads as a booked callout rather
 than an unexplained debit. Both are reversed if the fill does not happen.
 """
 
+import asyncio
 import logging
 import math
 from typing import NamedTuple
@@ -89,6 +90,18 @@ FEE_LABEL = "On-Call Refuel Service"
 
 #: The line shown when the fee is handed back.
 REFUND_LABEL = "Refuel Refund"
+
+#: A refuel is pumped, not granted: the tank climbs in steps so the service reads
+#: as something being performed rather than a teleport. Budget is one second per
+#: litre, clamped, written in ticks of ``PUMP_TICK_SECONDS`` — 40 L takes 40 s,
+#: a 5 L splash 10 s, a dry semi 60 s.
+PUMP_SECONDS_PER_LITRE = 1.0
+PUMP_MIN_SECONDS = 10.0
+PUMP_MAX_SECONDS = 60.0
+PUMP_TICK_SECONDS = 5.0
+
+#: Indirection so tests can drop the waiting without touching the step maths.
+_sleep = asyncio.sleep
 
 
 class Fee(NamedTuple):
@@ -148,6 +161,48 @@ def fee_for(litres, capacity, fuel=None):
     )
 
 
+def pump_seconds(litres):
+    """How long filling ``litres`` should visibly take."""
+    return min(max(litres * PUMP_SECONDS_PER_LITRE, PUMP_MIN_SECONDS), PUMP_MAX_SECONDS)
+
+
+def pump_steps(seconds):
+    """How many writes the fill is split into, one per tick."""
+    return max(1, int(math.ceil(seconds / PUMP_TICK_SECONDS)))
+
+
+async def fill_in_steps(ctx, litres, fuel_now, steps):
+    """Pour ``litres`` into the tank over ``steps`` writes, one per tick.
+
+    Each write sets an absolute target, so a missed or slow write self-corrects
+    on the next one. Returns ``(delivered, capacity, failure)`` where ``failure``
+    is None on a clean run, ``"raised"`` when the mod call blew up, or
+    ``"no_vehicle"`` when the mod stopped resolving a usable vehicle. Anything
+    already in the tank when it stops still counts as delivered — the caller
+    bills what arrived.
+    """
+    delivered = 0.0
+    capacity = None
+    for step in range(1, steps + 1):
+        target = fuel_now + litres * step / steps
+        try:
+            result = await refuel_player_vehicle(
+                ctx.http_client_mod, ctx.character.guid, value=target
+            )
+        except Exception:
+            logger.exception("refuel: mod write raised on step %s/%s", step, steps)
+            return delivered, capacity, "raised"
+        if result is None:
+            return delivered, capacity, "no_vehicle"
+        if result.get("after") is not None:
+            delivered = result["after"] - fuel_now
+        if result.get("capacity"):
+            capacity = result["capacity"]
+        if step < steps:
+            await _sleep(PUMP_TICK_SECONDS)
+    return delivered, capacity, None
+
+
 def _class_asset(class_full_name):
     """Pull the asset name out of ``/Game/Cars/Models/EVan/EVan.EVan_C``."""
     if not class_full_name:
@@ -169,7 +224,11 @@ async def vehicle_fuel(ctx: CommandContext):
         logger.info("refuel: could not read the vehicle class, pricing by tank size")
         return None
     vehicle = (data or {}).get("vehicle") or {}
-    return "electric" if _class_asset(vehicle.get("classFullName")) in EV_CLASS_ASSETS else None
+    return (
+        "electric"
+        if _class_asset(vehicle.get("classFullName")) in EV_CLASS_ASSETS
+        else None
+    )
 
 
 async def _refund(ctx: CommandContext, amount: int, surcharge: int = 0):
@@ -251,7 +310,8 @@ async def cmd_refuel(ctx: CommandContext):
         )
         return
 
-    bill = fee_for(litres_needed, capacity, await vehicle_fuel(ctx))
+    fuel = await vehicle_fuel(ctx)
+    bill = fee_for(litres_needed, capacity, fuel)
 
     balance = await get_player_bank_balance(ctx.character)
     if balance < bill.fee:
@@ -259,7 +319,9 @@ async def cmd_refuel(ctx: CommandContext):
             _(
                 "<Bold>Refuel</>\n\n<Small>Insufficient bank balance — {fee:,} required for "
                 "{litres:.1f} L at {rate}/L ({label}).</>"
-            ).format(fee=bill.fee, litres=litres_needed, rate=bill.rate, label=bill.label)
+            ).format(
+                fee=bill.fee, litres=litres_needed, rate=bill.rate, label=bill.label
+            )
         )
         return
 
@@ -280,64 +342,66 @@ async def cmd_refuel(ctx: CommandContext):
         )
         return
 
+    # The fill takes time on purpose: players read an instant top-up as a
+    # teleport, not a service. Say so up front, then pump in ticks.
+    seconds = pump_seconds(litres_needed)
+    steps = pump_steps(seconds)
+    await ctx.reply(
+        _(
+            "<Bold>Refuel Dispatched</>\n\n<Small>On-call truck is filling your "
+            "tank — {litres:.1f} L, about {seconds:.0f}s.</>"
+        ).format(litres=litres_needed, seconds=seconds)
+    )
+
     # A dead mod (timeout, connection refused, a route that is not deployed)
-    # must never leave the fee taken, so treat a raise exactly like a failure.
-    try:
-        result = await refuel_player_vehicle(ctx.http_client_mod, ctx.character.guid)
-    except Exception:
-        logger.exception("refuel: mod write raised")
-        await _refund(ctx, bill.fee, bill.fee)
-        await ctx.reply(
-            _(
-                "<Bold>Refuel</>\n\n<Small>Refuel failed — your fee has been refunded.</>"
-            )
-        )
-        return
+    # must never leave the fee taken, so a raise is treated exactly like a
+    # failure; whatever already reached the tank is billed, the rest refunded.
+    delivered, fill_capacity, failure = await fill_in_steps(
+        ctx, litres_needed, fuel_now, steps
+    )
 
-    if result is None:
-        await _refund(ctx, bill.fee, bill.fee)
-        await ctx.reply(
-            _(
-                "<Bold>Refuel</>\n\n<Small>No vehicle found to refuel — your fee has been refunded.</>"
-            )
-        )
-        return
-
-    after = result.get("after")
-    before = result.get("before")
-
-    if after is None:
-        await _refund(ctx, bill.fee, bill.fee)
-        await ctx.reply(
-            _(
-                "<Bold>Refuel</>\n\n<Small>Refuel failed — your fee has been refunded.</>"
-            )
-        )
-        return
-
-    delivered = after - before if before is not None else litres_needed
     if delivered <= FUEL_EPSILON:
         await _refund(ctx, bill.fee, bill.fee)
-        await ctx.reply(
-            _(
-                "<Bold>Tank Already Full</>\n\n<Small>Fuel: {fuel:.1f} / {cap:.1f} L. No fee charged.</>"
-            ).format(fuel=after, cap=result.get("capacity") or capacity)
-        )
+        if failure == "no_vehicle":
+            await ctx.reply(
+                _(
+                    "<Bold>Refuel</>\n\n<Small>No vehicle found to refuel — your fee has been refunded.</>"
+                )
+            )
+        elif failure is None:
+            await ctx.reply(
+                _(
+                    "<Bold>Tank Already Full</>\n\n<Small>Fuel: {fuel:.1f} / {cap:.1f} L. No fee charged.</>"
+                ).format(fuel=fuel_now, cap=capacity)
+            )
+        else:
+            await ctx.reply(
+                _(
+                    "<Bold>Refuel</>\n\n<Small>Refuel failed — your fee has been refunded.</>"
+                )
+            )
         return
 
-    # Charged on the estimate; if the tank took less than that, hand back the
-    # difference rather than billing for fuel that was not delivered.
+    # Charge for what arrived, not for what was ordered: a tank that stopped
+    # taking fuel (or a mod that died mid-fill) only pays for the litres in it.
     if delivered < litres_needed - FUEL_EPSILON:
-        due = fee_for(delivered, capacity)
+        capacity = fill_capacity or capacity
+        due = fee_for(delivered, capacity, fuel)
         if due.fee < bill.fee:
             await _refund(ctx, bill.fee - due.fee, bill.fee - due.fee)
             bill = due
 
-    await ctx.reply(
-        _(
+    if failure is None:
+        message = _(
             "<Bold>Refuelled</>\n\n<Small>{litres:.1f} L at {rate}/L ({label})\nFee: {fee:,}</>"
         ).format(litres=delivered, rate=bill.rate, label=bill.label, fee=bill.fee)
-    )
+    else:
+        message = _(
+            "<Bold>Refuelled</>\n\n<Small>{litres:.1f} L at {rate}/L ({label})\nFee: {fee:,}"
+            "\nThe truck stopped early — you were only charged for what was delivered.</>"
+        ).format(litres=delivered, rate=bill.rate, label=bill.label, fee=bill.fee)
+
+    await ctx.reply(message)
     logger.info(
         "refuel: character=%s player=%s delivered=%.1f capacity=%.1f rate=%s fee=%s surcharge=%s",
         ctx.character.guid,
