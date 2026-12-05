@@ -114,6 +114,28 @@ async def get_event_state(session, event_guid):
     return events[0] if events else None
 
 
+async def repair_player(session, character_guid, skip_fuel=False):
+    """Repair one online player's vehicle via the mod's ``POST /repair``.
+
+    Zeroes every damaged part slot and fills the tank (parts only when
+    ``skip_fuel`` is set). Returns ``(status, payload)`` so the caller can
+    tell the branches apart instead of raising: 200 = repaired, 404 = route
+    absent on this mod build or player gone, 409 = nothing usable to repair
+    (``{"error": "no_vehicle"}``). Transport failures still raise — callers
+    decide how to degrade.
+    """
+    await _write_limiter.acquire()
+    body = {"CharacterGuid": str(character_guid)}
+    if skip_fuel:
+        body["skipFuel"] = True
+    async with session.post("/repair", json=body) as resp:
+        try:
+            payload = await resp.json()
+        except Exception:  # noqa: BLE001 — non-JSON error body (proxy/404 page)
+            payload = None
+        return resp.status, payload
+
+
 async def transfer_exp(session, player_id, level_type, exp, message=""):
     """Grant experience points to a player.
 
