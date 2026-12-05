@@ -97,48 +97,54 @@ async def register_player_deposit(
     )
 
 
+def _register_player_withdrawal_sync(amount, character, description):
+    with transaction.atomic():
+        account, _ = Account.objects.select_for_update().get_or_create(
+            account_type=Account.AccountType.LIABILITY,
+            book=Account.Book.BANK,
+            character=character,
+            defaults={
+                "name": "Checking Account",
+            },
+        )
+        bank_vault, _ = Account.objects.get_or_create(
+            account_type=Account.AccountType.ASSET,
+            book=Account.Book.BANK,
+            character=None,
+            defaults={
+                "name": "Bank Vault",
+            },
+        )
+        if amount > account.balance:
+            raise ValueError("Unable to withdraw more than balance")
+
+        return create_journal_entry(
+            timezone.now(),
+            description,
+            character,
+            [
+                {
+                    "account": account,
+                    "debit": amount,
+                    "credit": 0,
+                },
+                {
+                    "account": bank_vault,
+                    "debit": 0,
+                    "credit": amount,
+                },
+            ],
+        )
+
+
 async def register_player_withdrawal(
     amount, character, player, description="Player Withdrawal"
 ):
     if amount <= 0:
         raise ValueError("Withdrawal amount must be positive")
-    account, _ = await Account.objects.aget_or_create(
-        account_type=Account.AccountType.LIABILITY,
-        book=Account.Book.BANK,
-        character=character,
-        defaults={
-            "name": "Checking Account",
-        },
-    )
-
-    bank_vault, _ = await Account.objects.aget_or_create(
-        account_type=Account.AccountType.ASSET,
-        book=Account.Book.BANK,
-        character=None,
-        defaults={
-            "name": "Bank Vault",
-        },
-    )
-    if amount > account.balance:
-        raise ValueError("Unable to withdraw more than balance")
-
-    return await sync_to_async(create_journal_entry)(
-        timezone.now(),
-        description,
-        character,
-        [
-            {
-                "account": account,
-                "debit": amount,
-                "credit": 0,
-            },
-            {
-                "account": bank_vault,
-                "debit": 0,
-                "credit": amount,
-            },
-        ],
-    )
+    return await sync_to_async(
+        _register_player_withdrawal_sync, thread_sensitive=True
+    )(amount, character, description)
 
 
 async def register_player_teleport_fee(
