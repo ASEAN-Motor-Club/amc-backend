@@ -11,13 +11,13 @@ from amc.commands.refuel import FEE_LABEL, REFUND_LABEL, fee_for, rate_for
 PLAYER_ID = "76561198000000000"
 
 
-def make_ctx():
+def make_ctx(rp_mode=False):
     ctx = MagicMock(spec=CommandContext)
     ctx.reply = AsyncMock()
     ctx.announce = AsyncMock()
     ctx.player = SimpleNamespace(unique_id=int(PLAYER_ID))
     ctx.character = SimpleNamespace(
-        guid="ABCDEF0123456789ABCDEF0123456789", name="Tester"
+        guid="ABCDEF0123456789ABCDEF0123456789", name="Tester", rp_mode=rp_mode
     )
     ctx.player_info = {}
     ctx.http_client_mod = MagicMock()
@@ -520,6 +520,28 @@ async def test_refuel_bills_only_what_was_delivered_when_the_pump_dies_midway():
     assert refund.await_args.args[0] == 100  # 20 L arrived: 100 was due, 100 back
     assert "Fee: 100" in replies(ctx)[-1]
     assert "stopped early" in replies(ctx)[-1]
+
+
+@pytest.mark.asyncio
+async def test_refuel_is_refused_in_rp_mode():
+    ctx = make_ctx(rp_mode=True)
+    p = harness((10.0, 50.0), fill_result={"before": 10.0, "after": 50.0, "capacity": 50.0})
+
+    with p["state"] as state, p["balance"] as balance, p["ledger_charge"] as charge, p[
+        "ledger_refund"
+    ] as refund, p["transfer"] as transfer, p["fill"] as fill:
+        from amc.commands.refuel import cmd_refuel
+
+        await cmd_refuel(ctx)
+
+    # Refused before anything is read, charged, or written.
+    state.assert_not_awaited()
+    balance.assert_not_awaited()
+    charge.assert_not_awaited()
+    refund.assert_not_awaited()
+    transfer.assert_not_awaited()
+    fill.assert_not_awaited()
+    assert "RP mode" in replies(ctx)[-1]
 
 
 @pytest.mark.asyncio
