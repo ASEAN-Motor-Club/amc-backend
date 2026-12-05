@@ -44,5 +44,7 @@ class ActiveRoleCog(commands.Cog):
         await interaction.followup.send(
             f"✅ Active sync done — added **{summary['added']}**, "
             f"removed **{summary['removed']}**, "
-            f"missing from guild: {summary['missing']}."
+            f"missing from guild: {summary['missing']} "
+            f"({summary.get('logins', 0)} players active in game, "
+            f"{summary.get('chatters', 0)} chatters in Discord)."
         )
