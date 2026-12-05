@@ -23,6 +23,7 @@ from amc.config import (
 )
 from amc.game_server import announce
 from amc.grid_spline import compute_grid_slots, load_roads
+from amc.heightmap import terrain_z_cm
 from amc.mod_server import (
     send_message_as_player,
     show_popup,
@@ -654,7 +655,6 @@ def create_event_embed(game_event):
             participant_list_str += f"{participant_line}\n"
         except Exception as e:
             print(f"Failed to display participant: {e}")
-            pass
 
     embed.add_field(
         name="👥 Participants", value=participant_list_str.strip(), inline=False
@@ -927,6 +927,47 @@ def _rotate_vector_by_quaternion(vector, quat):
     return {"X": final_x, "Y": final_y, "Z": final_z}
 
 
+# Below this the waypoint pair says nothing about travel direction (a start and
+# first checkpoint drawn on top of each other).
+MIN_ROUTE_DIRECTION_CM = 200.0
+
+
+def _race_direction(waypoints, start_quat):
+    """World-space direction the race travels away from the start line.
+
+    Waypoint 0 is the start line and waypoint 1 the next checkpoint, in race
+    order — the same ordering the game itself uses for ``SectionIndex``
+    progress. The start line's own ``Rotation`` is NOT reliable for this: across
+    the staging race setups it disagrees with the waypoint order on ~44% of
+    routes (the stored quaternion often points back along the drawn spline), so
+    trusting it lays the grid out ahead of the line with every car facing the
+    wrong way.
+
+    Falls back to the quaternion when the setup has fewer than two waypoints or
+    they sit closer together than :data:`MIN_ROUTE_DIRECTION_CM`.
+    """
+    quat_forward = _rotate_vector_by_quaternion({"X": -1, "Y": 0, "Z": 0}, start_quat)
+    if len(waypoints or []) >= 2:
+        start, nxt = waypoints[0].get("Location"), waypoints[1].get("Location")
+        if start and nxt:
+            dx, dy = nxt["X"] - start["X"], nxt["Y"] - start["Y"]
+            length = math.hypot(dx, dy)
+            if length >= MIN_ROUTE_DIRECTION_CM:
+                direction = {"X": dx / length, "Y": dy / length, "Z": 0.0}
+                dot = (
+                    quat_forward["X"] * direction["X"]
+                    + quat_forward["Y"] * direction["Y"]
+                )
+                if dot < 0:
+                    logger.info(
+                        "start-line rotation points %.0f deg off the route; "
+                        "using the waypoint direction",
+                        math.degrees(math.acos(max(-1.0, min(1.0, dot)))),
+                    )
+                return direction
+    return quat_forward
+
+
 async def auto_starting_grid(http_client_mod, game_event, grid_order=None):
     """Teleport the event's players onto the starting grid.
 
@@ -978,9 +1019,7 @@ async def auto_starting_grid(http_client_mod, game_event, grid_order=None):
     # The grid follows the road the start line sits on, so cars stay on the
     # centreline through a curved start section instead of stacking in a
     # straight line off the road.
-    forward_vec = _rotate_vector_by_quaternion(
-        {"X": -1, "Y": 0, "Z": 0}, start_quat
-    )
+    forward_vec = _race_direction(game_event.race_setup.waypoints, start_quat)
     roads = await asyncio.to_thread(load_roads)
     slots = compute_grid_slots(
         (start_pos["X"], start_pos["Y"], start_pos["Z"]),
@@ -994,6 +1033,7 @@ async def auto_starting_grid(http_client_mod, game_event, grid_order=None):
             config.get("reverse_starting_direction", False)
         ),
         roads=roads,
+        ground_z=terrain_z_cm,
     )
 
     for player_info, slot in zip(participants, slots):

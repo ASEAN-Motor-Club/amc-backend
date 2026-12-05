@@ -1,5 +1,6 @@
 """Tests for grid placement along the road splines (``amc.grid_spline``)."""
 
+import itertools
 import math
 from unittest import TestCase
 
@@ -48,6 +49,7 @@ def grid(
     pole_side_right=True,
     reverse_starting_direction=False,
     max_match_height=1000.0,
+    ground_z=None,
 ):
     return compute_grid_slots(
         anchor,
@@ -60,6 +62,7 @@ def grid(
         reverse_starting_direction=reverse_starting_direction,
         max_match_height=max_match_height,
         roads=(road,),
+        ground_z=ground_z,
     )
 
 
@@ -84,7 +87,13 @@ class StraightRoadGridTests(TestCase):
         self.assertEqual([round(s.x) for s in slots], [51_000, 51_000])
         self.assertEqual([round(abs(s.yaw)) for s in slots], [180, 180])
 
-    def test_reverse_starting_direction_flips_facing_not_position(self):
+    def test_reverse_starting_direction_seats_the_grid_on_the_other_side(self):
+        """The flag moves the grid, it does not turn the cars around.
+
+        ``reverse_starting_direction`` is documented as "the starting grid will
+        be on the opposite side of the starting line" — so the rows go in front
+        of the line and the cars still face the way they will drive.
+        """
         road = linear_road([(0.0, 0.0, 0.0), (STRAIGHT, 0.0, 0.0)])
         slots = grid(
             road,
@@ -93,8 +102,8 @@ class StraightRoadGridTests(TestCase):
             count=2,
             reverse_starting_direction=True,
         )
-        self.assertEqual([round(s.x) for s in slots], [49_000, 49_000])
-        self.assertEqual([round(abs(s.yaw)) for s in slots], [180, 180])
+        self.assertEqual([round(s.x) for s in slots], [51_000, 51_000])
+        self.assertEqual([round(s.yaw) for s in slots], [0, 0])
 
     def test_offset_start_line_keeps_its_lateral_offset(self):
         road = linear_road([(0.0, 0.0, 0.0), (STRAIGHT, 0.0, 0.0)])
@@ -210,3 +219,94 @@ class ShippedDatasetTests(TestCase):
         assert match is not None
         self.assertLess(match.distance, 100.0)
         self.assertTrue(match.road.label)
+
+
+class HairpinFacingTests(TestCase):
+    """Header must follow the road's travel direction, not the start vector.
+
+    Once the road behind the start line bends past 90 degrees, the local tangent
+    no longer agrees with the start line's own forward vector. Comparing the two
+    (the pre-fix behaviour) flips the car 180 degrees and swaps the pole side.
+    """
+
+    def _assert_every_car_faces_travel(self, road, anchor_arc, count):
+        anchor = road.eval_arc(anchor_arc)
+        forward = road.direction_arc(anchor_arc)
+        slots = grid(road, anchor, forward, count=count, longitudinal_spacing=1000.0)
+        for slot in slots:
+            heading = (
+                math.cos(math.radians(slot.yaw)),
+                math.sin(math.radians(slot.yaw)),
+            )
+            arc, _ = road.nearest_arc((slot.x, slot.y, slot.z))
+            tangent = road.direction_arc(arc)
+            forward_dot = heading[0] * tangent[0] + heading[1] * tangent[1]
+            self.assertGreater(
+                forward_dot,
+                0.9,
+                f"row car at ({slot.x:.0f}, {slot.y:.0f}) faces {slot.yaw:.0f} deg, "
+                f"away from the road's travel direction",
+            )
+        return slots
+
+    def test_grid_wrapping_a_tight_loop_still_faces_travel(self):
+        # circumference ~6.3 km with 10 rows of 1 km: the grid wraps more than
+        # half way round, where the tangent is opposite the start forward.
+        road = circle_road(radius=1000.0, step_deg=10.0)
+        self._assert_every_car_faces_travel(road, 0.0, count=20)
+
+    def test_rows_keep_a_continuous_heading_through_a_uturn(self):
+        road = circle_road(radius=1000.0, step_deg=10.0)
+        slots = self._assert_every_car_faces_travel(road, 0.0, count=20)
+        for previous, current in itertools.pairwise(slots):
+            delta = (current.yaw - previous.yaw + 180.0) % 360.0 - 180.0
+            self.assertLess(abs(delta), 90.0)
+
+
+class GroundFloorTests(TestCase):
+    """Slots are floored on the terrain, but a bridge deck stays put."""
+
+    def test_cambered_road_never_spawns_underground(self):
+        road = linear_road([(0.0, 0.0, 0.0), (STRAIGHT, 0.0, 0.0)])
+        slots = grid(
+            road,
+            (50_000.0, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            count=4,
+            # terrain 500 cm higher than the centreline the slots follow
+            ground_z=lambda x, y: 500.0,
+        )
+        self.assertEqual([round(s.z) for s in slots], [520, 520, 520, 520])
+
+    def test_bridge_deck_is_not_dragged_down_to_the_terrain(self):
+        road = linear_road([(0.0, 0.0, 5000.0), (STRAIGHT, 0.0, 5000.0)])
+        slots = grid(
+            road,
+            (50_000.0, 0.0, 5000.0),
+            (1.0, 0.0, 0.0),
+            count=2,
+            ground_z=lambda x, y: 0.0,
+        )
+        self.assertEqual([round(s.z) for s in slots], [5020, 5020])
+
+    def test_straight_fallback_follows_the_terrain_instead_of_the_anchor(self):
+        road = linear_road([(0.0, 0.0, 0.0), (STRAIGHT, 0.0, 0.0)])
+        slots = grid(
+            road,
+            (10_000_000.0, 10_000_000.0, 100.0),
+            (0.0, 1.0, 0.0),
+            count=2,
+            ground_z=lambda x, y: 1400.0,
+        )
+        self.assertEqual([round(s.z) for s in slots], [1420, 1420])
+
+    def test_missing_terrain_leaves_the_height_alone(self):
+        road = linear_road([(0.0, 0.0, 0.0), (STRAIGHT, 0.0, 0.0)])
+        slots = grid(
+            road,
+            (50_000.0, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            count=2,
+            ground_z=lambda x, y: None,
+        )
+        self.assertEqual([round(s.z) for s in slots], [20, 20])

@@ -2,7 +2,7 @@
 
 from contextlib import ExitStack
 from types import SimpleNamespace
-from unittest import IsolatedAsyncioTestCase
+from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from amc.commands.events import (
@@ -10,6 +10,7 @@ from amc.commands.events import (
     cmd_auto_grid,
     resolve_grid_order,
 )
+from amc.events import _race_direction
 from amc.events import auto_starting_grid
 
 
@@ -217,6 +218,46 @@ class AutoGridCommandTests(IsolatedAsyncioTestCase):
         self.assertIsNone(grid.await_args.kwargs.get("grid_order"))
         ctx.reply.assert_not_awaited()
 
+    async def test_hash_prefixed_id_is_accepted(self):
+        """The embed shows `Event #225`, so `#225` must work too."""
+        ctx = self._ctx()
+        previous = MagicMock()
+        previous.id = 225
+        with (
+            self._stack(MagicMock()),
+            patch(
+                "amc.commands.events.resolve_grid_order",
+                new=AsyncMock(return_value=([333], previous, 1)),
+            ) as resolve,
+            patch(
+                "amc.commands.events.auto_starting_grid",
+                new=AsyncMock(return_value=1),
+            ),
+        ):
+            await cmd_auto_grid(ctx, "#225")
+
+        assert resolve.await_args is not None
+        self.assertEqual(resolve.await_args.args[0], "#225")
+
+    async def test_nobody_ranked_present_replies_instead_of_raising(self):
+        ctx = self._ctx()
+        with (
+            self._stack(MagicMock()),
+            patch(
+                "amc.commands.events.resolve_grid_order",
+                new=AsyncMock(return_value=([333], MagicMock(id=225), 1)),
+            ),
+            patch(
+                "amc.commands.events.auto_starting_grid",
+                new=AsyncMock(
+                    side_effect=ValueError("None of the ranked drivers are in this event")
+                ),
+            ),
+        ):
+            await cmd_auto_grid(ctx, "225")
+
+        self.assertIn("None of the ranked drivers", ctx.reply.await_args.args[0])
+
     async def test_not_in_an_event_replies_without_gridding(self):
         ctx = self._ctx()
         with (
@@ -337,6 +378,14 @@ class EventIdResolutionTests(IsolatedAsyncioTestCase):
         self.assertEqual(ranked, 2)
         self.assertEqual(self.qs.filter_kwargs, {"pk": 225})
 
+    async def test_hash_prefixed_id_still_resolves(self):
+        previous = SimpleNamespace(id=225, state=3)
+        with self._patch(previous, [_finisher(333)]):
+            ids, _event, _ranked = await resolve_grid_order("#225")
+
+        self.assertEqual(ids, [333])
+        self.assertEqual(self.qs.filter_kwargs, {"pk": 225})
+
     async def test_unknown_event_id_raises(self):
         with self._patch(None, []), self.assertRaises(ValueError) as raised:
             await resolve_grid_order("999")
@@ -358,3 +407,41 @@ class EventIdResolutionTests(IsolatedAsyncioTestCase):
         with self._patch(previous, []), self.assertRaises(ValueError) as raised:
             await resolve_grid_order("225")
         self.assertIn("no classified finishers", str(raised.exception))
+
+
+IDENTITY_QUAT = {"X": 0.0, "Y": 0.0, "Z": 0.0, "W": 1.0}
+
+
+def waypoint(x, y, z=0.0):
+    return {"Location": {"X": x, "Y": y, "Z": z}, "Rotation": IDENTITY_QUAT}
+
+
+class RaceDirectionTests(TestCase):
+    """Travel direction comes from the waypoint ORDER, not the start rotation.
+
+    Across the staging race setups the start line's stored rotation disagrees
+    with waypoint 0 -> 1 on ~44% of routes; trusting it lays the grid out in
+    front of the line with every car facing backwards.
+    """
+
+    def test_waypoint_order_beats_a_contradicting_rotation(self):
+        # identity quaternion: -X forward, but the route heads +X
+        direction = _race_direction([waypoint(0, 0), waypoint(5000, 0)], IDENTITY_QUAT)
+        self.assertAlmostEqual(direction["X"], 1.0, places=6)
+        self.assertAlmostEqual(direction["Y"], 0.0, places=6)
+
+    def test_rotation_is_used_when_waypoints_agree(self):
+        direction = _race_direction([waypoint(0, 0), waypoint(-5000, 0)], IDENTITY_QUAT)
+        self.assertAlmostEqual(direction["X"], -1.0, places=6)
+
+    def test_single_waypoint_falls_back_to_the_rotation(self):
+        direction = _race_direction([waypoint(0, 0)], IDENTITY_QUAT)
+        self.assertAlmostEqual(direction["X"], -1.0, places=6)
+
+    def test_coincident_waypoints_fall_back_to_the_rotation(self):
+        direction = _race_direction([waypoint(0, 0), waypoint(50, 0)], IDENTITY_QUAT)
+        self.assertAlmostEqual(direction["X"], -1.0, places=6)
+
+    def test_no_race_setup_waypoints_falls_back_to_the_rotation(self):
+        direction = _race_direction([], IDENTITY_QUAT)
+        self.assertAlmostEqual(direction["X"], -1.0, places=6)
