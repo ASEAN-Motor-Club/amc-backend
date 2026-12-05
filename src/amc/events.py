@@ -672,7 +672,7 @@ def create_event_embed(game_event):
             state_str = "Not Ready"
         case _:
             state_str = "Unknown"
-    embed.set_footer(text=f"Status: {state_str} • Route: {race_setup.hash[:8]}")
+    embed.set_footer(text=f"Status: {state_str} • Event #{game_event.id}")
 
     return embed
 
