@@ -16,8 +16,10 @@ Covers:
 
 from __future__ import annotations
 
-import importlib
+import ast
+from contextlib import contextmanager
 from datetime import timedelta
+from pathlib import Path
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
@@ -132,6 +134,36 @@ _STUB_ROUTERS = [
 ]
 
 
+_STUB_ROUTER_PATHS = [
+    "amc.api.dashboard_presence_routes.dashboard_presence_router",
+    "amc.api.dashboard_vehicles_routes.dashboard_vehicles_router",
+    "amc.api.dashboard_power_routes.dashboard_power_router",
+    "amc.api.dashboard_rescue_routes.dashboard_rescue_router",
+    "amc.api.dashboard_social_routes.dashboard_social_router",
+    "amc.api.dashboard_travel_routes.dashboard_travel_router",
+    "amc.api.dashboard_events_routes.dashboard_events_router",
+    "amc.api.dashboard_settings_routes.dashboard_settings_router",
+    "amc.api.dashboard_admin_routes.dashboard_admin_router",
+]
+
+API_MODULE_PATH = Path(__file__).resolve().parents[2] / "amc_backend" / "api.py"
+
+
+@contextmanager
+def _isolated_router(router):
+    """Restore router.api after TestAsyncClient attaches a throwaway NinjaAPI.
+
+    Without restoring ``router.api``, later tests that import ``amc_backend.urls``
+    (e.g. Django admin ``reverse()`` calls) fail with ``ConfigError: Router has
+    already been attached to API``.
+    """
+    prev_api = getattr(router, "api", None)
+    try:
+        yield TestAsyncClient(router)
+    finally:
+        router.api = prev_api
+
+
 async def _call(client: TestAsyncClient, method: str, path: str, headers: dict | None = None):
     fn = getattr(client, method)
     kwargs: dict[str, Any] = {}
@@ -151,12 +183,28 @@ def test_every_stub_router_operation_is_covered_by_contract_table():
 
 
 def test_stub_routers_are_mounted_on_api():
-    """Verify api.py mounts presence + all 8 stub routers without error."""
-    api_mod = importlib.import_module("amc_backend.api")
-    mounted = {router for _, router in api_mod.api._routers}
-    assert dashboard_presence_routes.dashboard_presence_router in mounted
-    for router in _STUB_ROUTERS:
-        assert router in mounted
+    """Verify api.py mounts presence + all 8 stub routers structurally via AST.
+
+    Parses ``src/amc_backend/api.py`` without importing it so we never trigger
+    double-attachment against routers used by other tests' ``TestClient``s.
+    """
+    tree = ast.parse(API_MODULE_PATH.read_text())
+    mounted: set[tuple[str, str]] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "add_router"
+            and len(node.args) >= 2
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[1], ast.Constant)
+            and isinstance(node.args[0].value, str)
+            and isinstance(node.args[1].value, str)
+        ):
+            mounted.add((node.args[0].value, node.args[1].value))
+
+    for dotted_path in _STUB_ROUTER_PATHS:
+        assert ("/dashboard/", dotted_path) in mounted, f"{dotted_path} not mounted in api.py"
 
 
 @pytest.mark.parametrize(
@@ -168,125 +216,144 @@ def test_stub_routers_are_mounted_on_api():
 @pytest.mark.django_db
 async def test_stub_auth_and_501_contract(router, method, path, endpoint_id, gate):
     """SEC-00b-1..3: 401 unauth -> 403 not_member -> 404 admin -> 501 authorised."""
-    client = TestAsyncClient(router)
     fixtures = DashboardFixtures()
-    try:
-        # 1. No token -> 401 (never 501)
-        resp_unauth = await _call(client, method, path)
-        assert resp_unauth.status_code == 401
+    with _isolated_router(router) as client:
+        try:
+            # 1. No token -> 401 (never 501)
+            resp_unauth = await _call(client, method, path)
+            assert resp_unauth.status_code == 401
 
-        # 2. Linked non-member -> 403 not_member (never 501)
-        member_player = await fixtures.make_member(character_names=["MemberOne"])
-        non_member_token = signed_token(member_player, member=False)
-        resp_non_member = await _call(
-            client, method, path, headers={"Authorization": f"Bearer {non_member_token}"}
-        )
-        assert resp_non_member.status_code == 403
-        assert resp_non_member.json() == {"error": "not_member"}
-
-        # 3. Authorised non-admin member
-        member_token = signed_token(member_player, member=True)
-        resp_member = await _call(
-            client, method, path, headers={"Authorization": f"Bearer {member_token}"}
-        )
-        if gate == "admin":
-            assert resp_member.status_code == 404
-        elif gate in ("police_or_admin", "event_staff"):
-            assert resp_member.status_code == 403
-            assert resp_member.json() == {"error": "forbidden"}
-        else:
-            assert resp_member.status_code == 501
-            assert resp_member.json() == {
-                "error": "not_implemented",
-                "endpoint": endpoint_id,
-            }
-
-        # 4. Admin member satisfies all gates -> 501 not_implemented
-        if gate != "member":
-            await Player.objects.filter(pk=member_player.pk).aupdate(adminstrator=True)
-            resp_admin = await _call(
-                client, method, path, headers={"Authorization": f"Bearer {member_token}"}
+            # 2. Linked non-member -> 403 not_member (never 501)
+            member_player = await fixtures.make_member(character_names=["MemberOne"])
+            non_member_token = signed_token(member_player, member=False)
+            resp_non_member = await _call(
+                client,
+                method,
+                path,
+                headers={"Authorization": f"Bearer {non_member_token}"},
             )
-            assert resp_admin.status_code == 501
-            assert resp_admin.json() == {
-                "error": "not_implemented",
-                "endpoint": endpoint_id,
-            }
-    finally:
-        await fixtures.cleanup()
+            assert resp_non_member.status_code == 403
+            assert resp_non_member.json() == {"error": "not_member"}
+
+            # 3. Authorised non-admin member
+            member_token = signed_token(member_player, member=True)
+            resp_member = await _call(
+                client,
+                method,
+                path,
+                headers={"Authorization": f"Bearer {member_token}"},
+            )
+            if gate == "admin":
+                assert resp_member.status_code == 404
+            elif gate in ("police_or_admin", "event_staff"):
+                assert resp_member.status_code == 403
+                assert resp_member.json() == {"error": "forbidden"}
+            else:
+                assert resp_member.status_code == 501
+                assert resp_member.json() == {
+                    "error": "not_implemented",
+                    "endpoint": endpoint_id,
+                }
+
+            # 4. Admin member satisfies all gates -> 501 not_implemented
+            if gate != "member":
+                await Player.objects.filter(pk=member_player.pk).aupdate(
+                    adminstrator=True
+                )
+                resp_admin = await _call(
+                    client,
+                    method,
+                    path,
+                    headers={"Authorization": f"Bearer {member_token}"},
+                )
+                assert resp_admin.status_code == 501
+                assert resp_admin.json() == {
+                    "error": "not_implemented",
+                    "endpoint": endpoint_id,
+                }
+        finally:
+            await fixtures.cleanup()
 
 
 @pytest.mark.asyncio
 @pytest.mark.django_db
 async def test_presence_endpoint_live_degraded_and_cached():
     """EP-06: auth gates, live roster read, graceful 200 online:null, 15s cache."""
-    client = TestAsyncClient(dashboard_presence_routes.dashboard_presence_router)
     fixtures = DashboardFixtures()
     dashboard_presence_routes.clear_presence_cache()
-    try:
-        # 401 without token
-        resp_401 = await cast(Any, client.get("/presence"))
-        assert resp_401.status_code == 401
+    with _isolated_router(
+        dashboard_presence_routes.dashboard_presence_router
+    ) as client:
+        try:
+            # 401 without token
+            resp_401 = await cast(Any, client.get("/presence"))
+            assert resp_401.status_code == 401
 
-        player = await fixtures.make_member(character_names=["DriverOne"])
-        character = await player.characters.afirst()
-        assert character is not None
+            player = await fixtures.make_member(character_names=["DriverOne"])
+            character = await player.characters.afirst()
+            assert character is not None
 
-        # 403 for non-member
-        bad_token = signed_token(player, member=False)
-        resp_403 = await cast(
-            Any,
-            client.get("/presence", headers={"Authorization": f"Bearer {bad_token}"}),
-        )
-        assert resp_403.status_code == 403
-        assert resp_403.json() == {"error": "not_member"}
+            # 403 for non-member
+            bad_token = signed_token(player, member=False)
+            resp_403 = await cast(
+                Any,
+                client.get(
+                    "/presence", headers={"Authorization": f"Bearer {bad_token}"}
+                ),
+            )
+            assert resp_403.status_code == 403
+            assert resp_403.json() == {"error": "not_member"}
 
-        token = signed_token(player, member=True)
-        headers = {"Authorization": f"Bearer {token}"}
+            token = signed_token(player, member=True)
+            headers = {"Authorization": f"Bearer {token}"}
 
-        # Online roster hit + cache verification
-        roster_mock = AsyncMock(
-            return_value=[
-                {
-                    "CharacterGuid": character.guid,
-                    "VehicleKey": "Stinger",
-                    "bAFK": False,
-                }
-            ]
-        )
-        with patch.object(dashboard_presence_routes, "_fetch_mod_roster", roster_mock):
-            resp1 = await cast(Any, client.get("/presence", headers=headers))
-            assert resp1.status_code == 200
-            data1 = resp1.json()
-            assert data1["online"] is True
-            assert data1["character_guid_present"] is True
-            assert data1["vehicle_present"] is True
-            assert data1["on_duty"] is False
-            assert data1["afk"] is False
-            assert data1["checked_at"] is not None
+            # Online roster hit + cache verification
+            roster_mock = AsyncMock(
+                return_value=[
+                    {
+                        "CharacterGuid": character.guid,
+                        "VehicleKey": "Stinger",
+                        "bAFK": False,
+                    }
+                ]
+            )
+            with patch.object(
+                dashboard_presence_routes, "_fetch_mod_roster", roster_mock
+            ):
+                resp1 = await cast(Any, client.get("/presence", headers=headers))
+                assert resp1.status_code == 200
+                data1 = resp1.json()
+                assert data1["online"] is True
+                assert data1["character_guid_present"] is True
+                assert data1["vehicle_present"] is True
+                assert data1["on_duty"] is False
+                assert data1["afk"] is False
+                assert data1["checked_at"] is not None
 
-            # Second call within 15s hits cache
-            resp2 = await cast(Any, client.get("/presence", headers=headers))
-            assert resp2.status_code == 200
-            assert roster_mock.await_count == 1
+                # Second call within 15s hits cache
+                resp2 = await cast(Any, client.get("/presence", headers=headers))
+                assert resp2.status_code == 200
+                assert roster_mock.await_count == 1
 
-        # Mod unreachable -> HTTP 200 with online: null
-        dashboard_presence_routes.clear_presence_cache()
-        with patch.object(
-            dashboard_presence_routes,
-            "_fetch_mod_roster",
-            AsyncMock(return_value=None),
-        ):
-            resp_degraded = await cast(Any, client.get("/presence", headers=headers))
-            assert resp_degraded.status_code == 200
-            degraded = resp_degraded.json()
-            assert degraded["online"] is None
-            assert degraded["character_guid_present"] is None
-            assert degraded["vehicle_present"] is None
-            assert degraded["afk"] is None
-    finally:
-        dashboard_presence_routes.clear_presence_cache()
-        await fixtures.cleanup()
+            # Mod unreachable -> HTTP 200 with online: null
+            dashboard_presence_routes.clear_presence_cache()
+            with patch.object(
+                dashboard_presence_routes,
+                "_fetch_mod_roster",
+                AsyncMock(return_value=None),
+            ):
+                resp_degraded = await cast(
+                    Any, client.get("/presence", headers=headers)
+                )
+                assert resp_degraded.status_code == 200
+                degraded = resp_degraded.json()
+                assert degraded["online"] is None
+                assert degraded["character_guid_present"] is None
+                assert degraded["vehicle_present"] is None
+                assert degraded["afk"] is None
+        finally:
+            dashboard_presence_routes.clear_presence_cache()
+            await fixtures.cleanup()
 
 
 @pytest.mark.asyncio
@@ -331,13 +398,13 @@ async def test_compute_capabilities_and_me_endpoint():
         }
 
         # /me exposes live capabilities
-        me_client = TestAsyncClient(dashboard_routes.dashboard_router)
-        token = signed_token(player, member=True)
-        resp = await cast(
-            Any, me_client.get("/me", headers={"Authorization": f"Bearer {token}"})
-        )
-        assert resp.status_code == 200
-        assert resp.json()["capabilities"] == caps_active
+        with _isolated_router(dashboard_routes.dashboard_router) as me_client:
+            token = signed_token(player, member=True)
+            resp = await cast(
+                Any, me_client.get("/me", headers={"Authorization": f"Bearer {token}"})
+            )
+            assert resp.status_code == 200
+            assert resp.json()["capabilities"] == caps_active
     finally:
         if event_id is not None:
             await GameEvent.objects.filter(pk=event_id).adelete()

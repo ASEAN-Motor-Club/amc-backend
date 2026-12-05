@@ -59,6 +59,7 @@ def require_member(user: DashboardUser | None) -> tuple[DashboardUser | None, st
 
 def is_player_admin(player) -> bool:
     """True when the Player row carries the club administrator flag."""
+    # `Player.adminstrator` is the real (misspelled) column name in amc.models — do not rename to `administrator`.
     return bool(getattr(player, "adminstrator", False))
 
 
