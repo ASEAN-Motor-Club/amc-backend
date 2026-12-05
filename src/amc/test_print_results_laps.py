@@ -121,7 +121,6 @@ def test_lap_segment_best_only_in_lap_times():
 def _embed_participants_field(participants):
     game_event = SimpleNamespace(
         name="Qualifying",
-        guid="4A83E3484E1B3B3044F2A0B4FB142AF7",
         state=1,
         race_setup=SimpleNamespace(
             hash="abc123",
@@ -156,14 +155,18 @@ def test_event_embed_shows_laps():
     assert "LL" not in slow_line
 
 
-def test_embed_footer_carries_the_event_hash():
-    """The footer hash is what /auto_grid <hash> takes — keep it visible."""
+def test_embed_footer_carries_the_route_hash():
+    """The footer route hash is what /auto_grid <hash> takes — keep it visible.
+
+    Players identify a race by its ROUTE: the same setup runs several heats, so
+    a route hash prefix is the only identifier that reads naturally in chat.
+    """
     game_event = SimpleNamespace(
         name="Qualifying",
         guid="4A83E3484E1B3B3044F2A0B4FB142AF7",
         state=3,
         race_setup=SimpleNamespace(
-            hash="abc123",
+            hash="8f5382fb1dbff671a19d826e" + "0" * 40,
             num_laps=2,
             num_sections=10,
             vehicles=[],
@@ -173,4 +176,4 @@ def test_embed_footer_carries_the_event_hash():
         participants=SimpleNamespace(all=list),
     )
     embed = create_event_embed(game_event)
-    assert embed.footer.text == "Status: Finished • Hash: 4A83E348"
+    assert embed.footer.text == "Status: Finished • Route: 8f5382fb"

@@ -69,7 +69,7 @@ async def cmd_staggered_start(ctx: CommandContext, delay: int | None = None):
     "/auto_grid",
     description=gettext_lazy(
         "Automatically grid players for event "
-        "(optionally by a previous event's hash, or 'last')"
+        "(optionally by a route hash, or 'last')"
     ),
     category="Events",
 )
@@ -111,14 +111,16 @@ async def cmd_auto_grid(ctx: CommandContext, hash_prefix: str | None = None):
     )
     await ctx.reply(
         f"[GRID] {placed} of {ranked} classified finishers from "
-        f"#{previous.id} ({previous.guid[:8]}) are in this event."
+        f"#{previous.id} (route {previous.race_setup.hash[:8]}) are in this event."
     )
 
 
 async def resolve_grid_order(hash_prefix: str, character=None):
     """Player unique ids of a previous event's clean finishers, best rank first.
 
-    ``hash_prefix`` is a ``GameEvent.guid`` prefix, or ``last``/``prev`` for the
+    ``hash_prefix`` is a ``RaceSetup.hash`` prefix — the ROUTE hash the event
+    embed shows, not an event id, since the club identifies a race by its route
+    and reruns the same route across heats. ``last``/``prev`` instead uses the
     caller's own most recently finished event. Returns
     ``(unique_ids, game_event, classified_count)``; raises ValueError with a
     user-facing message when there is nothing to grid from.
@@ -126,18 +128,21 @@ async def resolve_grid_order(hash_prefix: str, character=None):
     if hash_prefix.lower() in ("last", "prev"):
         previous = await _latest_finished_event(character)
     else:
-        matches = [
-            event
-            async for event in GameEvent.objects.filter(
-                guid__istartswith=hash_prefix
-            ).order_by("-last_updated")
-        ]
-        if not matches:
-            raise ValueError(f"No event matches hash {hash_prefix.upper()}")
-        # A guid is reused across GameEvent rows (the game re-creates the same
-        # event id), so the most recently updated row is the run the caller
-        # means.
-        previous = matches[0]
+        # Newest FINISHED event on that route (state 3). A route runs many
+        # heats, so the caller means the most recent one, which is also the one
+        # whose classification they just saw in the results.
+        previous = (
+            await GameEvent.objects.filter(
+                race_setup__hash__istartswith=hash_prefix.lower(), state=3
+            )
+            .select_related("race_setup")
+            .order_by("-last_updated")
+            .afirst()
+        )
+        if previous is None:
+            raise ValueError(
+                f"No finished event on route {hash_prefix.lower()[:8]}"
+            )
     rows = [
         row
         async for row in GameEventCharacter.objects.filter(
@@ -148,8 +153,8 @@ async def resolve_grid_order(hash_prefix: str, character=None):
     ]
     if not rows:
         raise ValueError(
-            f"#{previous.id} ({previous.guid[:8]}) has no classified finishers "
-            f"(every entry was disqualified or did not finish)"
+            f"#{previous.id} ({previous.race_setup.hash[:8]}) has no classified "
+            f"finishers (every entry was disqualified or did not finish)"
         )
     return [row.character.player.unique_id for row in rows], previous, len(rows)
 
@@ -157,12 +162,14 @@ async def resolve_grid_order(hash_prefix: str, character=None):
 async def _latest_finished_event(character):
     """The newest finished GameEvent the character took part in."""
     if character is None:
-        raise ValueError("No character for 'last' — use an event hash instead")
+        raise ValueError("No character for 'last' — use a route hash instead")
     participant = (
         await GameEventCharacter.objects.filter(
-            character=character, game_event__state=3
+            character=character,
+            game_event__state=3,
+            game_event__race_setup__isnull=False,
         )
-        .select_related("game_event")
+        .select_related("game_event", "game_event__race_setup")
         .order_by("-game_event__last_updated")
         .afirst()
     )

@@ -1,10 +1,15 @@
 """Tests for ``/auto_grid <hash prefix>`` — grid ordered by a previous result."""
 
 from contextlib import ExitStack
+from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from amc.commands.events import _latest_finished_event, cmd_auto_grid
+from amc.commands.events import (
+    _latest_finished_event,
+    cmd_auto_grid,
+    resolve_grid_order,
+)
 from amc.events import auto_starting_grid
 
 
@@ -252,3 +257,96 @@ class LatestFinishedEventTests(IsolatedAsyncioTestCase):
     async def test_missing_character_raises(self):
         with self.assertRaises(ValueError):
             await _latest_finished_event(None)
+
+def _aiter(items):
+    async def gen():
+        for item in items:
+            yield item
+
+    return gen()
+
+
+def _finisher(unique_id):
+    return SimpleNamespace(
+        character=SimpleNamespace(player=SimpleNamespace(unique_id=unique_id))
+    )
+
+
+class _EventQuery:
+    """Minimal stand-in for the event queryset: afirst() is awaitable."""
+
+    def __init__(self, event):
+        self._event = event
+
+    def select_related(self, *args, **kwargs):
+        return self
+
+    def order_by(self, *args, **kwargs):
+        return self
+
+    async def afirst(self):
+        return self._event
+
+
+class _RowQuery:
+    """Minimal stand-in for the participant queryset: async-iterable rows."""
+
+    def __init__(self, rows):
+        self._rows = list(rows)
+
+    def select_related(self, *args, **kwargs):
+        return self
+
+    def order_by(self, *args, **kwargs):
+        return self
+
+    def __aiter__(self):
+        return _aiter(self._rows)
+
+
+class RouteHashResolutionTests(IsolatedAsyncioTestCase):
+    """The hash argument addresses a ROUTE (RaceSetup.hash), not an event id."""
+
+    def _patch(self, previous, rows):
+        self.ge_patch = MagicMock(side_effect=lambda *a, **k: _EventQuery(previous))
+        self.stack = ExitStack()
+        self.stack.enter_context(
+            patch("amc.commands.events.GameEvent.objects.filter", self.ge_patch)
+        )
+        self.stack.enter_context(
+            patch(
+                "amc.commands.events.GameEventCharacter.objects.filter",
+                side_effect=lambda *a, **k: _RowQuery(rows),
+            )
+        )
+        return self.stack
+
+    async def test_prefix_selects_the_newest_finished_event_on_the_route(self):
+        previous = SimpleNamespace(
+            id=225, race_setup=SimpleNamespace(hash="8f5382fb" + "0" * 56)
+        )
+        rows = [_finisher(333), _finisher(111)]
+        with self._patch(previous, rows):
+            ids, event, ranked = await resolve_grid_order("8F5382FB")
+
+        self.assertEqual(ids, [333, 111])
+        self.assertIs(event, previous)
+        self.assertEqual(ranked, 2)
+        # Matched against the route hash, lowercased, finished events only.
+        self.assertEqual(
+            self.ge_patch.call_args.kwargs,
+            {"race_setup__hash__istartswith": "8f5382fb", "state": 3},
+        )
+
+    async def test_unknown_route_raises_a_user_facing_message(self):
+        with self._patch(None, []), self.assertRaises(ValueError) as raised:
+            await resolve_grid_order("deadbeef")
+        self.assertIn("No finished event on route deadbeef", str(raised.exception))
+
+    async def test_route_whose_event_had_no_classified_finishers_raises(self):
+        previous = SimpleNamespace(
+            id=225, race_setup=SimpleNamespace(hash="8f5382fb" + "0" * 56)
+        )
+        with self._patch(previous, []), self.assertRaises(ValueError) as raised:
+            await resolve_grid_order("8f5382fb")
+        self.assertIn("no classified finishers", str(raised.exception))
