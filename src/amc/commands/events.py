@@ -354,11 +354,17 @@ async def _live_event_for_player(ctx: CommandContext) -> str | None:
 
 
 async def _say_repair(session, player_id, message):
+    """Company chat, not local chat: the repair call must reach the whole crew.
+
+    EMTChatCategory: Normal=0, Announce=1, Company=2, Party=3, Event=4,
+    WhisperIn=5, WhisperOut=6, SmallArea=7. Chat lines are PLAIN TEXT — the
+    rich-text markup (<Bold>, <Title>, ...) only renders in popups.
+    """
     from amc.mod_server import send_message_as_player
 
-    CHAT_CATEGORY_SMALL_AREA = 7
+    CHAT_CATEGORY_COMPANY = 2
     await send_message_as_player(
-        session, message, player_id, category=CHAT_CATEGORY_SMALL_AREA
+        session, message, player_id, category=CHAT_CATEGORY_COMPANY
     )
 
 
@@ -368,15 +374,15 @@ def _repair_result_message(status, payload) -> str:
         repaired = parts.get("repaired") or 0
         damaged = parts.get("damaged") or 0
         failed = parts.get("failed") or 0
-        message = f"<Bold>Repaired</> {repaired} of {damaged} damaged parts."
+        message = f"Repaired {repaired} of {damaged} damaged parts."
         if failed:
-            message += f" <Small>{failed} part writes failed.</>"
+            message += f" ({failed} part writes failed)"
         return message
     if status == 409:
-        return "<Bold>No repair</> You are not in a usable vehicle."
+        return "No repair: you are not in a usable vehicle."
     if status == 404:
-        return "<Bold>No repair</> The repair service is not available on this server."
-    return f"<Bold>No repair</> Failed (status {status})."
+        return "No repair: the repair service is not available on this server."
+    return f"No repair: request failed (status {status})."
 
 
 async def _repair_after_countdown(ctx: CommandContext, event_guid: str, lock_key: str):
@@ -458,20 +464,16 @@ async def cmd_repair(ctx: CommandContext):
         event_guid = await _live_event_for_player(ctx)
     except Exception as exc:  # noqa: BLE001 — mod/transport failure, degrade to a reply
         print(f"/repair eligibility check failed: {exc}")
-        await ctx.reply(
-            "<Bold>Repair</> The repair service is unavailable right now."
-        )
+        await ctx.reply("Repair: the service is unavailable right now.")
         return
 
     if event_guid is None:
-        await ctx.reply(
-            "<Bold>Repair</> You must be in an active event to repair your vehicle."
-        )
+        await ctx.reply("Repair: you must be in an active event to repair.")
         return
 
     lock_key = f"repair_countdown:{ctx.player.unique_id}"
     if not cache.add(lock_key, event_guid, timeout=REPAIR_COUNTDOWN_SECONDS + 30):
-        await ctx.reply("<Bold>Repair</> A repair countdown is already running.")
+        await ctx.reply("Repair: a countdown is already running.")
         return
 
     asyncio.create_task(_repair_after_countdown(ctx, event_guid, lock_key))
