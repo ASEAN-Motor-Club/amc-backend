@@ -418,21 +418,23 @@ async def get_player_fuel(session, player_id):
     return None
 
 
-async def refuel_player_vehicle(session, character_guid):
-    """Fill one player's current vehicle tank to capacity.
+async def refuel_player_vehicle(session, character_guid, value=None):
+    """Set one player's current vehicle tank, defaulting to a full tank.
 
     Wraps the mod's ``POST /repair/fuel_probe`` route, which is the only
     fuel-only write the deployed mod exposes: called without ``Value`` it
-    targets the tank capacity, i.e. a full tank under both the litre and the
-    0..1 ratio interpretations of ``ServerSetFuel``. Part damage is untouched.
+    targets the tank capacity; with ``Value`` it writes that exact amount, which
+    is what staged refuelling needs to make the gauge climb instead of jump.
+    Part damage is untouched either way.
 
     Returns the mod's result dict (``before`` / ``after`` / ``capacity``), or
     None when the mod could not resolve a usable vehicle for that character.
     """
+    payload = {"CharacterGuid": character_guid}
+    if value is not None:
+        payload["Value"] = float(value)
     await _write_limiter.acquire()
-    async with session.post(
-        "/repair/fuel_probe", json={"CharacterGuid": character_guid}
-    ) as resp:
+    async with session.post("/repair/fuel_probe", json=payload) as resp:
         if resp.status != 200:
             return None
         data = await resp.json()
