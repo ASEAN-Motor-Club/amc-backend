@@ -1415,7 +1415,7 @@ async def process_log_event(
                     # day). Claim before building the greeting so the
                     # announcement can carry the streak.
                     login_reward = None
-                    if character is not None:
+                    if character is not None and player is not None:
                         login_reward = await claim_daily_login_reward(
                             character, player, http_client_mod
                         )

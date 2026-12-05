@@ -37,6 +37,9 @@ async def _cleanup_players(*unique_ids: int) -> None:
 async def _make_character(
     unique_id: int, **player_fields
 ) -> tuple[Player, Character]:
+    # These tests exercise the reward, not the verification gate: give the
+    # account a linked Discord id by default. The gate has its own test below.
+    player_fields.setdefault("discord_user_id", unique_id)
     player = await Player.objects.acreate(unique_id=unique_id, **player_fields)
     character = await Character.objects.acreate(
         name=f"Login{unique_id}", player=player, guid=f"guid{unique_id}"
@@ -159,6 +162,31 @@ async def test_first_claim_pays_base_and_sets_day_one():
         assert stored.last_login_reward_date == DAY_ONE
     finally:
         await _cleanup_players(910001)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_unverified_player_gets_no_reward_or_streak():
+    """No linked discord_user_id -> no payout, no streak, date stays unset."""
+    try:
+        player, character = await _make_character(910020, discord_user_id=None)
+        transfer = AsyncMock()
+        with (
+            patch("amc.login_reward.check_treasury_floor", AsyncMock(return_value=True)),
+            patch("amc.login_reward.send_fund_to_player_wallet", AsyncMock()),
+            patch("amc.login_reward.transfer_money", transfer),
+        ):
+            reward = await claim_daily_login_reward(
+                character, player, MagicMockSession(), today=DAY_ONE
+            )
+
+        assert reward is None
+        assert transfer.await_count == 0
+        stored = await Player.objects.aget(unique_id=910020)
+        assert stored.login_streak == 0
+        assert stored.last_login_reward_date is None
+    finally:
+        await _cleanup_players(910020)
 
 
 @pytest.mark.asyncio
@@ -331,7 +359,9 @@ async def test_streak_follows_account_across_characters():
     after their login was resolved to an old duplicate character row.
     """
     try:
-        player = await Player.objects.acreate(unique_id=910007)
+        player = await Player.objects.acreate(
+            unique_id=910007, discord_user_id=910007
+        )
         first = await Character.objects.acreate(
             name="First", player=player, guid="guid910007a"
         )

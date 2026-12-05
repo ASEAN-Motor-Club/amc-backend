@@ -116,7 +116,16 @@ async def claim_daily_login_reward(
     *before* paying so a concurrent login (or a retried log line) cannot pay
     twice: the conditional UPDATE only matches a row whose
     ``last_login_reward_date`` is not already today.
+
+    Unverified players (no linked ``discord_user_id``) get nothing: no payout
+    and no streak advance, so the streak only starts counting once the account
+    is verified. Returning early also keeps the claim date unset, meaning a
+    still-unverified player re-checks on every login rather than burning the
+    day.
     """
+    if not player.verified:
+        return None
+
     today = today or timezone.localdate()
     shields_used_before = player.login_shields_used or 0
     streak, shields_used = next_streak_state(
