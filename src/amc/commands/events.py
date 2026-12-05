@@ -65,10 +65,12 @@ async def cmd_staggered_start(ctx: CommandContext, delay: int | None = None):
 
 @registry.register(
     "/auto_grid",
-    description=gettext_lazy("Automatically grid players for event"),
+    description=gettext_lazy(
+        "Automatically grid players for event (optionally by a previous event's hash)"
+    ),
     category="Events",
 )
-async def cmd_auto_grid(ctx: CommandContext):
+async def cmd_auto_grid(ctx: CommandContext, hash_prefix: str | None = None):
     active_event = await (
         GameEvent.objects.filter(
             Exists(
@@ -88,7 +90,57 @@ async def cmd_auto_grid(ctx: CommandContext):
             "You are not in an active event. Join it from the Events tab first."
         )
         return
-    await auto_starting_grid(ctx.http_client_mod, active_event)
+
+    if not hash_prefix:
+        await auto_starting_grid(ctx.http_client_mod, active_event)
+        return
+
+    try:
+        grid_order, previous, ranked = await resolve_grid_order(hash_prefix)
+    except ValueError as e:
+        await ctx.reply(str(e))
+        return
+
+    placed = await auto_starting_grid(
+        ctx.http_client_mod, active_event, grid_order=grid_order
+    )
+    await ctx.reply(
+        f"[GRID] {placed} of {ranked} classified finishers from "
+        f"#{previous.id} ({previous.guid[:8]}) are in this event."
+    )
+
+
+async def resolve_grid_order(hash_prefix: str):
+    """Player unique ids of a previous event's clean finishers, best rank first.
+
+    Returns ``(unique_ids, game_event, classified_count)``; raises ValueError
+    with a user-facing message when the prefix is ambiguous or has no result.
+    """
+    matches = [
+        event
+        async for event in GameEvent.objects.filter(
+            guid__istartswith=hash_prefix
+        ).order_by("-last_updated")
+    ]
+    if not matches:
+        raise ValueError(f"No event matches hash {hash_prefix.upper()}")
+    # A guid is reused across GameEvent rows (the game re-creates the same event
+    # id), so the most recently updated row is the run the caller means.
+    previous = matches[0]
+    rows = [
+        row
+        async for row in GameEventCharacter.objects.filter(
+            game_event=previous, finished=True, disqualified=False
+        )
+        .select_related("character", "character__player")
+        .order_by("rank", "net_time")
+    ]
+    if not rows:
+        raise ValueError(
+            f"#{previous.id} ({previous.guid[:8]}) has no classified finishers "
+            f"(every entry was disqualified or did not finish)"
+        )
+    return [row.character.player.unique_id for row in rows], previous, len(rows)
 
 
 @registry.register(
