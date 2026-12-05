@@ -11,11 +11,14 @@ with engine parts the server has no rows for can be turned away at every pump,
 vanilla and spawned alike. This command writes the fuel directly and so sidesteps
 that path entirely.
 
-Pricing is what the pumps charge plus a 20% on-call surcharge, billed on the
-litres actually delivered, so a 40 L top-up costs 40 L of fuel and no more.
-The live balance table prices gasoline at 4/L, diesel at 5/L and electric at
-2/L, giving 4.8/L, 6.0/L and 2.4/L; the total rounds up to the next 10 so the
-surcharge is never rounded away.
+Pricing is premium on-call, not budget: a flat 600 call-out plus 2.2x the fuel's
+pump value, billed on the litres actually delivered. The live balance table
+prices gasoline at 4/L, diesel at 5/L and electric at 2/L, so the fuel runs
+8.8/L, 11.0/L and 4.4/L plus the call-out. That sits above the game's own
+roadside refuel (~500 + 2x, and half a tank) at every fill size — see
+``CALL_OUT`` — because this service delivers a full tank, comes to the player,
+and is the only way to fuel the modded engines pumps refuse. The total rounds
+up to the next 10.
 
 The mod's fuel status does not carry the fuel type, so it is inferred: pure
 electric vehicles are identified by their vehicle class (the four EVs in the
@@ -83,8 +86,19 @@ DIESEL_ABOVE_LITRES = 100.0
 #: missing here is billed as gasoline (overcharged, not undercharged).
 EV_CLASS_ASSETS = frozenset({"Pulse_C", "EVan_C", "Zydro_C", "Zydro_Police_C"})
 
-#: On-call surcharge on top of the pump price.
-SURCHARGE = 1.20
+#: On-call pricing: a flat call-out plus a multiplier on the fuel's pump value.
+#:
+#: The game's own roadside refuel costs about ``500 + 2x fuel`` (base 500,
+#: ``RoadsideServiceRefuelingCostMultiplier`` 2.0) and only tops the tank up to
+#: half. The on-call service is deliberately priced ABOVE that: it delivers a
+#: full tank, it comes to the player, and it is the only way to fuel the modded
+#: engines that pumps refuse -- so it is the premium option, not the budget one.
+#:
+#: ``600 + 2.2x`` clears roadside at every size: a 5 L splash is 650 against
+#: ~550 there, a 40 L car 960 against ~820, a dry 200 L truck 2,800 against
+#: ~2,500, a 355 L semi 4,505 against ~4,050.
+CALL_OUT = 600
+SURCHARGE = 2.20
 
 #: Fees round up to this many currency units, so the surcharge is never lost.
 FEE_ROUNDING = 10
@@ -116,9 +130,10 @@ class Fee(NamedTuple):
 
     fee: int  # total charged
     rate: float  # price per litre actually billed (includes markup)
-    label: str  # "gasoline" / "diesel"
+    label: str  # "gasoline" / "diesel" / "electric"
     base: int  # the fuel's pump-price value
-    surcharge: int  # the markup on top, which is treasury revenue
+    surcharge: int  # everything above the fuel value: call-out + markup
+    call_out: int  # the flat part of that
 
 
 def pump_price(capacity, fuel=None):
@@ -147,24 +162,29 @@ def rate_for(capacity, fuel=None):
 def fee_for(litres, capacity, fuel=None):
     """Return a :class:`Fee` for the litres actually delivered.
 
-    The player pays the fuel's pump value plus the on-call surcharge, rounded up
-    to the next ``FEE_ROUNDING`` so the markup is never rounded away. ``base``
-    and ``surcharge`` are the pricing decomposition; billing books the whole fee
-    as treasury revenue, because the fuel itself came out of the treasury.
+    The player pays a flat call-out plus the fuel's pump value times the markup,
+    rounded up to the next ``FEE_ROUNDING``. The call-out is charged once per
+    fill, so an interrupted fill still pays for the truck turning up while the
+    fuel it did not get is refunded. ``base`` and ``surcharge`` are the pricing
+    decomposition; billing books the whole fee as treasury revenue, because the
+    fuel itself came out of the treasury.
     """
     price, label = pump_price(capacity, fuel)
     litres = max(litres, 0)
     base = int(round(litres * price))
-    fee = int(math.ceil(base * SURCHARGE / FEE_ROUNDING) * FEE_ROUNDING)
+    call_out = CALL_OUT if litres > 0 else 0
+    fee = int(
+        math.ceil((call_out + base * SURCHARGE) / FEE_ROUNDING) * FEE_ROUNDING
+    )
     if fee < FEE_ROUNDING:
         fee = FEE_ROUNDING
-    surcharge = max(fee - base, 0)
     return Fee(
         fee=fee,
         rate=rate_for(capacity, fuel)[0],
         label=label,
         base=base,
-        surcharge=surcharge,
+        surcharge=max(fee - base, 0),
+        call_out=call_out,
     )
 
 
@@ -365,8 +385,8 @@ async def cmd_refuel(ctx: CommandContext):
     await ctx.reply(
         _(
             "<Bold>Refuel Dispatched</>\n\n<Small>On-call truck is filling your "
-            "tank — {litres:.1f} L, about {seconds:.0f}s.</>"
-        ).format(litres=litres_needed, seconds=seconds)
+            "tank — {litres:.1f} L, about {seconds:.0f}s.\nFee: {fee:,}</>"
+        ).format(litres=litres_needed, seconds=seconds, fee=bill.fee)
     )
 
     # A dead mod (timeout, connection refused, a route that is not deployed)
@@ -409,13 +429,27 @@ async def cmd_refuel(ctx: CommandContext):
 
     if failure is None:
         message = _(
-            "<Bold>Refuelled</>\n\n<Small>{litres:.1f} L at {rate}/L ({label})\nFee: {fee:,}</>"
-        ).format(litres=delivered, rate=bill.rate, label=bill.label, fee=bill.fee)
+            "<Bold>Refuelled</>\n\n<Small>{litres:.1f} L at {rate}/L ({label})"
+            " + {call_out:,} call-out\nFee: {fee:,}</>"
+        ).format(
+            litres=delivered,
+            rate=bill.rate,
+            label=bill.label,
+            call_out=bill.call_out,
+            fee=bill.fee,
+        )
     else:
         message = _(
-            "<Bold>Refuelled</>\n\n<Small>{litres:.1f} L at {rate}/L ({label})\nFee: {fee:,}"
+            "<Bold>Refuelled</>\n\n<Small>{litres:.1f} L at {rate}/L ({label})"
+            " + {call_out:,} call-out\nFee: {fee:,}"
             "\nThe truck stopped early — you were only charged for what was delivered.</>"
-        ).format(litres=delivered, rate=bill.rate, label=bill.label, fee=bill.fee)
+        ).format(
+            litres=delivered,
+            rate=bill.rate,
+            label=bill.label,
+            call_out=bill.call_out,
+            fee=bill.fee,
+        )
 
     await ctx.reply(message)
     logger.info(
