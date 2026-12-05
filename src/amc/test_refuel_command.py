@@ -52,6 +52,102 @@ def harness(fuel_state, balance=100000, fill_result=None):
     }
 
 
+DEFAULT_VEHICLE = "/Game/Cars/Models/Tuscan/Tuscan.Tuscan_C"
+
+
+@pytest.fixture(autouse=True)
+def gas_car_by_default(monkeypatch):
+    """Give every test a readable (gasoline) vehicle class unless it says otherwise."""
+
+    async def _last_vehicle(session, character_guid):
+        return {"vehicle": {"classFullName": DEFAULT_VEHICLE}}
+
+    monkeypatch.setattr("amc.commands.refuel.get_player_last_vehicle", _last_vehicle)
+
+
+def set_vehicle_class(monkeypatch, class_full_name):
+    async def _last_vehicle(session, character_guid):
+        return {"vehicle": {"classFullName": class_full_name}}
+
+    monkeypatch.setattr("amc.commands.refuel.get_player_last_vehicle", _last_vehicle)
+
+
+
+def test_electric_is_priced_at_the_electric_pump_rate():
+    assert rate_for(40.0, "electric") == (2.4, "electric")  # 2/L + 20%
+    bill = fee_for(40.0, 40.0, "electric")  # 40 x 2 = 80, +20% = 96 -> 100
+    assert bill.fee == 100
+    assert bill.base == 80
+    assert bill.surcharge == 20
+    # An EV is never priced as a diesel, whatever its tank.
+    assert rate_for(300.0, "electric")[1] == "electric"
+
+
+def test_electric_class_names_are_recognised():
+    from amc.commands.refuel import _class_asset
+
+    assert _class_asset("/Game/Cars/Models/EVan/EVan.EVan_C") == "EVan_C"
+    assert _class_asset("/Game/Cars/Models/Pulse/Pulse.Pulse_C") == "Pulse_C"
+    assert _class_asset("") == ""
+    assert _class_asset(None) == ""
+
+
+@pytest.mark.asyncio
+async def test_refuel_bills_an_ev_at_the_electric_rate(monkeypatch):
+    ctx = make_ctx()
+    set_vehicle_class(monkeypatch, "/Game/Cars/Models/EVan/EVan.EVan_C")
+    p = harness((10.0, 50.0), fill_result={"before": 10.0, "after": 50.0, "capacity": 50.0})
+
+    with p["state"], p["balance"], p["ledger_charge"] as charge, p["ledger_refund"], p[
+        "transfer"
+    ], p["fill"]:
+        from amc.commands.refuel import cmd_refuel
+
+        await cmd_refuel(ctx)
+
+    assert charge.await_args.args[0] == 100  # 40 L x 2.4
+    assert "2.4/L (electric)" in replies(ctx)[0]
+
+
+@pytest.mark.asyncio
+async def test_refuel_falls_back_to_gasoline_when_the_class_is_unreadable(monkeypatch):
+    ctx = make_ctx()
+    p = harness((10.0, 50.0), fill_result={"before": 10.0, "after": 50.0, "capacity": 50.0})
+
+    async def _dead_route(session, character_guid):
+        raise Exception("no route")
+
+    monkeypatch.setattr("amc.commands.refuel.get_player_last_vehicle", _dead_route)
+
+    with p["state"], p["balance"], p["ledger_charge"] as charge, p["ledger_refund"], p[
+        "transfer"
+    ], p["fill"]:
+        from amc.commands.refuel import cmd_refuel
+
+        await cmd_refuel(ctx)
+
+    # Overcharging an unknown EV is acceptable; failing the refuel is not.
+    assert charge.await_args.args[0] == 200  # 40 L x 4.8, the gasoline rate
+    assert "gasoline" in replies(ctx)[0]
+
+
+@pytest.mark.asyncio
+async def test_refuel_keeps_diesel_for_a_big_tank(monkeypatch):
+    ctx = make_ctx()
+    set_vehicle_class(monkeypatch, "/Game/Cars/Models/Raton/Raton.Raton_C")
+    p = harness((0.0, 200.0), fill_result={"before": 0.0, "after": 200.0, "capacity": 200.0})
+
+    with p["state"], p["balance"], p["ledger_charge"] as charge, p["ledger_refund"], p[
+        "transfer"
+    ], p["fill"]:
+        from amc.commands.refuel import cmd_refuel
+
+        await cmd_refuel(ctx)
+
+    assert charge.await_args.args[0] == 1200  # 200 L x 6.0
+    assert "diesel" in replies(ctx)[0]
+
+
 def test_rate_is_pump_price_plus_twenty_percent():
     assert rate_for(50.0) == (4.8, "gasoline")  # 4/L + 20%
     assert rate_for(100.0) == (4.8, "gasoline")
