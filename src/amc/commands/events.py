@@ -1,6 +1,8 @@
 import asyncio
+import math
 from typing import Optional
 
+from django.core.cache import cache
 from django.db.models import Exists, OuterRef
 from django.utils.translation import gettext_lazy
 
@@ -203,6 +205,190 @@ async def cmd_countdown(ctx: CommandContext):
     asyncio.create_task(
         countdown(ctx.http_client_mod, str(ctx.player.unique_id))
     )
+
+
+REPAIR_COUNTDOWN_SECONDS = 5
+REPAIR_COUNTDOWN_TICK_SECONDS = 1.0
+# World units are centimetres: 200 units = 2 m of displacement since the
+# countdown started before it counts as "you are moving".
+REPAIR_MOVE_TOLERANCE_UNITS = 200.0
+
+
+def _joined_event_guids(player_data) -> list[str]:
+    """Live event join list from the mod's ``/players`` payload.
+
+    A Lua empty table serializes as ``{}`` (dict), a populated one as a list,
+    so both shapes are accepted.
+    """
+    raw = (player_data or {}).get("JoinedEventGuids") or ()
+    if isinstance(raw, dict):
+        return [str(guid) for guid in raw.values() if guid]
+    return [str(guid) for guid in raw if guid]
+
+
+def _player_location(player_data):
+    """(x, y, z) from the mod payload, or None when the field is missing."""
+    location = (player_data or {}).get("Location") or {}
+    try:
+        return (
+            float(location["X"]),
+            float(location["Y"]),
+            float(location["Z"]),
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _moved_units(start, current) -> float:
+    return math.sqrt(sum((a - b) ** 2 for a, b in zip(start, current, strict=True)))
+
+
+async def _live_event_for_player(ctx: CommandContext) -> str | None:
+    """GUID of a live event this player is actually inside, else None.
+
+    ``GameEvent`` rows are deliberately NOT the source of truth: they go stale
+    (a crashed or restart-interrupted event keeps ``state < 3`` forever), so a
+    DB row alone would hand out repairs outside an event. The ``/players``
+    payload is the running game's own player state, and each joined GUID is
+    re-checked against ``GET /events/<guid>`` so a vanished event cannot grant
+    eligibility either.
+    """
+    from amc.mod_server import get_event_state, get_player
+
+    player_data = await get_player(
+        ctx.http_client_mod, str(ctx.player.unique_id), force_refresh=True
+    )
+    for event_guid in _joined_event_guids(player_data):
+        try:
+            if await get_event_state(ctx.http_client_mod, event_guid) is not None:
+                return event_guid
+        except Exception:  # noqa: BLE001, S112 — one bad GUID must not deny the others
+            continue
+    return None
+
+
+async def _say_repair(session, player_id, message):
+    from amc.mod_server import send_message_as_player
+
+    CHAT_CATEGORY_SMALL_AREA = 7
+    await send_message_as_player(
+        session, message, player_id, category=CHAT_CATEGORY_SMALL_AREA
+    )
+
+
+def _repair_result_message(status, payload) -> str:
+    if status == 200 and payload:
+        parts = payload.get("parts") or {}
+        repaired = parts.get("repaired") or 0
+        damaged = parts.get("damaged") or 0
+        failed = parts.get("failed") or 0
+        message = f"<Bold>Repaired</> {repaired} of {damaged} damaged parts."
+        if failed:
+            message += f" <Small>{failed} part writes failed.</>"
+        return message
+    if status == 409:
+        return "<Bold>No repair</> You are not in a usable vehicle."
+    if status == 404:
+        return "<Bold>No repair</> The repair service is not available on this server."
+    return f"<Bold>No repair</> Failed (status {status})."
+
+
+async def _repair_after_countdown(ctx: CommandContext, event_guid: str, lock_key: str):
+    """Hold the player still for 5 s, then repair; cancel on any movement."""
+    from amc.mod_server import get_player, repair_player
+
+    player_id = str(ctx.player.unique_id)
+    try:
+        player_data = await get_player(
+            ctx.http_client_mod, player_id, force_refresh=True
+        )
+        start = _player_location(player_data)
+        if start is None:
+            await _say_repair(
+                ctx.http_client_mod, player_id, "Repair cancelled — position unknown."
+            )
+            return
+
+        for remaining in range(REPAIR_COUNTDOWN_SECONDS, 0, -1):
+            await _say_repair(
+                ctx.http_client_mod, player_id, f"Repair in {remaining}..."
+            )
+            await asyncio.sleep(REPAIR_COUNTDOWN_TICK_SECONDS)
+
+            player_data = await get_player(
+                ctx.http_client_mod, player_id, force_refresh=True
+            )
+            if player_data is None:
+                return  # disconnected: nobody left to tell
+            if event_guid not in _joined_event_guids(player_data):
+                await _say_repair(
+                    ctx.http_client_mod,
+                    player_id,
+                    "Repair cancelled — you left the event.",
+                )
+                return
+            current = _player_location(player_data)
+            if current is None:
+                await _say_repair(
+                    ctx.http_client_mod,
+                    player_id,
+                    "Repair cancelled — position unknown.",
+                )
+                return
+            if _moved_units(start, current) > REPAIR_MOVE_TOLERANCE_UNITS:
+                await _say_repair(
+                    ctx.http_client_mod,
+                    player_id,
+                    "Repair cancelled — you moved.",
+                )
+                return
+
+        status, payload = await repair_player(ctx.http_client_mod, ctx.character.guid)
+        await _say_repair(
+            ctx.http_client_mod, player_id, _repair_result_message(status, payload)
+        )
+    except Exception as exc:  # noqa: BLE001 — a background task must not die silently
+        print(f"/repair failed for {player_id}: {exc}")
+        try:
+            await _say_repair(
+                ctx.http_client_mod, player_id, "Repair failed — try again."
+            )
+        except Exception:  # noqa: BLE001, S110 — best-effort notice
+            pass
+    finally:
+        cache.delete(lock_key)
+
+
+@registry.register(
+    "/repair",
+    description=gettext_lazy(
+        "Repair your vehicle during an active event "
+        "(5 second countdown, cancelled if you move)"
+    ),
+    category="Events",
+)
+async def cmd_repair(ctx: CommandContext):
+    try:
+        event_guid = await _live_event_for_player(ctx)
+    except Exception as exc:  # noqa: BLE001 — mod/transport failure, degrade to a reply
+        print(f"/repair eligibility check failed: {exc}")
+        await ctx.reply(
+            "<Bold>Repair</> The repair service is unavailable right now."
+        )
+        return
+
+    if event_guid is None:
+        await ctx.reply(
+            "<Bold>Repair</> You must be in an active event to repair your vehicle."
+        )
+        return
+
+    lock_key = f"repair_countdown:{ctx.player.unique_id}"
+    if not cache.add(lock_key, event_guid, timeout=REPAIR_COUNTDOWN_SECONDS + 30):
+        await ctx.reply("<Bold>Repair</> A repair countdown is already running.")
+        return
+
+    asyncio.create_task(_repair_after_countdown(ctx, event_guid, lock_key))
 
 
 @registry.register(
