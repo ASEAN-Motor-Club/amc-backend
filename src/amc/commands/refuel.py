@@ -11,14 +11,15 @@ with engine parts the server has no rows for can be turned away at every pump,
 vanilla and spawned alike. This command writes the fuel directly and so sidesteps
 that path entirely.
 
-Pricing is premium on-call, not budget: a flat 600 call-out plus 2.2x the fuel's
-pump value, billed on the litres actually delivered. The live balance table
-prices gasoline at 4/L, diesel at 5/L and electric at 2/L, so the fuel runs
-8.8/L, 11.0/L and 4.4/L plus the call-out. That sits above the game's own
-roadside refuel (~500 + 2x, and half a tank) at every fill size — see
-``CALL_OUT`` — because this service delivers a full tank, comes to the player,
-and is the only way to fuel the modded engines pumps refuse. The total rounds
-up to the next 10.
+Pricing is premium on-call, not budget: a flat 600 call-out plus 2.2x what the
+pumps are charging, billed on the litres actually delivered. Station supply
+moves the pump price — it sits at 150% of the balance-table rate until fuel is
+delivered, which is 6.0/L gasoline, 7.5/L diesel and 3.0/L electric — so the
+market rate is the base, giving 13.2/L, 16.5/L and 6.6/L plus the call-out. That
+sits above the game's own roadside refuel (~500 + 2x the market price, and half
+a tank) at every fill size — see ``CALL_OUT`` — because this service delivers a
+full tank, comes to the player, and is the only way to fuel the modded engines
+pumps refuse. The total rounds up to the next 10.
 
 The mod's fuel status does not carry the fuel type, so it is inferred: pure
 electric vehicles are identified by their vehicle class (the four EVs in the
@@ -75,6 +76,19 @@ PUMP_PRICE_GASOLINE = 4
 PUMP_PRICE_DIESEL = 5
 PUMP_PRICE_ELECTRIC = 2
 
+#: Pumps do not sell at the balance-table rate.
+#:
+#: Station supply moves the price: it sits at the ``150%`` cap unless fuel has
+#: recently been delivered to that station, then slides back towards the base
+#: rate. In production that reads 6.0/L gasoline and 7.5/L diesel -- exactly
+#: 1.5x the balance rate. Quoting against the balance rate instead would leave
+#: the on-call price *under* the roadside service it is meant to beat whenever
+#: the market is capped, so the market rate is the base every price starts from.
+#:
+#: Set from observed production prices; once the mod can report the live station
+#: price this becomes a per-call input rather than a constant.
+MARKET_PRICE_MULTIPLIER = 1.5
+
 #: Vehicles with a tank bigger than this are diesel trucks or machinery.
 DIESEL_ABOVE_LITRES = 100.0
 
@@ -94,9 +108,10 @@ EV_CLASS_ASSETS = frozenset({"Pulse_C", "EVan_C", "Zydro_C", "Zydro_Police_C"})
 #: full tank, it comes to the player, and it is the only way to fuel the modded
 #: engines that pumps refuse -- so it is the premium option, not the budget one.
 #:
-#: ``600 + 2.2x`` clears roadside at every size: a 5 L splash is 650 against
-#: ~550 there, a 40 L car 960 against ~820, a dry 200 L truck 2,800 against
-#: ~2,500, a 355 L semi 4,505 against ~4,050.
+#: ``600 + 2.2x`` the market price clears roadside at every size, even with the
+#: market capped: a 5 L splash is 670 against ~560 there, a 40 L car 1,130
+#: against ~980, a dry 200 L truck 3,900 against ~3,500, a 355 L semi 6,460
+#: against ~5,825.
 CALL_OUT = 600
 SURCHARGE = 2.20
 
@@ -137,17 +152,24 @@ class Fee(NamedTuple):
 
 
 def pump_price(capacity, fuel=None):
-    """Return ``(pump_price_per_litre, fuel_label)`` for a tank and fuel type.
+    """Return ``(market_price_per_litre, fuel_label)`` for a tank and fuel type.
 
-    ``fuel`` is an explicit fuel label (``"electric"``) when the vehicle could be
-    identified; otherwise the tank size decides, which separates the diesel
-    trucks from the cars.
+    This is what the pumps are charging now, not the balance-table base: supply
+    sets a multiplier up to ``MARKET_PRICE_MULTIPLIER`` that only falls when fuel
+    is delivered to a station. ``fuel`` is an explicit fuel label
+    (``"electric"``) when the vehicle could be identified; otherwise the tank
+    size decides, which separates the diesel trucks from the cars.
     """
     if fuel == "electric":
-        return PUMP_PRICE_ELECTRIC, "electric"
-    if capacity > DIESEL_ABOVE_LITRES:
-        return PUMP_PRICE_DIESEL, "diesel"
-    return PUMP_PRICE_GASOLINE, "gasoline"
+        base = PUMP_PRICE_ELECTRIC
+        label = "electric"
+    elif capacity > DIESEL_ABOVE_LITRES:
+        base = PUMP_PRICE_DIESEL
+        label = "diesel"
+    else:
+        base = PUMP_PRICE_GASOLINE
+        label = "gasoline"
+    return round(base * MARKET_PRICE_MULTIPLIER, 2), label
 
 
 def rate_for(capacity, fuel=None):
@@ -173,9 +195,10 @@ def fee_for(litres, capacity, fuel=None):
     litres = max(litres, 0)
     base = int(round(litres * price))
     call_out = CALL_OUT if litres > 0 else 0
-    fee = int(
-        math.ceil((call_out + base * SURCHARGE) / FEE_ROUNDING) * FEE_ROUNDING
-    )
+    # Integer tenths: 2.2 is 22/10, so this avoids float drift that would nudge
+    # a fee up by a whole rounding unit (1500 * 2.2 == 3300.0000000000005).
+    tenths = call_out * 10 + base * 22
+    fee = int(math.ceil(tenths / (FEE_ROUNDING * 10)) * FEE_ROUNDING)
     if fee < FEE_ROUNDING:
         fee = FEE_ROUNDING
     return Fee(
