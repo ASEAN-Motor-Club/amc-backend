@@ -711,7 +711,11 @@ async def toggle_event_legality(
     player = user.player
     assert player is not None
 
-    requested_guid = (payload.character_guid if payload else None) or character_guid
+    requested_guid = (
+        payload.character_guid
+        if payload is not None and payload.character_guid is not None
+        else character_guid
+    )
     character = await resolve_character(player, requested_guid)
     if requested_guid is not None and character is None:
         return 403, {"error": "invalid_character"}

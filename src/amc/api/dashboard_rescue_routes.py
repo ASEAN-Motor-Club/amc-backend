@@ -99,10 +99,22 @@ MAX_RESCUE_MESSAGE_LENGTH = 500
 _background_tasks: set[asyncio.Task] = set()
 
 
+def _on_background_task_done(task: asyncio.Task) -> None:
+    _background_tasks.discard(task)
+    if task.cancelled():
+        return
+    try:
+        exc = task.exception()
+    except Exception:
+        return
+    if exc is not None:
+        logger.error("Dashboard background task failed", exc_info=exc)
+
+
 def _spawn_task(coro) -> asyncio.Task:
     task = asyncio.create_task(coro)
     _background_tasks.add(task)
-    task.add_done_callback(_background_tasks.discard)
+    task.add_done_callback(_on_background_task_done)
     return task
 
 
@@ -413,7 +425,10 @@ async def _run_repair_countdown_task(
     except Exception:
         logger.exception("Dashboard repair task failed for %s", player_id)
     finally:
-        cache.delete(lock_key)
+        try:
+            await cache.adelete(lock_key)
+        except Exception:
+            logger.debug("Failed deleting repair lock %s", lock_key, exc_info=True)
 
 
 @dashboard_rescue_router.post(
@@ -1301,7 +1316,10 @@ async def assistance_status(request, character_guid: str | None = Query(None)):
                     can_afford = bank_balance >= bill.fee
 
     active_event = await _active_game_event_for_character(character)
-    countdown_active = bool(cache.get(f"repair_countdown:{player.unique_id}"))
+    try:
+        countdown_active = bool(await cache.aget(f"repair_countdown:{player.unique_id}"))
+    except Exception:
+        countdown_active = bool(cache.get(f"repair_countdown:{player.unique_id}"))
 
     return 200, {
         "character_guid": character.guid,
@@ -1556,11 +1574,23 @@ async def assistance_repair(request, payload: AssistanceActionRequest | None = N
                 )
 
     lock_key = f"repair_countdown:{player.unique_id}"
-    if not cache.add(
-        lock_key,
-        active_event.guid,
-        timeout=events_cmd.REPAIR_COUNTDOWN_SECONDS + 30,
-    ):
+    try:
+        added_lock = bool(
+            await cache.aadd(
+                lock_key,
+                active_event.guid,
+                timeout=events_cmd.REPAIR_COUNTDOWN_SECONDS + 30,
+            )
+        )
+    except Exception:
+        added_lock = bool(
+            cache.add(
+                lock_key,
+                active_event.guid,
+                timeout=events_cmd.REPAIR_COUNTDOWN_SECONDS + 30,
+            )
+        )
+    if not added_lock:
         await record_audit(
             player,
             character,
