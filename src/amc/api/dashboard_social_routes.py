@@ -13,7 +13,9 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import aiohttp
+from asgiref.sync import sync_to_async
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Count, F, Q
 from django.utils import timezone
 from ninja import Query, Router, Schema
@@ -732,22 +734,31 @@ async def send_thank(request, payload: ThankRequest | None = None):
 
     now = timezone.now()
     cooldown_cutoff = now - timedelta(seconds=THANK_COOLDOWN_SECONDS)
-    if await Thank.objects.filter(
-        sender_character=sender_char,
-        recipient_character=target_char,
-        timestamp__gte=cooldown_cutoff,
-    ).aexists():
+
+    def _create_thank_atomic():
+        with transaction.atomic():
+            Player.objects.select_for_update().get(pk=player.pk)
+            if Thank.objects.filter(
+                sender_character__player_id=player.pk,
+                recipient_character__player_id=target_char.player_id,
+                timestamp__gte=cooldown_cutoff,
+            ).exists():
+                return None
+            created = Thank.objects.create(
+                sender_character=sender_char,
+                recipient_character=target_char,
+                timestamp=now,
+            )
+            Player.objects.filter(pk=target_char.player_id).update(
+                social_score=F("social_score") + 1
+            )
+            return created
+
+    thank = await sync_to_async(_create_thank_atomic)()
+    if thank is None:
         return 409, {"error": "cooldown_active"}
 
     clean_reason = (payload.reason or "").strip()[:MAX_REASON_LENGTH]
-    thank = await Thank.objects.acreate(
-        sender_character=sender_char,
-        recipient_character=target_char,
-        timestamp=now,
-    )
-    await Player.objects.filter(pk=target_char.player_id).aupdate(
-        social_score=F("social_score") + 1
-    )
 
     await _notify_thank_in_game(sender_char, target_char)
     await record_audit(
@@ -829,15 +840,15 @@ async def list_thanks(request, character_guid: str | None = Query(None)):
 
         async for row in (
             Thank.objects.filter(
-                sender_character=character,
+                sender_character__player_id=player.pk,
                 timestamp__gte=cooldown_cutoff,
             )
             .order_by("-timestamp")
-            .values("recipient_character_id", "timestamp")
+            .values("recipient_character__player_id", "timestamp")
         ):
-            rid = row["recipient_character_id"]
-            if rid not in cooldown_by_recipient:
-                cooldown_by_recipient[rid] = row["timestamp"]
+            rpid = row["recipient_character__player_id"]
+            if rpid not in cooldown_by_recipient:
+                cooldown_by_recipient[rpid] = row["timestamp"]
 
     leaderboard_30d: list[dict[str, Any]] = []
     rank_idx = 0
@@ -861,7 +872,7 @@ async def list_thanks(request, character_guid: str | None = Query(None)):
     for oc in sorted(online_chars, key=lambda c: (c.name or "").casefold()):
         if oc.player_id == player.pk:
             continue
-        last_ts = cooldown_by_recipient.get(oc.pk)
+        last_ts = cooldown_by_recipient.get(oc.player_id)
         remaining = 0
         if last_ts is not None:
             elapsed = (now - last_ts).total_seconds()

@@ -921,6 +921,7 @@ async def toggle_vehicle_rental(
         502: ErrorResponse,
         503: ErrorResponse,
     },
+    exclude_none=True,
     auth=DashboardJWTBearer(),
     summary="Spawn a rented vehicle online (EP-65)",
 )
@@ -1063,6 +1064,7 @@ async def rent_vehicle(
         502: ErrorResponse,
         503: ErrorResponse,
     },
+    exclude_none=True,
     auth=DashboardJWTBearer(),
     summary="Despawn an owned vehicle online (EP-66)",
 )
@@ -1300,6 +1302,7 @@ async def patch_vehicle(
 @dashboard_vehicles_router.delete(
     "/decals/{decal_id}",
     response={200: ActionStatusResponse, 403: ErrorResponse, 404: ErrorResponse},
+    exclude_none=True,
     auth=DashboardJWTBearer(),
     summary="Delete a saved decal (EP-68)",
 )

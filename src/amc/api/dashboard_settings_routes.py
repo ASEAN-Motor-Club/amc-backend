@@ -951,8 +951,18 @@ async def patch_language(request, payload: LanguagePatchRequest | None = None):
         return 422, {"error": "invalid_language"}
 
     # Identity comes from the JWT-resolved player only; the body carries no id.
+    previous = player.language
     player.language = stored
     await player.asave(update_fields=["language"])
+    await record_audit(
+        player,
+        None,
+        "settings.language",
+        target_kind="player",
+        target_id=str(player.pk),
+        detail={"previous": previous, "language": stored},
+        request=request,
+    )
     return 200, _language_payload(stored)
 
 
