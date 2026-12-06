@@ -14,8 +14,9 @@ that path entirely.
 Pricing is premium on-call, not budget: a flat 600 call-out plus 2.2x what the
 pumps are charging, billed on the litres actually delivered. Station supply
 moves the pump price — it sits at 150% of the balance-table rate until fuel is
-delivered, which is 6.0/L gasoline, 7.5/L diesel and 3.0/L electric — so the
-market rate is the base, giving 13.2/L, 16.5/L and 6.6/L plus the call-out. That
+delivered, which is 6.0/L gasoline, 7.5/L diesel and 3.0/L electric — and those
+market rates are what the club prices from, giving 13.2/L, 16.5/L and 6.6/L plus
+the call-out. That
 sits above the game's own roadside refuel (~500 + 2x the market price, and half
 a tank) at every fill size — see ``CALL_OUT`` — because this service delivers a
 full tank, comes to the player, and is the only way to fuel the modded engines
@@ -70,24 +71,19 @@ FUEL_EPSILON = 0.5
 
 #: What the pumps charge, used as the base the surcharge is applied to.
 #:
-#: Straight from the live balance table (``FuelCostPerLiter`` 4,
-#: ``FuelCostPerLiters`` diesel 5 / electric 2).
-PUMP_PRICE_GASOLINE = 4
-PUMP_PRICE_DIESEL = 5
-PUMP_PRICE_ELECTRIC = 2
-
-#: Pumps do not sell at the balance-table rate.
+#: These are the CLUB-SET market prices, not the balance-table base. The balance
+#: table says gasoline 4, diesel 5, electric 2, but station supply holds the
+#: price at 150% of that until fuel is delivered, and 150% is where it
+#: effectively lives -- so 4 x 1.5 = 6, 5 x 1.5 = 7.5, 2 x 1.5 = 3.
 #:
-#: Station supply moves the price: it sits at the ``150%`` cap unless fuel has
-#: recently been delivered to that station, then slides back towards the base
-#: rate. In production that reads 6.0/L gasoline and 7.5/L diesel -- exactly
-#: 1.5x the balance rate. Quoting against the balance rate instead would leave
-#: the on-call price *under* the roadside service it is meant to beat whenever
-#: the market is capped, so the market rate is the base every price starts from.
-#:
-#: Set from observed production prices; once the mod can report the live station
-#: price this becomes a per-call input rather than a constant.
-MARKET_PRICE_MULTIPLIER = 1.5
+#: Priced off the base instead, the on-call service lands *under* the roadside
+#: refuel it is meant to beat whenever the market is capped (40 L of gasoline
+#: 960 against a 980 callout). Change these two numbers to move the market
+#: assumption; once the mod can report the live station price this becomes a
+#: per-call input instead of a constant.
+PUMP_PRICE_GASOLINE = 6.0
+PUMP_PRICE_DIESEL = 7.5
+PUMP_PRICE_ELECTRIC = 3.0
 
 #: Vehicles with a tank bigger than this are diesel trucks or machinery.
 DIESEL_ABOVE_LITRES = 100.0
@@ -154,9 +150,9 @@ class Fee(NamedTuple):
 def pump_price(capacity, fuel=None):
     """Return ``(market_price_per_litre, fuel_label)`` for a tank and fuel type.
 
-    This is what the pumps are charging now, not the balance-table base: supply
-    sets a multiplier up to ``MARKET_PRICE_MULTIPLIER`` that only falls when fuel
-    is delivered to a station. ``fuel`` is an explicit fuel label
+    This is what the pumps are charging now, not the balance-table base: the
+    club prices on-call fuel at the 150% market cap, which is where station
+    prices sit between deliveries. ``fuel`` is an explicit fuel label
     (``"electric"``) when the vehicle could be identified; otherwise the tank
     size decides, which separates the diesel trucks from the cars.
     """
@@ -169,7 +165,7 @@ def pump_price(capacity, fuel=None):
     else:
         base = PUMP_PRICE_GASOLINE
         label = "gasoline"
-    return round(base * MARKET_PRICE_MULTIPLIER, 2), label
+    return base, label
 
 
 def rate_for(capacity, fuel=None):
