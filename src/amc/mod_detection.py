@@ -41,7 +41,17 @@ _stock_part_keys: set[str] | None = None
 _part_compatible_types: dict[str, set[str]] | None = None
 _vehicle_type_map: dict[str, str] | None = None
 _part_restrictions: (
-    dict[str, tuple[frozenset[str], frozenset[str], tuple[str, ...], tuple[str, ...]]]
+    dict[
+        str,
+        tuple[
+            frozenset[str],
+            frozenset[str],
+            frozenset[str],
+            tuple[str, ...],
+            tuple[str, ...],
+            tuple[str, ...],
+        ],
+    ]
     | None
 ) = None
 _vehicle_truck_class: dict[str, str] | None = None
@@ -361,21 +371,34 @@ def _load_part_restrictions() -> None:
 
     The gamedata `part_compatible_types` table only covers a minor slice of the
     catalogue (210 part ids on a coarse 14-value class map) and has no rows for
-    whole families such as TrailerHitch / Bullbar / Winch / Horn. Motor Town
-    itself decides compatibility from the part row's own `VehicleKeys` and
-    `TruckClasses`, so a vehicle carrying a part outside those lists gets the
-    native "Incompatible Parts" popup and a leaderboard flag while our checker
-    stayed silent (slot 239 gooseneck, 2026-12).
+    whole families such as TrailerHitch / Bullbar / Winch / Horn. Motor Town decides
+    compatibility from the part row's own `VehicleKeys`,
+    `TruckClasses` and `VehicleTypes`; a vehicle carrying a part outside those
+    lists gets the native "Incompatible Parts" popup, which is what players
+    report as "<slot> is a invalid part" (gooseneck on a non-Duro = 239,
+    backup beeper on a pickup = 240). Our gamedata slice covered 210 of 1405
+    part ids and no attachment families at all.
 
-    Cached as {part_id_lower: (frozenset(vehicle keys), frozenset(truck classes))}
-    for O(1) lookups. Degrades to {} when the file is missing.
+    Cached as
+    {part_id_lower: (keys_lc, classes_lc, types_lc, keys, classes, types)}
+    with lowercased frozensets for matching and the original casing for the
+    user-facing reason ("only fits Duro"). Degrades to {} when the file is
+    missing.
     """
     global _part_restrictions
     if _part_restrictions is not None:
         return
 
     restrictions: dict[
-        str, tuple[frozenset[str], frozenset[str], tuple[str, ...], tuple[str, ...]]
+        str,
+        tuple[
+            frozenset[str],
+            frozenset[str],
+            frozenset[str],
+            tuple[str, ...],
+            tuple[str, ...],
+            tuple[str, ...],
+        ],
     ] = {}
     try:
         with open(KNOWN_PART_RESTRICTIONS_PATH, encoding="utf-8") as f:
@@ -383,15 +406,16 @@ def _load_part_restrictions() -> None:
         for part_id, entry in (raw.get("parts") or {}).items():
             keys = tuple(entry.get("keys", ()))
             classes = tuple(entry.get("classes", ()))
-            if not keys and not classes:
+            types = tuple(entry.get("types", ()))
+            if not keys and not classes and not types:
                 continue
-            # Lowercased frozensets for O(1) matching, original casing kept for
-            # the user-facing reason string ("only fits Duro").
             restrictions[part_id.lower()] = (
                 frozenset(k.lower() for k in keys),
                 frozenset(c.lower() for c in classes),
+                frozenset(t.lower() for t in types),
                 tuple(sorted(keys)),
                 tuple(sorted(classes)),
+                tuple(sorted(types)),
             )
     except FileNotFoundError:
         log.warning("Part restriction data missing: %s", KNOWN_PART_RESTRICTIONS_PATH)
@@ -406,7 +430,7 @@ def _load_compatibility_data():
     """Load part-vehicle type compatibility data from the game database.
 
     Populates these caches (each loaded once):
-    - _part_restrictions: part_id -> (allowed vehicle keys, allowed truck classes)
+    - _part_restrictions: part_id -> (allowed keys, classes, vehicle types)
     - _part_compatible_types: part_id -> set of allowed vehicle_type strings
     - _vehicle_type_map: vehicle blueprint name -> vehicle_type
     - _vehicle_truck_class: vehicle blueprint name -> truck_class
@@ -547,7 +571,10 @@ def detect_incompatible_parts(parts: list[dict], vehicle_name: str) -> list[dict
        uses, and what drives the native "Incompatible Parts" popup.
     2. Per-part `TruckClasses` allowlist, resolved through the vehicle's
        truck_class. Skipped when the vehicle declares none.
-    3. The legacy `part_compatible_types` class map (coarse vehicle_type).
+    3. Per-part `VehicleTypes` allowlist, resolved through the vehicle's
+       vehicle_type. This is the only constraint on slots like BackupBeeper
+       (reverse beeper, slot 240) and on most tires.
+    4. The legacy `part_compatible_types` class map (coarse vehicle_type).
 
     Parts with no data in any layer are still skipped — they may be universal
     or from a mod we do not model.
@@ -595,39 +622,65 @@ def detect_incompatible_parts(parts: list[dict], vehicle_name: str) -> list[dict
 
         base_id = _strip_part_suffix(key, stock_keys)
 
-        # 1/2. Key-based and class-based restrictions from the part table.
+        # 1-3. Key, truck-class and vehicle-type allowlists from the part table.
+        # All three are allowlists and the game checks each one that is set, so
+        # a part must satisfy every populated list. Reported reason names the
+        # narrowest constraint (keys beat classes beat types).
         restriction = restrictions.get(base_id) if restrictions else None
         if restriction is not None:
-            allowed_keys, allowed_classes, keys_disp, classes_disp = restriction
-            if allowed_keys:
-                if vehicle_key not in allowed_keys:
-                    incompatible.append(
-                        {
-                            "key": key,
-                            "slot": _slot_name(slot_value),
-                            "slot_value": slot_value,
-                            "vehicle_type": vehicle_type or blueprint_name,
-                            "allowed_types": list(keys_disp),
-                            "allowed_keys": list(keys_disp),
-                            "reason": "only fits " + ", ".join(keys_disp),
-                        }
-                    )
-                    continue
-                # Explicit vehicle allowlist match wins over class restrictions.
+            (
+                allowed_keys,
+                allowed_classes,
+                allowed_types_restriction,
+                keys_disp,
+                classes_disp,
+                types_disp,
+            ) = restriction
+            if allowed_keys and vehicle_key not in allowed_keys:
+                incompatible.append(
+                    {
+                        "key": key,
+                        "slot": _slot_name(slot_value),
+                        "slot_value": slot_value,
+                        "vehicle_type": vehicle_type or blueprint_name,
+                        "allowed_types": list(keys_disp),
+                        "allowed_keys": list(keys_disp),
+                        "reason": "only fits " + ", ".join(keys_disp),
+                    }
+                )
                 continue
-            if allowed_classes and truck_class_key is not None:
-                if truck_class_key not in allowed_classes:
-                    incompatible.append(
-                        {
-                            "key": key,
-                            "slot": _slot_name(slot_value),
-                            "slot_value": slot_value,
-                            "vehicle_type": vehicle_type or blueprint_name,
-                            "allowed_types": list(classes_disp),
-                            "allowed_classes": list(classes_disp),
-                            "reason": "only fits " + "/".join(classes_disp) + " trucks",
-                        }
-                    )
+            if (
+                allowed_classes
+                and truck_class_key is not None
+                and truck_class_key not in allowed_classes
+            ):
+                incompatible.append(
+                    {
+                        "key": key,
+                        "slot": _slot_name(slot_value),
+                        "slot_value": slot_value,
+                        "vehicle_type": vehicle_type or blueprint_name,
+                        "allowed_types": list(classes_disp),
+                        "allowed_classes": list(classes_disp),
+                        "reason": "only fits " + "/".join(classes_disp) + " trucks",
+                    }
+                )
+                continue
+            if (
+                allowed_types_restriction
+                and vehicle_type
+                and vehicle_type.lower() not in allowed_types_restriction
+            ):
+                incompatible.append(
+                    {
+                        "key": key,
+                        "slot": _slot_name(slot_value),
+                        "slot_value": slot_value,
+                        "vehicle_type": vehicle_type,
+                        "allowed_types": list(types_disp),
+                        "reason": "only fits " + "/".join(types_disp),
+                    }
+                )
                 continue
 
         # 3. Legacy coarse vehicle_type map.
