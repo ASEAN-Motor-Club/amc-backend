@@ -695,3 +695,90 @@ async def test_same_key_different_body_is_an_idempotency_conflict():
         harness.send.assert_awaited_once()
     finally:
         await _cleanup(fixtures, harness.hashes)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_concurrent_same_key_claims_before_deliver_and_delivers_once():
+    """Two simultaneous POSTs with one key serialize; only one reaches _deliver."""
+    fixtures = DashboardFixtures()
+    harness = _Harness(fixtures)
+    try:
+        player, character = await _seed(harness)
+        token = signed_token(player, member=True)
+
+        async def fake_translate(texts, target):
+            return {
+                text: Translation(text=text, source_language="en", translated=False)
+                for text in texts
+            }
+
+        harness.translate.side_effect = fake_translate
+        roster = AsyncMock(
+            return_value=[
+                {"UniqueID": player.unique_id, "CharacterGuid": character.guid}
+            ]
+        )
+
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def slow_send(*args, **kwargs):
+            entered.set()
+            await release.wait()
+
+        harness.send.side_effect = slow_send
+        body = {"text": "race me", "client_id": "race-1"}
+        with harness.patcher(roster):
+            first_task = asyncio.create_task(
+                harness.client.post(
+                    "/chat", json=body, headers=_headers(token, "race-key")
+                )
+            )
+            await asyncio.wait_for(entered.wait(), timeout=2.0)
+            second = await harness.client.post(
+                "/chat", json=body, headers=_headers(token, "race-key")
+            )
+            release.set()
+            first = await first_task
+
+        assert first.status_code == 200
+        assert second.status_code == 409
+        assert second.json() == {"error": "chat_in_progress"}
+        harness.send.assert_awaited_once()
+        assert await DashboardChatSend.objects.filter(player=player).acount() == 1
+    finally:
+        await _cleanup(fixtures, harness.hashes)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_failed_delivery_releases_pending_key_for_retry():
+    """A 503 delivery error deletes the pending row so the same key can retry."""
+    fixtures = DashboardFixtures()
+    harness = _Harness(fixtures)
+    try:
+        player, _ = await _seed(harness)
+        token = signed_token(player, member=True)
+
+        async def fake_translate(texts, target):
+            return {
+                text: Translation(text=text, source_language="en", translated=False)
+                for text in texts
+            }
+
+        harness.translate.side_effect = fake_translate
+        harness.announce.side_effect = [RuntimeError("down"), None]
+        body = {"text": "retry after 503", "client_id": "retry-503"}
+        with harness.patcher(AsyncMock(return_value=[])):
+            failed = await harness.client.post(
+                "/chat", json=body, headers=_headers(token, "key-503")
+            )
+            retried = await harness.client.post(
+                "/chat", json=body, headers=_headers(token, "key-503")
+            )
+        assert failed.status_code == 503
+        assert retried.status_code == 200
+        assert harness.announce.await_count == 2
+    finally:
+        await _cleanup(fixtures, harness.hashes)

@@ -26,6 +26,8 @@ DISCORD_API = "https://discord.com/api/v10"
 # Short TTL (~5 min) to avoid redundant Discord API calls during auth window.
 _discord_user_cache: dict[str, tuple[dict, float]] = {}
 _CACHE_TTL = 300  # seconds
+_DISCORD_CACHE_MAX_ENTRIES = 512
+_HTTP_TIMEOUT = aiohttp.ClientTimeout(total=10)
 
 DISCOVERY_SCOPES = ["identify", "guilds"]
 
@@ -131,6 +133,15 @@ async def _fetch_discord_user(
     for k in expired:
         _discord_user_cache.pop(k, None)
 
+    # Bound cache size by evicting oldest entries
+    if len(_discord_user_cache) > _DISCORD_CACHE_MAX_ENTRIES:
+        excess = len(_discord_user_cache) - _DISCORD_CACHE_MAX_ENTRIES
+        oldest = sorted(_discord_user_cache, key=lambda k: _discord_user_cache[k][1])[
+            :excess
+        ]
+        for k in oldest:
+            _discord_user_cache.pop(k, None)
+
     return user
 
 
@@ -177,7 +188,7 @@ async def discord_token_exchange(
         log.warning("Rejected unexpected Discord redirect_uri")
         return None, None, False
 
-    async with aiohttp.ClientSession() as session:
+    async with aiohttp.ClientSession(timeout=_HTTP_TIMEOUT) as session:
         # Step 1: Exchange code for access_token
         async with session.post(
             f"{DISCORD_API}/oauth2/token",
@@ -263,7 +274,7 @@ async def verify_steam_openid(params: dict) -> tuple[int | None, Player | None]:
     validation_params = dict(params)
     validation_params["openid.mode"] = "check_authentication"
 
-    async with aiohttp.ClientSession() as session:
+    async with aiohttp.ClientSession(timeout=_HTTP_TIMEOUT) as session:
         async with session.post(
             STEAM_OPENID_URL,
             data=validation_params,

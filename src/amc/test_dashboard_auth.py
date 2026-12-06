@@ -489,3 +489,31 @@ class DashboardExchangeIntegrationTests(TestCase):
                 await dashboard_auth.discord_token_exchange("no-access-token"),
                 (None, None, False),
             )
+
+    def test_discord_user_cache_is_bounded(self):
+        async def run():
+            dashboard_auth._discord_user_cache.clear()
+            try:
+                async with fake_discord() as discord:
+                    import aiohttp
+
+                    async with aiohttp.ClientSession() as session:
+                        for i in range(dashboard_auth._DISCORD_CACHE_MAX_ENTRIES + 10):
+                            user = await dashboard_auth._fetch_discord_user(
+                                session, f"tok-{i}"
+                            )
+                            self.assertIsNotNone(user)
+                            self.assertEqual(user["id"], discord.discord_user_id)
+                self.assertLessEqual(
+                    len(dashboard_auth._discord_user_cache),
+                    dashboard_auth._DISCORD_CACHE_MAX_ENTRIES,
+                )
+                self.assertNotIn("tok-0", dashboard_auth._discord_user_cache)
+                self.assertIn(
+                    f"tok-{dashboard_auth._DISCORD_CACHE_MAX_ENTRIES + 9}",
+                    dashboard_auth._discord_user_cache,
+                )
+            finally:
+                dashboard_auth._discord_user_cache.clear()
+
+        asyncio.run(run())

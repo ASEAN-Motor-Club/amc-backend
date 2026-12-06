@@ -284,3 +284,61 @@ async def test_p0_3_ingame_cmd_withdraw_concurrent_cannot_overdraw():
         assert await get_player_bank_balance(character) == Decimal(200)
     finally:
         await _cleanup_all(fixtures, prefix)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_concurrent_different_keys_respect_daily_cap_under_lock():
+    """Concurrent withdrawals with distinct keys serialize via _queue_payout."""
+    fixtures = DashboardFixtures()
+    prefix = f"p04cap-{uuid4().hex[:8]}-"
+    client = TestAsyncClient(MODULE.dashboard_bank_router)
+    try:
+        player = await fixtures.make_member(character_names=["CapGuard"])
+        character = await player.characters.filter(name="CapGuard").afirst()
+        assert character is not None
+        token = signed_token(player, member=True)
+        await register_player_deposit(5_000_000, character, player)
+        await DashboardWithdrawal.objects.acreate(
+            idempotency_key=f"{prefix}seed",
+            player=player,
+            character=character,
+            character_guid=character.guid,
+            amount=MODULE.DAILY_WITHDRAWAL_CAP - 100_000,
+            status=DashboardWithdrawal.Status.COMPLETED,
+            http_status=200,
+            response={"status": "completed"},
+        )
+        roster = [{"UniqueID": player.unique_id, "CharacterGuid": character.guid}]
+        transfer_mock = AsyncMock()
+        with (
+            patch.object(MODULE, "get_players_mod", AsyncMock(return_value=roster)),
+            patch.object(MODULE, "transfer_money", transfer_mock),
+        ):
+            r1, r2 = await asyncio.gather(
+                client.post(
+                    "/bank/withdraw",
+                    json={"character_guid": character.guid, "amount": 100_000},
+                    headers=_headers(token, f"{prefix}k1"),
+                ),
+                client.post(
+                    "/bank/withdraw",
+                    json={"character_guid": character.guid, "amount": 100_000},
+                    headers=_headers(token, f"{prefix}k2"),
+                ),
+            )
+        statuses = sorted([r1.status_code, r2.status_code])
+        assert statuses[0] == 200
+        assert statuses[1] in (409, 429)
+        assert transfer_mock.await_count == 1
+        completed_total = sum(
+            [
+                row.amount
+                async for row in DashboardWithdrawal.objects.filter(
+                    character=character, status=DashboardWithdrawal.Status.COMPLETED
+                )
+            ]
+        )
+        assert completed_total == MODULE.DAILY_WITHDRAWAL_CAP
+    finally:
+        await _cleanup_all(fixtures, prefix)
