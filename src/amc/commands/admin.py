@@ -36,7 +36,11 @@ from amc.models import (
     TeleportPoint,
 )
 from amc.enums import VehicleKey, VehicleKeyByLabel
-from amc.spawnable_objects import SPAWNABLE_OBJECT_CATEGORIES, SPAWNABLE_OBJECTS
+from amc.spawnable_objects import (
+    PAWN_GROUND_OFFSET_UNITS,
+    SPAWNABLE_OBJECT_CATEGORIES,
+    SPAWNABLE_OBJECTS,
+)
 from django.contrib.gis.geos import Point
 from django.utils import timezone
 from django.utils.translation import gettext as _, gettext_lazy
@@ -1017,7 +1021,16 @@ async def cmd_spawn_object(ctx: CommandContext, alias: str | None = None):
         player_data = None
 
     view_loc = player_data.get("ViewLocation") if player_data else None
-    if view_loc:
+    if obj.at_pawn:
+        # Drive-up interactables sit on the ground where the caller stands;
+        # the camera-relative point floats them.
+        pawn_loc = ctx.player_info["Location"]
+        loc = {
+            "X": pawn_loc["X"],
+            "Y": pawn_loc["Y"],
+            "Z": pawn_loc["Z"] - PAWN_GROUND_OFFSET_UNITS,
+        }
+    elif view_loc:
         loc = {"X": view_loc["X"], "Y": view_loc["Y"], "Z": view_loc["Z"]}
     else:
         loc = {

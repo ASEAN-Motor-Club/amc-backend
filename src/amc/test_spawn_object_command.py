@@ -8,6 +8,7 @@ from amc.commands.admin import cmd_spawn_object
 from amc.factories import CharacterFactory, PlayerFactory
 from amc.models import Player, WorldObject
 from amc.spawnable_objects import (
+    PAWN_GROUND_OFFSET_UNITS,
     SPAWNABLE_OBJECT_CATEGORIES,
     SPAWNABLE_OBJECTS,
 )
@@ -180,6 +181,51 @@ async def test_uses_view_location_when_available():
         assert row.location_z == pytest.approx(VIEW_LOC["Z"])
     finally:
         await WorldObject.objects.filter(asset_path=CRANE_PATH).adelete()
+        await _cleanup(player)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_drive_up_alias_ignores_view_location_and_sits_on_the_ground():
+    """A water pump placed at ViewLocation floats ~1 m up (seen live on shuto),
+    so `at_pawn` aliases use the caller's own position with the ground offset."""
+    player, character = await _make_pair()
+    water_path = SPAWNABLE_OBJECTS["water_pump"].asset_path
+    try:
+        ctx = make_ctx(player, character, {"bIsAdmin": True, "Location": dict(PLAYER_LOC)})
+
+        with patch(
+            "amc.commands.admin.spawn_assets", new_callable=AsyncMock
+        ) as m_spawn, patch(
+            "amc.commands.admin.get_player", new_callable=AsyncMock
+        ) as m_gp, patch("amc.mod_server.show_popup", new_callable=AsyncMock):
+            m_gp.return_value = {
+                "ViewLocation": dict(VIEW_LOC),
+                "Rotation": {"Roll": 0.0, "Pitch": 0.0, "Yaw": 90.0},
+            }
+            await cmd_spawn_object(ctx, "water_pump")
+
+        expected_loc = {
+            "X": PLAYER_LOC["X"],
+            "Y": PLAYER_LOC["Y"],
+            "Z": PLAYER_LOC["Z"] - PAWN_GROUND_OFFSET_UNITS,
+        }
+        m_spawn.assert_awaited_once_with(
+            ctx.http_client_mod,
+            [
+                {
+                    "AssetPath": water_path,
+                    "Location": expected_loc,
+                    "Rotation": {"Roll": 0.0, "Pitch": 0.0, "Yaw": 90.0},
+                }
+            ],
+        )
+        row = await WorldObject.objects.filter(asset_path=water_path).afirst()
+        assert row is not None
+        assert row.location_z == pytest.approx(expected_loc["Z"])
+        assert row.location_x == pytest.approx(PLAYER_LOC["X"])
+    finally:
+        await WorldObject.objects.filter(asset_path=water_path).adelete()
         await _cleanup(player)
 
 

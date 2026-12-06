@@ -36,6 +36,22 @@ class SpawnableObject:
     asset_path: str
     description: str
     category: str
+    # Place at the caller's feet instead of at the camera hit point.
+    #
+    # Garage kit is placed where the admin is AIMING, which is what
+    # `/spawn_object` has always done. A drive-up interactable is different:
+    # `ViewLocation` rides with the camera, so it sits ~1 m above the ground
+    # even when the player looks straight ahead, and a pump placed there
+    # visibly floats. Aliases with this flag take the caller's own position
+    # and drop Z by PAWN_GROUND_OFFSET_UNITS, the correction
+    # `/spawn_fuel_pump` already applies.
+    at_pawn: bool = False
+
+
+# The AI pawn's Location is its capsule centre, ~1 m above the ground, and the
+# prop's own origin sits at its base — so a pump placed at Location.Z floats by
+# about this much. Same value `/spawn_fuel_pump` subtracts.
+PAWN_GROUND_OFFSET_UNITS: Final[float] = 90.0
 
 
 GarageProps: Final[str] = "/Game/Models/PolygonStreetRacer/Meshes/Props"
@@ -305,12 +321,14 @@ SPAWNABLE_OBJECTS: Final[dict[str, SpawnableObject]] = {
             "/Game/Objects/Fire/WaterPump_01.WaterPump_01_C",
             "Water pump / fire hydrant (refills fire engine water)",
             CAT_INTERACTIVE,
+            at_pawn=True,
         ),
         SpawnableObject(
             "hydrant",
             "/Game/Objects/Fire/WaterPump_01.WaterPump_01_C",
             "Water pump / fire hydrant (short alias of water_pump)",
             CAT_INTERACTIVE,
+            at_pawn=True,
         ),
         SpawnableObject(
             "ev_charger",
