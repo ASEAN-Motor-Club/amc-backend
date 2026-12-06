@@ -411,10 +411,11 @@ async def cmd_remove_fuel_pump(ctx: CommandContext):
     description=gettext_lazy("Spawn a fire hydrant (water pump) at your location"),
     category="Admin",
 )
-async def cmd_spawn_hydrant(ctx: CommandContext, name: str):
+async def cmd_spawn_hydrant(ctx: CommandContext, name: Optional[str] = None):
     if not ctx.player_info or not ctx.player_info.get("bIsAdmin"):
         return
 
+    label = (name or "").strip()
     loc = {**ctx.player_info["Location"]}
     # Same ground correction the fuel pump uses: the reported Location is the
     # capsule centre, ~1 m above the road, so an unadjusted spawn floats.
@@ -430,7 +431,7 @@ async def cmd_spawn_hydrant(ctx: CommandContext, name: str):
         location_y=loc["Y"],
         location_z=loc["Z"],
         yaw=rot.get("Yaw", 0),
-        notes=name.strip(),
+        notes=label or f"Hydrant {ctx.character.name}",
     )
     # Deterministic tag so /remove_hydrant can despawn it, including after
     # restart respawns via /spawn_assets.
@@ -440,7 +441,7 @@ async def cmd_spawn_hydrant(ctx: CommandContext, name: str):
     await spawn_assets(ctx.http_client_mod, [wo.generate_asset_data()])
     await ctx.reply(
         _("<Title>Hydrant Spawned</>\n\n'{}' spawned at your location.").format(
-            name.strip()
+            wo.notes
         )
     )
 

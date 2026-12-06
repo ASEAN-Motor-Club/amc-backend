@@ -101,6 +101,30 @@ async def test_spawn_persists_tagged_row_on_the_ground():
 
 @pytest.mark.asyncio
 @pytest.mark.django_db
+async def test_spawn_without_a_name_still_works():
+    """The name is a label, not an id — bare `/spawn_hydrant` must not be an error."""
+    player, character = await _make_pair()
+    try:
+        ctx = make_ctx(player, character, {"bIsAdmin": True, "Location": dict(PLAYER_LOC)})
+
+        with patch(
+            "amc.commands.admin.spawn_assets", new_callable=AsyncMock
+        ), patch(
+            "amc.commands.admin.get_player", new_callable=AsyncMock
+        ) as m_gp, patch("amc.mod_server.show_popup", new_callable=AsyncMock):
+            m_gp.return_value = {"Rotation": {"Roll": 0.0, "Pitch": 0.0, "Yaw": 0.0}}
+            await cmd_spawn_hydrant(ctx)
+
+        row = await WorldObject.objects.filter(asset_path=WATER_PUMP_ASSET_PATH).afirst()
+        assert row is not None
+        assert row.notes == f"Hydrant {character.name}"
+        assert row.tag == f"hydrant_{row.pk}"
+    finally:
+        await _cleanup(player)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
 async def test_remove_despawns_nearby_and_keeps_distant_hydrants():
     player, character = await _make_pair()
     try:
