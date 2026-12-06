@@ -401,6 +401,71 @@ async def cmd_remove_fuel_pump(ctx: CommandContext):
     )
 
 
+# Vanilla water dispenser: MTFuelPump with a single Water slot, the same
+# GasStation_FuelPump drive-up interaction a fuel pump uses. It renders the
+# hydrant mesh, so it is the only refill point a fire engine can use.
+HYDRANT_ASSET_PATH = "/Game/Objects/Fire/WaterPump_01.WaterPump_01_C"
+
+
+@registry.register(
+    "/spawn_hydrant",
+    description=gettext_lazy("Spawn a fire hydrant (water pump) at your location"),
+    category="Admin",
+)
+async def cmd_spawn_hydrant(ctx: CommandContext, name: str):
+    if not ctx.player_info or not ctx.player_info.get("bIsAdmin"):
+        return
+
+    loc = {**ctx.player_info["Location"]}
+    # Same ground correction the fuel pump uses: the reported Location is the
+    # capsule centre, ~1 m above the road, so an unadjusted spawn floats.
+    loc["Z"] -= PAWN_GROUND_OFFSET_UNITS
+    player_data = await get_player(
+        ctx.http_client_mod, str(ctx.player.unique_id), force_refresh=True
+    )
+    rot = player_data.get("Rotation", {}) if player_data else {}
+
+    wo = await WorldObject.objects.acreate(
+        asset_path=HYDRANT_ASSET_PATH,
+        location_x=loc["X"],
+        location_y=loc["Y"],
+        location_z=loc["Z"],
+        yaw=rot.get("Yaw", 0),
+        notes=name.strip(),
+    )
+    # Deterministic tag so /remove_hydrant can despawn it, including after
+    # restart respawns via /spawn_assets.
+    wo.tag = f"hydrant_{wo.pk}"
+    await wo.asave()
+
+    await spawn_assets(ctx.http_client_mod, [wo.generate_asset_data()])
+    await ctx.reply(
+        _("<Title>Hydrant Spawned</>\n\n'{}' spawned at your location.").format(
+            name.strip()
+        )
+    )
+
+
+@registry.register(
+    "/remove_hydrant",
+    description=gettext_lazy("Remove nearby hydrants (within 10m)"),
+    category="Admin",
+)
+async def cmd_remove_hydrant(ctx: CommandContext):
+    if not ctx.player_info or not ctx.player_info.get("bIsAdmin"):
+        return
+
+    def hydrant_loc(wo):
+        return {"X": wo.location_x, "Y": wo.location_y, "Z": wo.location_z}
+
+    await _remove_nearby_tagged(
+        ctx,
+        WorldObject.objects.filter(asset_path=HYDRANT_ASSET_PATH),
+        hydrant_loc,
+        noun="Hydrant",
+    )
+
+
 @registry.register(
     "/spawn", description=gettext_lazy("Spawn a vehicle"), category="Admin"
 )
