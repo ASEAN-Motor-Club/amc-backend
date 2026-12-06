@@ -13,13 +13,12 @@ from asgiref.sync import sync_to_async
 
 from amc.command_framework import CommandContext
 from amc.commands.admin import (
-    HYDRANT_ASSET_PATH,
     cmd_remove_hydrant,
     cmd_spawn_hydrant,
 )
 from amc.factories import CharacterFactory, PlayerFactory
 from amc.models import Player, WorldObject
-from amc.spawnable_objects import PAWN_GROUND_OFFSET_UNITS
+from amc.spawnable_objects import PAWN_GROUND_OFFSET_UNITS, WATER_PUMP_ASSET_PATH
 
 PLAYER_LOC = {"X": -286981.0, "Y": 188839.0, "Z": -21812.0}
 
@@ -42,7 +41,7 @@ async def _make_pair():
 
 
 async def _cleanup(player):
-    await WorldObject.objects.filter(asset_path=HYDRANT_ASSET_PATH).adelete()
+    await WorldObject.objects.filter(asset_path=WATER_PUMP_ASSET_PATH).adelete()
     await Player.objects.filter(unique_id=player.unique_id).adelete()
 
 
@@ -60,7 +59,7 @@ async def test_non_admin_cannot_spawn():
 
         m_spawn.assert_not_awaited()
         assert not await WorldObject.objects.filter(
-            asset_path=HYDRANT_ASSET_PATH
+            asset_path=WATER_PUMP_ASSET_PATH
         ).aexists()
     finally:
         await _cleanup(player)
@@ -83,12 +82,12 @@ async def test_spawn_persists_tagged_row_on_the_ground():
 
         m_spawn.assert_awaited_once()
         payload = m_spawn.await_args.args[1][0]
-        assert payload["AssetPath"] == HYDRANT_ASSET_PATH
+        assert payload["AssetPath"] == WATER_PUMP_ASSET_PATH
         assert payload["Location"]["Z"] == pytest.approx(
             PLAYER_LOC["Z"] - PAWN_GROUND_OFFSET_UNITS
         )
 
-        row = await WorldObject.objects.filter(asset_path=HYDRANT_ASSET_PATH).afirst()
+        row = await WorldObject.objects.filter(asset_path=WATER_PUMP_ASSET_PATH).afirst()
         assert row is not None
         assert row.tag == f"hydrant_{row.pk}"
         assert row.notes == "firepost north"
@@ -106,7 +105,7 @@ async def test_remove_despawns_nearby_and_keeps_distant_hydrants():
     player, character = await _make_pair()
     try:
         near = await WorldObject.objects.acreate(
-            asset_path=HYDRANT_ASSET_PATH,
+            asset_path=WATER_PUMP_ASSET_PATH,
             location_x=PLAYER_LOC["X"] + 100,  # 1 m away
             location_y=PLAYER_LOC["Y"],
             location_z=PLAYER_LOC["Z"],
@@ -115,7 +114,7 @@ async def test_remove_despawns_nearby_and_keeps_distant_hydrants():
             tag="hydrant_near",
         )
         far = await WorldObject.objects.acreate(
-            asset_path=HYDRANT_ASSET_PATH,
+            asset_path=WATER_PUMP_ASSET_PATH,
             location_x=PLAYER_LOC["X"] + 50_000,  # 500 m away
             location_y=PLAYER_LOC["Y"],
             location_z=PLAYER_LOC["Z"],
@@ -147,7 +146,7 @@ async def test_non_admin_cannot_remove():
     player, character = await _make_pair()
     try:
         row = await WorldObject.objects.acreate(
-            asset_path=HYDRANT_ASSET_PATH,
+            asset_path=WATER_PUMP_ASSET_PATH,
             location_x=PLAYER_LOC["X"],
             location_y=PLAYER_LOC["Y"],
             location_z=PLAYER_LOC["Z"],

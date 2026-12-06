@@ -63,6 +63,15 @@ CAT_STRUCTURE: Final[str] = "Garage structure"
 CAT_SHELVING: Final[str] = "Shelving"
 CAT_INTERACTIVE: Final[str] = "Interactive"
 
+#: Vanilla water dispenser: MTFuelPump with a single Water slot and the same
+#: GasStation_FuelPump drive-up interaction a fuel pump uses. It renders the
+#: hydrant mesh, so it is the only refill point a fire engine's tank accepts.
+#: Also the asset behind the admin `/spawn_hydrant` command, so both paths
+#: point at one string.
+WATER_PUMP_ASSET_PATH: Final[str] = (
+    "/Game/Objects/Fire/WaterPump_01.WaterPump_01_C"
+)
+
 SPAWNABLE_OBJECT_CATEGORIES: Final[list[str]] = [
     CAT_EQUIPMENT,
     CAT_PARTS,
@@ -318,14 +327,14 @@ SPAWNABLE_OBJECTS: Final[dict[str, SpawnableObject]] = {
         # interactable, i.e. the drive-up refill point a fire engine fills at.
         SpawnableObject(
             "water_pump",
-            "/Game/Objects/Fire/WaterPump_01.WaterPump_01_C",
+            WATER_PUMP_ASSET_PATH,
             "Water pump / fire hydrant (refills fire engine water)",
             CAT_INTERACTIVE,
             at_pawn=True,
         ),
         SpawnableObject(
             "hydrant",
-            "/Game/Objects/Fire/WaterPump_01.WaterPump_01_C",
+            WATER_PUMP_ASSET_PATH,
             "Water pump / fire hydrant (short alias of water_pump)",
             CAT_INTERACTIVE,
             at_pawn=True,

@@ -40,6 +40,7 @@ from amc.spawnable_objects import (
     PAWN_GROUND_OFFSET_UNITS,
     SPAWNABLE_OBJECT_CATEGORIES,
     SPAWNABLE_OBJECTS,
+    WATER_PUMP_ASSET_PATH,
 )
 from django.contrib.gis.geos import Point
 from django.utils import timezone
@@ -401,10 +402,8 @@ async def cmd_remove_fuel_pump(ctx: CommandContext):
     )
 
 
-# Vanilla water dispenser: MTFuelPump with a single Water slot, the same
-# GasStation_FuelPump drive-up interaction a fuel pump uses. It renders the
-# hydrant mesh, so it is the only refill point a fire engine can use.
-HYDRANT_ASSET_PATH = "/Game/Objects/Fire/WaterPump_01.WaterPump_01_C"
+# Vanilla water dispenser — the asset path lives in spawnable_objects so the
+# `/spawn_object water_pump` alias and this command cannot drift apart.
 
 
 @registry.register(
@@ -426,7 +425,7 @@ async def cmd_spawn_hydrant(ctx: CommandContext, name: str):
     rot = player_data.get("Rotation", {}) if player_data else {}
 
     wo = await WorldObject.objects.acreate(
-        asset_path=HYDRANT_ASSET_PATH,
+        asset_path=WATER_PUMP_ASSET_PATH,
         location_x=loc["X"],
         location_y=loc["Y"],
         location_z=loc["Z"],
@@ -460,7 +459,7 @@ async def cmd_remove_hydrant(ctx: CommandContext):
 
     await _remove_nearby_tagged(
         ctx,
-        WorldObject.objects.filter(asset_path=HYDRANT_ASSET_PATH),
+        WorldObject.objects.filter(asset_path=WATER_PUMP_ASSET_PATH),
         hydrant_loc,
         noun="Hydrant",
     )
