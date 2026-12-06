@@ -14,6 +14,7 @@ import aiohttp
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 from ninja import Query, Router, Schema
 
@@ -28,15 +29,16 @@ from amc.api.dashboard_write_support import (
     check_rate_limit,
     claim_idempotency,
     complete_idempotency,
+    consume_confirm_token,
     hash_payload,
     is_character_online,
     record_audit,
+    release_idempotency,
     require_online_character,
     sign_confirm_token,
-    verify_confirm_token,
 )
 from amc.mod_server import transfer_money
-from amc.models import Delivery, Voucher
+from amc.models import Delivery, PendingWalletPayout, Player, Voucher
 from amc.subsidies import DEFAULT_SAVING_RATE
 from amc_backend.dashboard_auth import DashboardJWTBearer
 from amc_finance.loans import (
@@ -46,12 +48,12 @@ from amc_finance.loans import (
     get_credit_score_label,
     get_player_bank_balance,
     get_player_loan_balance,
-    register_player_take_loan,
 )
 from amc_finance.models import Account, LedgerEntry
 from amc_finance.services import (
-    player_donation,
-    register_player_withdrawal,
+    _register_player_withdrawal_sync,
+    check_treasury_floor,
+    create_journal_entry,
     send_fund_to_player,
 )
 
@@ -227,6 +229,124 @@ async def _complete_and_audit_failure(
         request=request,
     )
     return status_code, err_body
+
+
+def _donate_atomic_sync(amount: int, character_id: int) -> None:
+    """Atomically debit bank checking, credit treasury fund/revenue, and bump total_donations."""
+    from django.db.models import F as DbF
+    from amc.models import Character as CharModel
+
+    with transaction.atomic():
+        character = CharModel.objects.select_for_update().get(pk=character_id)
+        _register_player_withdrawal_sync(amount, character, "Dashboard Donation")
+        treasury_fund, _ = Account.objects.get_or_create(
+            account_type=Account.AccountType.ASSET,
+            book=Account.Book.GOVERNMENT,
+            character=None,
+            name="Treasury Fund",
+        )
+        treasury_revenue, _ = Account.objects.get_or_create(
+            account_type=Account.AccountType.REVENUE,
+            book=Account.Book.GOVERNMENT,
+            character=None,
+            name="Treasury Revenue",
+        )
+        create_journal_entry(
+            timezone.now(),
+            "Dashboard Donation",
+            character,
+            [
+                {"account": treasury_revenue, "debit": 0, "credit": amount},
+                {"account": treasury_fund, "debit": amount, "credit": 0},
+            ],
+        )
+        CharModel.objects.filter(pk=character_id).update(
+            total_donations=DbF("total_donations") + amount
+        )
+
+
+def _originate_loan_atomic_sync(
+    player_id: int, character_id: int, amount: int
+) -> tuple[PendingWalletPayout | None, Decimal | None, Decimal | None, str | None, dict]:
+    """Serialize loan origination per Player row and queue PendingWalletPayout atomically."""
+    from amc.models import Character as CharModel
+    from amc_finance.loans import calc_loan_fee as _calc_fee
+
+    with transaction.atomic():
+        player = Player.objects.select_for_update().get(pk=player_id)
+        character = CharModel.objects.select_for_update().get(pk=character_id)
+        if PendingWalletPayout.objects.filter(
+            player=player, paid_at__isnull=True
+        ).exists():
+            return None, None, None, "pending_payout", {}
+
+        loan_account, _ = Account.objects.select_for_update().get_or_create(
+            account_type=Account.AccountType.ASSET,
+            book=Account.Book.BANK,
+            character=character,
+            defaults={"name": f"Loan #{character.id} - {character.name}"},
+        )
+        loan_balance = int(loan_account.balance)
+
+        # Derive max_loan inside the lock from the same rules as get_character_max_loan
+        if player.discord_user_id is None:
+            max_loan = 0
+        else:
+            deliveries_agg = Delivery.objects.filter(character__player=player).aggregate(
+                total_payment=Sum("payment", default=0) + Sum("subsidy", default=0)
+            )
+            base_loan = 10_000
+            if character.driver_level:
+                base_loan += character.driver_level * 3_000
+            if character.truck_level:
+                base_loan += character.truck_level * 3_000
+            computed = float(base_loan)
+            if hasattr(player, "social_score"):
+                computed *= 1 + player.social_score * 0.05
+            if computed <= 0:
+                max_loan = 0
+            else:
+                computed = min(computed, 6_000_000.0)
+                earnings_cap = float((deliveries_agg["total_payment"] or 0) * 5)
+                max_loan = int(min(computed, earnings_cap))
+
+        if max_loan <= 0 or loan_balance + amount > max_loan:
+            return (
+                None,
+                None,
+                None,
+                "max_loan_exceeded",
+                {"loan_balance": loan_balance, "max_loan": int(max_loan)},
+            )
+
+        fee = _calc_fee(amount, character, max_loan, credit_score=character.credit_score)
+        principal = Decimal(amount) + Decimal(fee)
+        bank_vault, _ = Account.objects.get_or_create(
+            account_type=Account.AccountType.ASSET,
+            book=Account.Book.BANK,
+            character=None,
+            defaults={"name": "Bank Vault"},
+        )
+        bank_revenue, _ = Account.objects.get_or_create(
+            account_type=Account.AccountType.REVENUE,
+            book=Account.Book.BANK,
+            character=None,
+            defaults={"name": "Bank Revenue"},
+        )
+        create_journal_entry(
+            timezone.now(),
+            "Player Loan",
+            character,
+            [
+                {"account": loan_account, "debit": principal, "credit": 0},
+                {"account": bank_revenue, "debit": 0, "credit": principal - amount},
+                {"account": bank_vault, "debit": 0, "credit": amount},
+            ],
+        )
+        payout = PendingWalletPayout.objects.create(
+            player=player, amount=amount, reason="ASEAN Bank Loan"
+        )
+        return payout, principal, Decimal(fee), None, {}
 
 
 def _claim_voucher_sync(
@@ -517,62 +637,65 @@ async def bank_donate(request, payload: BankMoneyActionRequest | None = None):
         return replay
     assert idem_row is not None
 
-    if not verify_confirm_token(
-        payload.confirm_token, player.pk, character.guid, "donate", amount
-    ):
-        return await _complete_and_audit_failure(
-            idem_row,
-            status_code=400,
-            error_code="invalid_confirm_token",
-            player=player,
-            character=character,
-            audit_action="bank_donate",
-            idem_key=idem_key,
-            request=request,
-            detail={"amount": amount},
-        )
-
     try:
-        await register_player_withdrawal(
-            amount, character, player, description="Dashboard Donation"
-        )
-    except ValueError:
-        return await _complete_and_audit_failure(
-            idem_row,
-            status_code=409,
-            error_code="insufficient_funds",
-            player=player,
-            character=character,
-            audit_action="bank_donate",
-            idem_key=idem_key,
+        if not await consume_confirm_token(
+            payload.confirm_token, player.pk, character.guid, "donate", amount
+        ):
+            return await _complete_and_audit_failure(
+                idem_row,
+                status_code=400,
+                error_code="invalid_confirm_token",
+                player=player,
+                character=character,
+                audit_action="bank_donate",
+                idem_key=idem_key,
+                request=request,
+                detail={"amount": amount},
+            )
+
+        try:
+            await sync_to_async(_donate_atomic_sync, thread_sensitive=True)(
+                amount, character.pk
+            )
+        except ValueError:
+            return await _complete_and_audit_failure(
+                idem_row,
+                status_code=409,
+                error_code="insufficient_funds",
+                player=player,
+                character=character,
+                audit_action="bank_donate",
+                idem_key=idem_key,
+                request=request,
+                detail={"amount": amount},
+            )
+
+        await character.arefresh_from_db()
+        balance_after = int(await get_player_bank_balance(character))
+
+        result = {
+            "status": "ok",
+            "character_guid": character.guid,
+            "amount": amount,
+            "balance_after": balance_after,
+            "total_donations": int(character.total_donations),
+        }
+        await complete_idempotency(idem_row, 200, result)
+        await record_audit(
+            player,
+            character,
+            "bank_donate",
+            target_kind="character",
+            target_id=str(character.guid),
+            outcome="ok",
+            detail={"amount": amount, "balance_after": balance_after},
+            idempotency_key=idem_key,
             request=request,
-            detail={"amount": amount},
         )
-
-    await player_donation(amount, character, description="Dashboard Donation")
-    await character.arefresh_from_db()
-    balance_after = int(await get_player_bank_balance(character))
-
-    result = {
-        "status": "ok",
-        "character_guid": character.guid,
-        "amount": amount,
-        "balance_after": balance_after,
-        "total_donations": int(character.total_donations),
-    }
-    await complete_idempotency(idem_row, 200, result)
-    await record_audit(
-        player,
-        character,
-        "bank_donate",
-        target_kind="character",
-        target_id=str(character.guid),
-        outcome="ok",
-        detail={"amount": amount, "balance_after": balance_after},
-        idempotency_key=idem_key,
-        request=request,
-    )
-    return 200, result
+        return 200, result
+    except Exception:
+        await release_idempotency(idem_row)
+        raise
 
 
 @dashboard_money_router.post(
@@ -622,107 +745,113 @@ async def bank_loan(request, payload: BankMoneyActionRequest | None = None):
         return replay
     assert idem_row is not None
 
-    if not verify_confirm_token(
-        payload.confirm_token, player.pk, character.guid, "loan", amount
-    ):
-        return await _complete_and_audit_failure(
-            idem_row,
-            status_code=400,
-            error_code="invalid_confirm_token",
-            player=player,
-            character=character,
-            audit_action="bank_loan",
-            idem_key=idem_key,
-            request=request,
-            detail={"amount": amount},
-        )
-
-    if not await Delivery.objects.filter(character=character).aexists():
-        return await _complete_and_audit_failure(
-            idem_row,
-            status_code=409,
-            error_code="delivery_required",
-            player=player,
-            character=character,
-            audit_action="bank_loan",
-            idem_key=idem_key,
-            request=request,
-            detail={"amount": amount},
-        )
-
-    loan_balance = int(await get_player_loan_balance(character))
-    max_loan, _ = await get_character_max_loan(character)
-    if max_loan <= 0 or loan_balance + amount > max_loan:
-        return await _complete_and_audit_failure(
-            idem_row,
-            status_code=409,
-            error_code="max_loan_exceeded",
-            player=player,
-            character=character,
-            audit_action="bank_loan",
-            idem_key=idem_key,
-            request=request,
-            detail={
-                "amount": amount,
-                "loan_balance": loan_balance,
-                "max_loan": int(max_loan),
-            },
-        )
-
-    repay_amount, loan_fee = await register_player_take_loan(amount, character)
     try:
-        mod_url = getattr(settings, "MOD_SERVER_API_URL", None) or None
-        async with aiohttp.ClientSession(
-            base_url=mod_url,
-            timeout=aiohttp.ClientTimeout(total=10),
-        ) as session:
-            await transfer_money(
-                session,
-                int(amount),
-                "ASEAN Bank Loan",
-                str(player.unique_id),
+        if not await consume_confirm_token(
+            payload.confirm_token, player.pk, character.guid, "loan", amount
+        ):
+            return await _complete_and_audit_failure(
+                idem_row,
+                status_code=400,
+                error_code="invalid_confirm_token",
+                player=player,
+                character=character,
+                audit_action="bank_loan",
+                idem_key=idem_key,
+                request=request,
+                detail={"amount": amount},
             )
-    except Exception:
-        logger.exception("Dashboard loan wallet transfer failed for %s", character.guid)
-        return await _complete_and_audit_failure(
-            idem_row,
-            status_code=409,
-            error_code="transfer_failed",
-            player=player,
-            character=character,
-            audit_action="bank_loan",
-            idem_key=idem_key,
-            request=request,
-            detail={"amount": amount, "fee": int(loan_fee)},
-        )
 
-    loan_balance_after = int(await get_player_loan_balance(character))
-    result = {
-        "status": "ok",
-        "character_guid": character.guid,
-        "amount": amount,
-        "fee": int(loan_fee),
-        "principal": int(repay_amount),
-        "loan_balance_after": loan_balance_after,
-    }
-    await complete_idempotency(idem_row, 200, result)
-    await record_audit(
-        player,
-        character,
-        "bank_loan",
-        target_kind="character",
-        target_id=str(character.guid),
-        outcome="ok",
-        detail={
+        if not await Delivery.objects.filter(character=character).aexists():
+            return await _complete_and_audit_failure(
+                idem_row,
+                status_code=409,
+                error_code="delivery_required",
+                player=player,
+                character=character,
+                audit_action="bank_loan",
+                idem_key=idem_key,
+                request=request,
+                detail={"amount": amount},
+            )
+
+        (
+            payout,
+            repay_amount,
+            loan_fee,
+            loan_err,
+            loan_detail,
+        ) = await sync_to_async(_originate_loan_atomic_sync, thread_sensitive=True)(
+            player.pk, character.pk, amount
+        )
+        if loan_err or payout is None or repay_amount is None or loan_fee is None:
+            return await _complete_and_audit_failure(
+                idem_row,
+                status_code=409,
+                error_code=loan_err or "max_loan_exceeded",
+                player=player,
+                character=character,
+                audit_action="bank_loan",
+                idem_key=idem_key,
+                request=request,
+                detail={"amount": amount, **loan_detail},
+            )
+
+        transfer_status = "ok"
+        try:
+            mod_url = getattr(settings, "MOD_SERVER_API_URL", None) or None
+            async with aiohttp.ClientSession(
+                base_url=mod_url,
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as session:
+                await transfer_money(
+                    session,
+                    int(amount),
+                    "ASEAN Bank Loan",
+                    str(player.unique_id),
+                )
+            await PendingWalletPayout.objects.filter(pk=payout.pk).aupdate(
+                paid_at=timezone.now()
+            )
+        except Exception:
+            # Wallet delivery failed after loan booking; PendingWalletPayout remains queued for login retry.
+            logger.exception(
+                "Dashboard loan wallet transfer failed for %s; payout queued pk=%s",
+                character.guid,
+                payout.pk,
+            )
+            transfer_status = "queued"
+
+        loan_balance_after = int(await get_player_loan_balance(character))
+        result = {
+            "status": transfer_status,
+            "character_guid": character.guid,
             "amount": amount,
             "fee": int(loan_fee),
             "principal": int(repay_amount),
             "loan_balance_after": loan_balance_after,
-        },
-        idempotency_key=idem_key,
-        request=request,
-    )
-    return 200, result
+        }
+        await complete_idempotency(idem_row, 200, result)
+        await record_audit(
+            player,
+            character,
+            "bank_loan",
+            target_kind="character",
+            target_id=str(character.guid),
+            outcome=transfer_status,
+            detail={
+                "amount": amount,
+                "fee": int(loan_fee),
+                "principal": int(repay_amount),
+                "loan_balance_after": loan_balance_after,
+                "payout_id": payout.pk,
+            },
+            idempotency_key=idem_key,
+            request=request,
+        )
+        return 200, result
+    except Exception:
+        await release_idempotency(idem_row)
+        raise
 
 
 @dashboard_money_router.post(
@@ -772,60 +901,64 @@ async def bank_burn(request, payload: BankMoneyActionRequest | None = None):
         return replay
     assert idem_row is not None
 
-    if not verify_confirm_token(
-        payload.confirm_token, player.pk, character.guid, "burn", amount
-    ):
-        return await _complete_and_audit_failure(
-            idem_row,
-            status_code=400,
-            error_code="invalid_confirm_token",
-            player=player,
-            character=character,
-            audit_action="bank_burn",
-            idem_key=idem_key,
-            request=request,
-            detail={"amount": amount},
-        )
-
-    balance = int(await get_player_bank_balance(character))
-    if amount > balance:
-        return await _complete_and_audit_failure(
-            idem_row,
-            status_code=409,
-            error_code="insufficient_funds",
-            player=player,
-            character=character,
-            audit_action="bank_burn",
-            idem_key=idem_key,
-            request=request,
-            detail={"amount": amount, "balance": balance},
-        )
-
     try:
-        mod_url = getattr(settings, "MOD_SERVER_API_URL", None) or None
-        async with aiohttp.ClientSession(
-            base_url=mod_url,
-            timeout=aiohttp.ClientTimeout(total=10),
-        ) as session:
-            await transfer_money(
-                session,
-                int(-amount),
-                "Burn",
-                str(player.unique_id),
+        if not await consume_confirm_token(
+            payload.confirm_token, player.pk, character.guid, "burn", amount
+        ):
+            return await _complete_and_audit_failure(
+                idem_row,
+                status_code=400,
+                error_code="invalid_confirm_token",
+                player=player,
+                character=character,
+                audit_action="bank_burn",
+                idem_key=idem_key,
+                request=request,
+                detail={"amount": amount},
+            )
+
+        balance = int(await get_player_bank_balance(character))
+        if amount > balance:
+            return await _complete_and_audit_failure(
+                idem_row,
+                status_code=409,
+                error_code="insufficient_funds",
+                player=player,
+                character=character,
+                audit_action="bank_burn",
+                idem_key=idem_key,
+                request=request,
+                detail={"amount": amount, "balance": balance},
+            )
+
+        try:
+            mod_url = getattr(settings, "MOD_SERVER_API_URL", None) or None
+            async with aiohttp.ClientSession(
+                base_url=mod_url,
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as session:
+                await transfer_money(
+                    session,
+                    int(-amount),
+                    "Burn",
+                    str(player.unique_id),
+                )
+        except Exception:
+            logger.exception("Dashboard burn wallet transfer failed for %s", character.guid)
+            return await _complete_and_audit_failure(
+                idem_row,
+                status_code=409,
+                error_code="transfer_failed",
+                player=player,
+                character=character,
+                audit_action="bank_burn",
+                idem_key=idem_key,
+                request=request,
+                detail={"amount": amount},
             )
     except Exception:
-        logger.exception("Dashboard burn wallet transfer failed for %s", character.guid)
-        return await _complete_and_audit_failure(
-            idem_row,
-            status_code=409,
-            error_code="transfer_failed",
-            player=player,
-            character=character,
-            audit_action="bank_burn",
-            idem_key=idem_key,
-            request=request,
-            detail={"amount": amount},
-        )
+        await release_idempotency(idem_row)
+        raise
 
     result = {
         "status": "ok",
@@ -998,6 +1131,23 @@ async def redeem_voucher(request, payload: VoucherRedeemRequest | None = None):
         return status_code, err_body
 
     try:
+        if not await check_treasury_floor(claimed["amount"]):
+            await Voucher.objects.filter(pk=claimed["id"]).aupdate(
+                claimed_by=None,
+                claimed_at=None,
+                player_id=claimed["prev_player_id"],
+            )
+            await record_audit(
+                player,
+                character,
+                "voucher_redeem",
+                target_kind="voucher",
+                target_id=claimed["code"],
+                outcome="treasury_floor_reached",
+                detail={"amount": claimed["amount"]},
+                request=request,
+            )
+            return 409, {"error": "treasury_floor_reached"}
         await send_fund_to_player(
             claimed["amount"], character, f"Voucher: {claimed['reason']}"
         )
@@ -1006,6 +1156,16 @@ async def redeem_voucher(request, payload: VoucherRedeemRequest | None = None):
             claimed_by=None,
             claimed_at=None,
             player_id=claimed["prev_player_id"],
+        )
+        await record_audit(
+            player,
+            character,
+            "voucher_redeem",
+            target_kind="voucher",
+            target_id=claimed["code"],
+            outcome="error",
+            detail={"amount": claimed["amount"]},
+            request=request,
         )
         raise
 

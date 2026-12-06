@@ -233,13 +233,25 @@ async def radio_request(request, payload: RadioRequestIn | None = None):
     player = user.player
     assert player is not None
 
-    raw_guid = payload.character_guid.strip() if payload and payload.character_guid else None
+    raw_guid = (
+        payload.character_guid.strip()
+        if payload and payload.character_guid is not None
+        else None
+    )
     character = await resolve_character(player, raw_guid)
-    if character is None:
+    if character is None or (raw_guid is not None and not raw_guid):
         return 403, {"error": "invalid_character"}
 
     query = (payload.query if payload else "").strip()
     if not query or len(query) > MAX_QUERY_LENGTH:
+        await record_audit(
+            player,
+            character,
+            "radio_request",
+            target_kind="radio",
+            outcome="invalid_query",
+            request=request,
+        )
         return 400, {"error": "invalid_query"}
 
     if await check_rate_limit("radio_request", player.pk, 3, 60):
@@ -369,10 +381,27 @@ async def radio_vote(request, payload: RadioVoteRequest | None = None):
 
     vote = (payload.vote if payload else "").strip().lower()
     if vote not in ("like", "dislike"):
+        await record_audit(
+            player,
+            character,
+            "radio_vote",
+            target_kind="radio",
+            outcome="invalid_vote",
+            request=request,
+        )
         return 400, {"error": "invalid_vote"}
 
     base_url, _ = _radio_config()
     if not base_url:
+        await record_audit(
+            player,
+            character,
+            f"radio_vote_{vote}",
+            target_kind="radio",
+            outcome="radio_unavailable",
+            detail={"vote": vote},
+            request=request,
+        )
         return 503, {"error": "radio_unavailable"}
 
     upstream = await _call_radio_api(
@@ -382,6 +411,15 @@ async def radio_vote(request, payload: RadioVoteRequest | None = None):
         timeout_s=RADIO_STATUS_TIMEOUT_S + 2.0,
     )
     if upstream is None:
+        await record_audit(
+            player,
+            character,
+            f"radio_vote_{vote}",
+            target_kind="radio",
+            outcome="error",
+            detail={"vote": vote},
+            request=request,
+        )
         return 502, {"error": "radio_unavailable"}
 
     status_code, data = upstream
@@ -419,6 +457,15 @@ async def radio_vote(request, payload: RadioVoteRequest | None = None):
         )
         return 400, {"error": err_msg}
 
+    await record_audit(
+        player,
+        character,
+        f"radio_vote_{vote}",
+        target_kind="radio",
+        outcome="error",
+        detail={"vote": vote, "status_code": status_code},
+        request=request,
+    )
     return 502, {"error": "radio_unavailable"}
 
 
@@ -444,6 +491,14 @@ async def radio_skip(request):
 
     base_url, _ = _radio_config()
     if not base_url:
+        await record_audit(
+            player,
+            character,
+            "radio_skip",
+            target_kind="radio",
+            outcome="radio_unavailable",
+            request=request,
+        )
         return 503, {"error": "radio_unavailable"}
 
     upstream = await _call_radio_api(
@@ -495,6 +550,14 @@ async def radio_queue_trending(request):
 
     base_url, _ = _radio_config()
     if not base_url:
+        await record_audit(
+            player,
+            character,
+            "radio_queue_trending",
+            target_kind="radio",
+            outcome="radio_unavailable",
+            request=request,
+        )
         return 503, {"error": "radio_unavailable"}
 
     upstream = await _call_radio_api(
@@ -540,4 +603,13 @@ async def radio_queue_trending(request):
         )
         return 400, {"error": err_msg}
 
+    await record_audit(
+        player,
+        character,
+        "radio_queue_trending",
+        target_kind="radio",
+        outcome="error",
+        detail={"status_code": status_code},
+        request=request,
+    )
     return 502, {"error": "radio_unavailable"}

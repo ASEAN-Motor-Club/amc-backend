@@ -32,6 +32,7 @@ from amc.api.dashboard_write_support import (
     hash_payload,
     is_character_online,
     record_audit,
+    release_idempotency,
     require_online_character,
 )
 from amc.api.player_positions_common import get_players_mod
@@ -281,8 +282,10 @@ async def _run_refuel_fill_task(
     fuel_type: str | None,
     bill,
     steps: int,
+    lock_key: str,
 ) -> None:
     """Perform stepped refuel in background and refund automatically on failure."""
+    settled = False
     try:
         async with _mod_client_session() as mod_session:
             delivered, fill_capacity, failure = await fill_in_steps_for(
@@ -292,6 +295,7 @@ async def _run_refuel_fill_task(
                 await refund_refuel_fee(
                     mod_session, character, player, bill.fee, bill.fee
                 )
+                settled = True
                 msg = (
                     "No vehicle found to refuel — your fee has been refunded."
                     if failure == "no_vehicle"
@@ -308,6 +312,7 @@ async def _run_refuel_fill_task(
                             mod_session, character, player, refund_amt, refund_amt
                         )
                         final_bill = due
+                settled = True
                 msg = (
                     f"Refuelled {delivered:.1f} L at {final_bill.rate}/L "
                     f"({final_bill.label}) + {final_bill.call_out:,} call-out. "
@@ -324,6 +329,21 @@ async def _run_refuel_fill_task(
                     )
     except Exception:
         logger.exception("Background refuel task crashed for %s", character.guid)
+        if not settled:
+            try:
+                async with _mod_client_session() as refund_session:
+                    await refund_refuel_fee(
+                        refund_session, character, player, bill.fee, bill.fee
+                    )
+            except Exception:
+                logger.exception(
+                    "Fallback refuel refund failed for %s", character.guid
+                )
+    finally:
+        try:
+            await cache.adelete(lock_key)
+        except Exception:
+            logger.debug("Failed releasing refuel lock %s", lock_key, exc_info=True)
 
 
 async def _run_repair_countdown_task(
@@ -472,6 +492,15 @@ async def toggle_police_duty(request, payload: PoliceDutyRequest | None = None):
     # Going ON duty
     async with _mod_client_session() as mod_session:
         if not await is_character_online(character, session=mod_session):
+            await record_audit(
+                player,
+                character,
+                "character.police_duty",
+                target_kind="character",
+                target_id=str(character.guid),
+                outcome="offline",
+                request=request,
+            )
             return 409, {"error": "offline"}
 
         has_wanted = await Wanted.objects.filter(
@@ -530,6 +559,15 @@ async def toggle_police_duty(request, payload: PoliceDutyRequest | None = None):
                     ):
                         vkey = str(entry.get("VehicleKey") or "").strip()
                         if vkey and vkey.lower() != "none":
+                            await record_audit(
+                                player,
+                                character,
+                                "character.police_duty",
+                                target_kind="character",
+                                target_id=str(character.guid),
+                                outcome="in_vehicle",
+                                request=request,
+                            )
                             return 409, {"error": "in_vehicle"}
                         break
             except Exception:
@@ -537,6 +575,16 @@ async def toggle_police_duty(request, payload: PoliceDutyRequest | None = None):
 
         if character.criminal_score > 0:
             if not (payload and payload.confirm_criminal_reset):
+                await record_audit(
+                    player,
+                    character,
+                    "character.police_duty",
+                    target_kind="character",
+                    target_id=str(character.guid),
+                    outcome="criminal_score_reset_required",
+                    detail={"criminal_score": int(character.criminal_score)},
+                    request=request,
+                )
                 return 409, {
                     "error": "criminal_score_reset_required",
                     "criminal_score": int(character.criminal_score),
@@ -649,6 +697,23 @@ async def rescue_board(request, character_guid: str | None = Query(None)):
     }
 
 
+async def _notify_rescuer_system_message(
+    message: str, character_guid: str | None
+) -> None:
+    """Open an owned mod HTTP session so spawned rescue alerts outlive the HTTP request."""
+    async with _mod_client_session() as mod_session:
+        if mod_session is None:
+            return
+        try:
+            await send_system_message(
+                mod_session,
+                message,
+                character_guid=character_guid,
+            )
+        except Exception:
+            logger.debug("Rescuer system notification failed", exc_info=True)
+
+
 @dashboard_rescue_router.post(
     "/rescue",
     response={
@@ -725,10 +790,9 @@ async def create_rescue(request, payload: RescueCreateRequest | None = None):
                     pname = p.get("PlayerName", "")
                     if "[ARWRS]" in pname or "[DOT]" in pname:
                         _spawn_task(
-                            send_system_message(
-                                mod_session,
+                            _notify_rescuer_system_message(
                                 f"{character.name} needs help!",
-                                character_guid=p.get("CharacterGuid"),
+                                p.get("CharacterGuid"),
                             )
                         )
                         notified_rescuers = True
@@ -1331,71 +1395,96 @@ async def assistance_refuel(request, payload: AssistanceActionRequest | None = N
             403, {"error": "rp_mode_blocked"}, outcome="rp_mode_blocked"
         )
 
-    # 4) Probe live fuel state
-    async with _mod_client_session() as mod_session:
-        try:
-            state = await get_player_fuel(mod_session, str(player.unique_id))
-        except Exception:
-            logger.warning("Refuel fuel probe failed for %s", player.unique_id, exc_info=True)
-            state = None
+    refuel_lock_key = f"refuel_in_progress:{character.guid}"
+    lock_acquired = False
+    try:
+        lock_acquired = bool(await cache.aadd(refuel_lock_key, 1, timeout=120))
+    except Exception:
+        lock_acquired = bool(cache.add(refuel_lock_key, 1, timeout=120))
 
-        if state is None:
-            return await _finish(409, {"error": "no_vehicle"}, outcome="no_vehicle")
-
-        fuel_now, capacity = state
-        litres_needed = max(capacity - fuel_now, 0.0)
-        if litres_needed <= FUEL_EPSILON:
-            return await _finish(409, {"error": "tank_full"}, outcome="tank_full")
-
-        # 5) Compute fee_for and check bank balance
-        fuel_type = await vehicle_fuel_for(mod_session, character.guid)
-        bill = fee_for(litres_needed, capacity, fuel_type)
-        balance = await get_player_bank_balance(character)
-        if balance < bill.fee:
-            return await _finish(
-                400,
-                {"error": "insufficient_funds"},
-                outcome="insufficient_funds",
-            )
-
-        # 6) Charge ledger + in-game wallet, then dispatch stepped fill asynchronously
-        try:
-            await charge_refuel_fee(mod_session, character, player, bill)
-        except ValueError:
-            return await _finish(
-                400,
-                {"error": "insufficient_funds"},
-                outcome="insufficient_funds",
-            )
-        except Exception:
-            logger.warning("Refuel charge failed for %s", character.guid, exc_info=True)
-            return await _finish(
-                502, {"error": "charge_failed"}, outcome="charge_failed"
-            )
-
-    seconds = pump_seconds(litres_needed)
-    steps = pump_steps(seconds)
-    _spawn_task(
-        _run_refuel_fill_task(
-            character=character,
-            player=player,
-            litres_needed=litres_needed,
-            fuel_now=fuel_now,
-            capacity=capacity,
-            fuel_type=fuel_type,
-            bill=bill,
-            steps=steps,
+    if not lock_acquired:
+        return await _finish(
+            409,
+            {"error": "refuel_in_progress"},
+            outcome="refuel_in_progress",
         )
-    )
 
-    body = {
-        "status": "dispatched",
-        "litres": round(litres_needed, 2),
-        "estimated_seconds": int(round(seconds)),
-        "fee": bill.fee,
-        "fuel_label": bill.label,
-    }
-    return await _finish(202, body, outcome="ok")
+    # 4) Probe live fuel state
+    try:
+        async with _mod_client_session() as mod_session:
+            try:
+                state = await get_player_fuel(mod_session, str(player.unique_id))
+            except Exception:
+                logger.warning("Refuel fuel probe failed for %s", player.unique_id, exc_info=True)
+                state = None
+
+            if state is None:
+                await cache.adelete(refuel_lock_key)
+                return await _finish(409, {"error": "no_vehicle"}, outcome="no_vehicle")
+
+            fuel_now, capacity = state
+            litres_needed = max(capacity - fuel_now, 0.0)
+            if litres_needed <= FUEL_EPSILON:
+                await cache.adelete(refuel_lock_key)
+                return await _finish(409, {"error": "tank_full"}, outcome="tank_full")
+
+            # 5) Compute fee_for and check bank balance
+            fuel_type = await vehicle_fuel_for(mod_session, character.guid)
+            bill = fee_for(litres_needed, capacity, fuel_type)
+            balance = await get_player_bank_balance(character)
+            if balance < bill.fee:
+                await cache.adelete(refuel_lock_key)
+                return await _finish(
+                    400,
+                    {"error": "insufficient_funds"},
+                    outcome="insufficient_funds",
+                )
+
+            # 6) Charge ledger + in-game wallet, then dispatch stepped fill asynchronously
+            try:
+                await charge_refuel_fee(mod_session, character, player, bill)
+            except ValueError:
+                await cache.adelete(refuel_lock_key)
+                return await _finish(
+                    400,
+                    {"error": "insufficient_funds"},
+                    outcome="insufficient_funds",
+                )
+            except Exception:
+                await cache.adelete(refuel_lock_key)
+                logger.warning("Refuel charge failed for %s", character.guid, exc_info=True)
+                return await _finish(
+                    502, {"error": "charge_failed"}, outcome="charge_failed"
+                )
+
+        seconds = pump_seconds(litres_needed)
+        steps = pump_steps(seconds)
+        _spawn_task(
+            _run_refuel_fill_task(
+                character=character,
+                player=player,
+                litres_needed=litres_needed,
+                fuel_now=fuel_now,
+                capacity=capacity,
+                fuel_type=fuel_type,
+                bill=bill,
+                steps=steps,
+                lock_key=refuel_lock_key,
+            )
+        )
+
+        body = {
+            "status": "dispatched",
+            "litres": round(litres_needed, 2),
+            "estimated_seconds": int(round(seconds)),
+            "fee": bill.fee,
+            "fuel_label": bill.label,
+        }
+        return await _finish(202, body, outcome="ok")
+    except Exception:
+        await cache.adelete(refuel_lock_key)
+        await release_idempotency(idem_row)
+        raise
 
 
 @dashboard_rescue_router.post(

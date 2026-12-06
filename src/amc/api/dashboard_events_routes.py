@@ -723,6 +723,15 @@ async def toggle_event_legality(
     is_admin = is_player_admin(player)
     is_owner = bool(character is not None and event.owner_id == character.id)
     if not (is_admin or is_owner):
+        await record_audit(
+            player,
+            character,
+            "event.legality",
+            target_kind="game_event",
+            target_id=str(event.id),
+            outcome="forbidden",
+            request=request,
+        )
         return 403, {"error": "forbidden"}
 
     previous_legality = event.race_legality
