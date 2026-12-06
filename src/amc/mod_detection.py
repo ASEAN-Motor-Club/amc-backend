@@ -18,12 +18,11 @@ but DataTable RowName is Bike_I4_160HP).
 """
 
 import json
+import logging
 import os
 import sqlite3
-import logging
 from collections import defaultdict
 from pathlib import Path
-from typing import Optional
 
 from amc.enums import VehiclePartSlot
 
@@ -38,9 +37,14 @@ ATTACHMENT_SLOT_MIN = VehiclePartSlot.Attachment0.value  # 217
 POLICE_DUTY_WHITELIST: tuple[str, ...] = ("apf_", "pd_")
 
 # Module-level caches — loaded once on first call
-_stock_part_keys: Optional[set[str]] = None
-_part_compatible_types: Optional[dict[str, set[str]]] = None
-_vehicle_type_map: Optional[dict[str, str]] = None
+_stock_part_keys: set[str] | None = None
+_part_compatible_types: dict[str, set[str]] | None = None
+_vehicle_type_map: dict[str, str] | None = None
+_part_restrictions: (
+    dict[str, tuple[frozenset[str], frozenset[str], tuple[str, ...], tuple[str, ...]]]
+    | None
+) = None
+_vehicle_truck_class: dict[str, str] | None = None
 
 
 # Suffix encoding rules per part_type.
@@ -242,6 +246,9 @@ def _slot_name(slot_value: int) -> str:
 # can show a mod label instead of the generic [unknown] marker. The stock
 # catalogue in gamedata.db stays untouched.
 KNOWN_MOD_PARTS_PATH = Path(__file__).parent / "data" / "known_mod_parts.json"
+KNOWN_PART_RESTRICTIONS_PATH = (
+    Path(__file__).parent / "data" / "vehicle_part_restrictions.json"
+)
 
 _known_mod_parts: dict[str, dict] | None = None
 
@@ -305,7 +312,7 @@ def match_known_mod_parts(parts: list[dict]) -> list[tuple[dict, str]]:
 
 def detect_custom_parts(
     parts: list[dict],
-    whitelist: Optional[tuple[str, ...]] = None,
+    whitelist: tuple[str, ...] | None = None,
 ) -> list[dict]:
     """
     Detect custom/modded parts in a vehicle's parts list.
@@ -349,16 +356,66 @@ def detect_custom_parts(
     return custom
 
 
+def _load_part_restrictions() -> None:
+    """Load per-part vehicle restrictions from the packaged 0.7.20 data file.
+
+    The gamedata `part_compatible_types` table only covers a minor slice of the
+    catalogue (210 part ids on a coarse 14-value class map) and has no rows for
+    whole families such as TrailerHitch / Bullbar / Winch / Horn. Motor Town
+    itself decides compatibility from the part row's own `VehicleKeys` and
+    `TruckClasses`, so a vehicle carrying a part outside those lists gets the
+    native "Incompatible Parts" popup and a leaderboard flag while our checker
+    stayed silent (slot 239 gooseneck, 2026-12).
+
+    Cached as {part_id_lower: (frozenset(vehicle keys), frozenset(truck classes))}
+    for O(1) lookups. Degrades to {} when the file is missing.
+    """
+    global _part_restrictions
+    if _part_restrictions is not None:
+        return
+
+    restrictions: dict[
+        str, tuple[frozenset[str], frozenset[str], tuple[str, ...], tuple[str, ...]]
+    ] = {}
+    try:
+        with open(KNOWN_PART_RESTRICTIONS_PATH, encoding="utf-8") as f:
+            raw = json.load(f)
+        for part_id, entry in (raw.get("parts") or {}).items():
+            keys = tuple(entry.get("keys", ()))
+            classes = tuple(entry.get("classes", ()))
+            if not keys and not classes:
+                continue
+            # Lowercased frozensets for O(1) matching, original casing kept for
+            # the user-facing reason string ("only fits Duro").
+            restrictions[part_id.lower()] = (
+                frozenset(k.lower() for k in keys),
+                frozenset(c.lower() for c in classes),
+                tuple(sorted(keys)),
+                tuple(sorted(classes)),
+            )
+    except FileNotFoundError:
+        log.warning("Part restriction data missing: %s", KNOWN_PART_RESTRICTIONS_PATH)
+    except (OSError, ValueError) as e:
+        log.error("Failed to load part restrictions: %s", e)
+
+    _part_restrictions = restrictions
+    log.info("Loaded part restrictions: %d parts", len(restrictions))
+
+
 def _load_compatibility_data():
     """Load part-vehicle type compatibility data from the game database.
 
-    Populates two caches:
+    Populates these caches (each loaded once):
+    - _part_restrictions: part_id -> (allowed vehicle keys, allowed truck classes)
     - _part_compatible_types: part_id -> set of allowed vehicle_type strings
     - _vehicle_type_map: vehicle blueprint name -> vehicle_type
+    - _vehicle_truck_class: vehicle blueprint name -> truck_class
     """
-    global _part_compatible_types, _vehicle_type_map
+    global _part_compatible_types, _vehicle_type_map, _vehicle_truck_class
     if _part_compatible_types is not None:
         return
+
+    _load_part_restrictions()
 
     try:
         conn = sqlite3.connect(
@@ -403,19 +460,42 @@ def _load_compatibility_data():
             if asset:
                 vtype_map.setdefault(asset, row[1])
 
+        # vehicle blueprint name -> truck_class (LightDuty/MediumDuty/HeavyDuty).
+        # Needed by key-based restrictions for parts that carry TruckClasses but
+        # no explicit VehicleKeys (tires, brake pads). 'None' means the vehicle
+        # declares no truck class, so class restrictions cannot be judged.
+        tclass_map: dict[str, str] = {}
+        try:
+            for vid, tclass, bp in cursor.execute(
+                "SELECT id, truck_class, blueprint_path FROM vehicles"
+            ):
+                if not tclass or tclass == "None":
+                    continue
+                tclass_map[vid] = tclass
+                if bp:
+                    asset = bp.rsplit("/", 1)[-1].removesuffix("_C")
+                    if asset:
+                        tclass_map.setdefault(asset, tclass)
+        except sqlite3.OperationalError:
+            pass
+
         conn.close()
 
         _part_compatible_types = dict(compat)
         _vehicle_type_map = vtype_map
+        _vehicle_truck_class = tclass_map
         log.info(
-            "Loaded compatibility data: %d parts with type restrictions, %d vehicles",
+            "Loaded compatibility data: %d parts with type restrictions,"
+            " %d vehicles, %d with truck class",
             len(_part_compatible_types),
             len(_vehicle_type_map),
+            len(_vehicle_truck_class),
         )
     except Exception as e:
         log.error(f"Failed to load compatibility data: {e}")
         _part_compatible_types = {}
         _vehicle_type_map = {}
+        _vehicle_truck_class = {}
 
 
 def _strip_part_suffix(key: str, stock_keys: set[str]) -> str:
@@ -461,6 +541,17 @@ def vehicle_type_for(vehicle_name: str | None) -> str | None:
 def detect_incompatible_parts(parts: list[dict], vehicle_name: str) -> list[dict]:
     """Check if parts are compatible with the vehicle type.
 
+    Precedence, cheapest first:
+    1. Per-part `VehicleKeys` allowlist (packaged 0.7.20 data) — an explicit
+       list of vehicle RowNames the part fits. This is what the game itself
+       uses, and what drives the native "Incompatible Parts" popup.
+    2. Per-part `TruckClasses` allowlist, resolved through the vehicle's
+       truck_class. Skipped when the vehicle declares none.
+    3. The legacy `part_compatible_types` class map (coarse vehicle_type).
+
+    Parts with no data in any layer are still skipped — they may be universal
+    or from a mod we do not model.
+
     Maps the vehicle blueprint name to a vehicle_type, then checks each
     part's allowed vehicle types. Parts with no compatibility data in the
     DB are skipped (they may be universal or unknown).
@@ -473,16 +564,25 @@ def detect_incompatible_parts(parts: list[dict], vehicle_name: str) -> list[dict
     Returns:
         List of dicts for each incompatible part found:
         [{'key': str, 'slot': str, 'slot_value': int,
-          'vehicle_type': str, 'allowed_types': list[str]}]
+          'vehicle_type': str, 'allowed_types': list[str],
+          'reason': str, 'allowed_keys': list[str]?,
+          'allowed_classes': list[str]?}]
     """
     _load_compatibility_data()
-    if not _part_compatible_types or not _vehicle_type_map:
+    restrictions = _part_restrictions or {}
+    compat_by_type = _part_compatible_types or {}
+    type_map = _vehicle_type_map or {}
+    class_map = _vehicle_truck_class or {}
+    if not compat_by_type and not restrictions:
         return []
 
     # Extract blueprint name: 'Jemusi_C Default__Jemusi' -> 'Jemusi'
     blueprint_name = vehicle_name.split(" ")[0].replace("_C", "")
-    vehicle_type = _vehicle_type_map.get(blueprint_name)
-    if not vehicle_type:
+    vehicle_type = type_map.get(blueprint_name)
+    vehicle_key = blueprint_name.lower()
+    truck_class = class_map.get(blueprint_name)
+    truck_class_key = truck_class.lower() if truck_class else None
+    if not vehicle_type and not truck_class_key:
         return []
 
     stock_keys = get_stock_part_keys()
@@ -494,8 +594,45 @@ def detect_incompatible_parts(parts: list[dict], vehicle_name: str) -> list[dict
             continue
 
         base_id = _strip_part_suffix(key, stock_keys)
-        allowed = _part_compatible_types.get(base_id)
-        if allowed is not None and vehicle_type not in allowed:
+
+        # 1/2. Key-based and class-based restrictions from the part table.
+        restriction = restrictions.get(base_id) if restrictions else None
+        if restriction is not None:
+            allowed_keys, allowed_classes, keys_disp, classes_disp = restriction
+            if allowed_keys:
+                if vehicle_key not in allowed_keys:
+                    incompatible.append(
+                        {
+                            "key": key,
+                            "slot": _slot_name(slot_value),
+                            "slot_value": slot_value,
+                            "vehicle_type": vehicle_type or blueprint_name,
+                            "allowed_types": list(keys_disp),
+                            "allowed_keys": list(keys_disp),
+                            "reason": "only fits " + ", ".join(keys_disp),
+                        }
+                    )
+                    continue
+                # Explicit vehicle allowlist match wins over class restrictions.
+                continue
+            if allowed_classes and truck_class_key is not None:
+                if truck_class_key not in allowed_classes:
+                    incompatible.append(
+                        {
+                            "key": key,
+                            "slot": _slot_name(slot_value),
+                            "slot_value": slot_value,
+                            "vehicle_type": vehicle_type or blueprint_name,
+                            "allowed_types": list(classes_disp),
+                            "allowed_classes": list(classes_disp),
+                            "reason": "only fits " + "/".join(classes_disp) + " trucks",
+                        }
+                    )
+                continue
+
+        # 3. Legacy coarse vehicle_type map.
+        allowed = compat_by_type.get(base_id)
+        if allowed is not None and vehicle_type and vehicle_type not in allowed:
             incompatible.append(
                 {
                     "key": key,

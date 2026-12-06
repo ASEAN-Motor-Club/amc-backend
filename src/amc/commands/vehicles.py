@@ -59,6 +59,18 @@ async def cmd_despawn(ctx: CommandContext, category: str = "all"):
         pass
 
 
+async def _police_whitelist(ctx: CommandContext) -> Optional[tuple[str, ...]]:
+    """Mod-part prefixes to ignore while the caller is on active police duty.
+
+    Single source of truth for /check_parts and /check_mods — both used to
+    duplicate this lookup, so a change could land in one command only.
+    """
+    on_duty = await PoliceSession.objects.filter(
+        character=ctx.character, ended_at__isnull=True
+    ).aexists()
+    return POLICE_DUTY_WHITELIST if on_duty else None
+
+
 @registry.register(
     "/check_mods",
     description=gettext_lazy("Check a player's vehicle for custom parts"),
@@ -113,12 +125,7 @@ async def cmd_check_mods(ctx: CommandContext, target_player_name: Optional[str] 
     vehicle_name = format_vehicle_name(vehicle["fullName"])
     parts = parts_data.get("parts", [])
     # Whitelist police parts for officers on active duty
-    whitelist = None
-    is_on_duty = await PoliceSession.objects.filter(
-        character=ctx.character, ended_at__isnull=True
-    ).aexists()
-    if is_on_duty:
-        whitelist = POLICE_DUTY_WHITELIST
+    whitelist = await _police_whitelist(ctx)
     custom = detect_custom_parts(parts, whitelist=whitelist)
     incompatible = detect_incompatible_parts(parts, vehicle["fullName"])
 
@@ -127,7 +134,7 @@ async def cmd_check_mods(ctx: CommandContext, target_player_name: Optional[str] 
         await refresh_player_name(
             ctx.character,
             ctx.http_client_mod,
-            has_custom_parts=bool(custom or incompatible),
+            has_custom_parts=bool(custom),
         )
 
     issues = []
@@ -234,12 +241,7 @@ async def cmd_check_parts(ctx: CommandContext, target_player_name: Optional[str]
         return
 
     # Custom/incompatible detection — same semantics as /check_mods
-    whitelist = None
-    is_on_duty = await PoliceSession.objects.filter(
-        character=ctx.character, ended_at__isnull=True
-    ).aexists()
-    if is_on_duty:
-        whitelist = POLICE_DUTY_WHITELIST
+    whitelist = await _police_whitelist(ctx)
     custom = detect_custom_parts(parts, whitelist=whitelist)
     incompatible = detect_incompatible_parts(parts, vehicle["fullName"])
     # Second detection layer: parts unknown to the stock catalogue may belong
@@ -259,7 +261,7 @@ async def cmd_check_parts(ctx: CommandContext, target_player_name: Optional[str]
         await refresh_player_name(
             ctx.character,
             ctx.http_client_mod,
-            has_custom_parts=bool(custom or incompatible),
+            has_custom_parts=bool(custom),
         )
 
     # Power + weight blocks from the installed parts — the compute sweep and
@@ -273,6 +275,9 @@ async def cmd_check_parts(ctx: CommandContext, target_player_name: Optional[str]
 
     custom_keys = {p["key"].lower() for p in unknown_parts}
     incompat_keys = {p["key"].lower() for p in incompatible}
+    incompat_reasons = {
+        p["key"].lower(): p["reason"] for p in incompatible if p.get("reason")
+    }
 
     def _part_line(part):
         line = format_vehicle_part_game(part)
@@ -286,7 +291,8 @@ async def cmd_check_parts(ctx: CommandContext, target_player_name: Optional[str]
         elif key_lower in custom_keys:
             line += " [unknown]"
         if key_lower in incompat_keys:
-            line += " [incompatible]"
+            reason = incompat_reasons.get(key_lower)
+            line += f" [incompatible: {reason}]" if reason else " [incompatible]"
         return line
 
     sorted_parts = sorted(parts, key=lambda p: p.get("Slot", 0))
