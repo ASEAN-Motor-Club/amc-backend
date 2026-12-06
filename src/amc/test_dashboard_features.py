@@ -246,6 +246,35 @@ class DashboardFeatureTests(TestCase):
         self.assertEqual(get_credit_score_label(120), "Good")
         return await self._get("/bank", player)
 
+    def test_bank_includes_repayment_rate_and_reject_ubi(self):
+        """W0: /bank exposes repayment_rate and reject_ubi defaults and values."""
+        default_resp, updated_resp = asyncio.run(self._bank_repayment_ubi_body())
+        self.assertEqual(default_resp.status_code, 200)
+        default_data = default_resp.json()
+        self.assertEqual(default_data["repayment_rate"], 0.0)
+        self.assertFalse(default_data["reject_ubi"])
+
+        self.assertEqual(updated_resp.status_code, 200)
+        updated_data = updated_resp.json()
+        self.assertAlmostEqual(updated_data["repayment_rate"], 0.25)
+        self.assertTrue(updated_data["reject_ubi"])
+
+    async def _bank_repayment_ubi_body(self):
+        from decimal import Decimal
+
+        player = await self._member()
+        character = await Character.objects.aget(player=player, name="Alpha")
+        default_resp = await self._get(
+            f"/bank?character_guid={character.guid}", player
+        )
+        character.loan_repayment_rate = Decimal("0.25")
+        character.reject_ubi = True
+        await character.asave(update_fields=["loan_repayment_rate", "reject_ubi"])
+        updated_resp = await self._get(
+            f"/bank?character_guid={character.guid}", player
+        )
+        return default_resp, updated_resp
+
     def test_bank_other_players_ledger_absent(self):
         """BANK-I-02: another player's ledger rows never reach this response."""
         response = asyncio.run(self._bank_other_body())
