@@ -44,34 +44,13 @@ from amc.api import (
     dashboard_vehicles_routes,
 )
 from amc.api.dashboard_deps import compute_capabilities
-from amc.models import GameEvent, Player, PoliceSession
+from amc.models import GameEvent, PoliceSession
 from amc.test_dashboard_helpers import DashboardFixtures, signed_token
 
 # (router, method, concrete_path, endpoint_id, gate)
 # gate: "member" | "admin" | "police_or_admin" | "event_staff"
-STUB_ENDPOINTS: list[tuple[Any, str, str, str, str]] = [
-    # dashboard_events_routes (2 remaining stubs: control + stream)
-    (dashboard_events_routes.dashboard_events_router, "post", "/events/1/control/setup", "EP-103", "event_staff"),
-    (dashboard_events_routes.dashboard_events_router, "get", "/stream", "EP-104", "member"),
-    # dashboard_admin_routes (17)
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/summary", "EP-85", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players", "EP-86", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players/1", "EP-87", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/mute", "EP-88", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/unmute", "EP-89", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players/1/cargo", "EP-90", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/teleport", "EP-91", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/force-rename", "EP-92", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/clear-name", "EP-93", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/noteleport", "EP-94", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/wanted", "EP-95", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/world", "EP-96", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/world/spawn", "EP-97", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/world/remove", "EP-98", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/economy", "EP-99", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "patch", "/admin/economy", "EP-100", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/audit", "EP-101", "admin"),
-]
+# All phase 00b stub endpoints are now implemented; keep list empty as an invariant.
+STUB_ENDPOINTS: list[tuple[Any, str, str, str, str]] = []
 
 _STUB_ROUTERS = [
     dashboard_vehicles_routes.dashboard_vehicles_router,
@@ -203,6 +182,27 @@ IMPLEMENTED_ENDPOINTS: list[tuple[Any, str, str]] = [
     (dashboard_social_routes.dashboard_social_router, "get", "/social/thanks"),
     (dashboard_social_routes.dashboard_social_router, "get", "/community"),
     (dashboard_social_routes.dashboard_social_router, "get", "/credits"),
+    # Wave 3A Event Control & SSE Stream
+    (dashboard_events_routes.dashboard_events_router, "post", "/events/{event_id}/control/{action}"),
+    (dashboard_events_routes.dashboard_events_router, "get", "/stream"),
+    # Wave 3B Admin Operations Console (EP-85..EP-101)
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/summary"),
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players"),
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players/{target_id}"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/mute"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/unmute"),
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players/{target_id}/cargo"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/teleport"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/force-rename"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/clear-name"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/noteleport"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/wanted"),
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/world"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/world/spawn"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/world/remove"),
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/economy"),
+    (dashboard_admin_routes.dashboard_admin_router, "patch", "/admin/economy"),
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/audit"),
 ]
 
 
@@ -241,72 +241,9 @@ def test_stub_routers_are_mounted_on_api():
         assert ("/dashboard/", dotted_path) in mounted, f"{dotted_path} not mounted in api.py"
 
 
-@pytest.mark.parametrize(
-    "router,method,path,endpoint_id,gate",
-    STUB_ENDPOINTS,
-    ids=[f"{ep}:{m.upper()}:{p}" for _, m, p, ep, _ in STUB_ENDPOINTS],
-)
-@pytest.mark.asyncio
-@pytest.mark.django_db
-async def test_stub_auth_and_501_contract(router, method, path, endpoint_id, gate):
-    """SEC-00b-1..3: 401 unauth -> 403 not_member -> 404 admin -> 501 authorised."""
-    fixtures = DashboardFixtures()
-    with _isolated_router(router) as client:
-        try:
-            # 1. No token -> 401 (never 501)
-            resp_unauth = await _call(client, method, path)
-            assert resp_unauth.status_code == 401
-
-            # 2. Linked non-member -> 403 not_member (never 501)
-            member_player = await fixtures.make_member(character_names=["MemberOne"])
-            non_member_token = signed_token(member_player, member=False)
-            resp_non_member = await _call(
-                client,
-                method,
-                path,
-                headers={"Authorization": f"Bearer {non_member_token}"},
-            )
-            assert resp_non_member.status_code == 403
-            assert resp_non_member.json() == {"error": "not_member"}
-
-            # 3. Authorised non-admin member
-            member_token = signed_token(member_player, member=True)
-            resp_member = await _call(
-                client,
-                method,
-                path,
-                headers={"Authorization": f"Bearer {member_token}"},
-            )
-            if gate == "admin":
-                assert resp_member.status_code == 404
-            elif gate in ("police_or_admin", "event_staff"):
-                assert resp_member.status_code == 403
-                assert resp_member.json() == {"error": "forbidden"}
-            else:
-                assert resp_member.status_code == 501
-                assert resp_member.json() == {
-                    "error": "not_implemented",
-                    "endpoint": endpoint_id,
-                }
-
-            # 4. Admin member satisfies all gates -> 501 not_implemented
-            if gate != "member":
-                await Player.objects.filter(pk=member_player.pk).aupdate(
-                    adminstrator=True
-                )
-                resp_admin = await _call(
-                    client,
-                    method,
-                    path,
-                    headers={"Authorization": f"Bearer {member_token}"},
-                )
-                assert resp_admin.status_code == 501
-                assert resp_admin.json() == {
-                    "error": "not_implemented",
-                    "endpoint": endpoint_id,
-                }
-        finally:
-            await fixtures.cleanup()
+def test_all_dashboard_endpoints_implemented():
+    """Ensure all phase 00b stub endpoints have been graduated to IMPLEMENTED_ENDPOINTS."""
+    assert STUB_ENDPOINTS == []
 
 
 @pytest.mark.asyncio

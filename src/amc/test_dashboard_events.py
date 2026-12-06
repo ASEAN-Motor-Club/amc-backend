@@ -7,6 +7,8 @@ writes commit outside TestCase rollback, so all created rows are deleted in
 
 from __future__ import annotations
 
+import asyncio
+import json
 import uuid
 from contextlib import contextmanager
 from datetime import timedelta
@@ -26,6 +28,7 @@ from amc.models import (
     GameEventCharacter,
     Player,
     RaceSetup,
+    RescueRequest,
     ScheduledEvent,
     TTClass,
 )
@@ -831,5 +834,569 @@ async def test_standings_poll_uses_2s_cache_and_404_when_missing():
             assert third.status_code == 200
             assert third.json()["race_legality"] == "illegal"
             assert third.json()["standings"][0]["laps"] == 9
+    finally:
+        await tracker.cleanup()
+
+
+def _parse_sse_frames(raw_chunks: list[str]) -> list[dict[str, Any]]:
+    joined = "".join(raw_chunks)
+    frames: list[dict[str, Any]] = []
+    for block in joined.strip().split("\n\n"):
+        if not block.strip():
+            continue
+        frame: dict[str, Any] = {}
+        for line in block.splitlines():
+            if line.startswith("id:"):
+                frame["id"] = line.split(":", 1)[1].strip()
+            elif line.startswith("event:"):
+                frame["event"] = line.split(":", 1)[1].strip()
+            elif line.startswith("data:"):
+                frame["data"] = json.loads(line.split(":", 1)[1].strip())
+        frames.append(frame)
+    return frames
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_control_event_auth_capability_and_ownership_gates():
+    tracker = _EventTestTracker()
+    try:
+        owner_player = await tracker.fixtures.make_member(character_names=["HostDriver"])
+        plain_player = await tracker.fixtures.make_member(character_names=["PlainDriver"])
+        staff_player = await tracker.fixtures.make_other_player(
+            character_names=["OtherHost"]
+        )
+        owner_char = await owner_player.characters.afirst()
+        staff_char = await staff_player.characters.afirst()
+        assert owner_char is not None and staff_char is not None
+
+        event = await tracker.make_game_event(
+            name="Controlled Heat", state=1, owner=owner_char
+        )
+        # staff_player owns a DIFFERENT active event, so they have event_staff capability
+        await tracker.make_game_event(name="Other Heat", state=1, owner=staff_char)
+
+        with _client() as client:
+            unauth = await cast(
+                Any, client.post(f"/events/{event.id}/control/countdown", json={})
+            )
+            assert unauth.status_code == 401
+
+            non_member = await cast(
+                Any,
+                client.post(
+                    f"/events/{event.id}/control/countdown",
+                    json={},
+                    headers=_headers(signed_token(plain_player, member=False)),
+                ),
+            )
+            assert non_member.status_code == 403
+            assert non_member.json() == {"error": "not_member"}
+
+            no_cap = await cast(
+                Any,
+                client.post(
+                    f"/events/{event.id}/control/countdown",
+                    json={},
+                    headers=_headers(signed_token(plain_player, member=True)),
+                ),
+            )
+            assert no_cap.status_code == 403
+            assert no_cap.json() == {"error": "forbidden"}
+
+            bad_action = await cast(
+                Any,
+                client.post(
+                    f"/events/{event.id}/control/bogus",
+                    json={},
+                    headers=_headers(signed_token(owner_player, member=True)),
+                ),
+            )
+            assert bad_action.status_code == 422
+            assert bad_action.json() == {"error": "invalid_action"}
+
+            missing_event = await cast(
+                Any,
+                client.post(
+                    "/events/999999999/control/countdown",
+                    json={},
+                    headers=_headers(signed_token(owner_player, member=True)),
+                ),
+            )
+            assert missing_event.status_code == 404
+
+            foreign_char = await cast(
+                Any,
+                client.post(
+                    f"/events/{event.id}/control/countdown",
+                    json={"character_guid": owner_char.guid},
+                    headers=_headers(signed_token(staff_player, member=True)),
+                ),
+            )
+            assert foreign_char.status_code == 403
+            assert foreign_char.json() == {"error": "invalid_character"}
+
+            foreign_owner = await cast(
+                Any,
+                client.post(
+                    f"/events/{event.id}/control/countdown",
+                    json={"character_guid": staff_char.guid},
+                    headers=_headers(signed_token(staff_player, member=True)),
+                ),
+            )
+            assert foreign_owner.status_code == 403
+            assert foreign_owner.json() == {"error": "forbidden"}
+
+            forbidden_audit = await DashboardAuditLog.objects.filter(
+                actor_player=staff_player,
+                action="event.control.countdown",
+                target_id=str(event.id),
+                outcome="forbidden",
+            ).afirst()
+            assert forbidden_audit is not None
+    finally:
+        await tracker.cleanup()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_control_event_parameter_validation_and_unavailable_degradation():
+    tracker = _EventTestTracker()
+    try:
+        owner_player = await tracker.fixtures.make_member(character_names=["HostVal"])
+        owner_char = await owner_player.characters.afirst()
+        assert owner_char is not None
+
+        event = await tracker.make_game_event(
+            name="Validation Heat", state=1, owner=owner_char
+        )
+        headers = _headers(signed_token(owner_player, member=True))
+
+        with _client() as client:
+            for bad_cd in (2, 31, True, "nope", 5.5):
+                resp = await cast(
+                    Any,
+                    client.post(
+                        f"/events/{event.id}/control/countdown",
+                        json={"countdown_seconds": bad_cd},
+                        headers=headers,
+                    ),
+                )
+                assert resp.status_code == 422
+                assert resp.json() == {"error": "invalid_countdown_seconds"}
+
+            for bad_delay in (0.5, 61, False, "bad"):
+                resp = await cast(
+                    Any,
+                    client.post(
+                        f"/events/{event.id}/control/staggered",
+                        json={"stagger_delay_seconds": bad_delay},
+                        headers=headers,
+                    ),
+                )
+                assert resp.status_code == 422
+                assert resp.json() == {"error": "invalid_stagger_delay"}
+
+            no_setup_grid = await cast(
+                Any,
+                client.post(
+                    f"/events/{event.id}/control/grid",
+                    json={},
+                    headers=headers,
+                ),
+            )
+            assert no_setup_grid.status_code == 422
+            assert no_setup_grid.json() == {"error": "missing_race_setup"}
+
+            no_setup_init = await cast(
+                Any,
+                client.post(
+                    f"/events/{event.id}/control/setup",
+                    json={},
+                    headers=headers,
+                ),
+            )
+            assert no_setup_init.status_code == 422
+            assert no_setup_init.json() == {"error": "missing_race_setup"}
+
+            with override_settings(MOD_SERVER_API_URL=""):
+                mod_down = await cast(
+                    Any,
+                    client.post(
+                        f"/events/{event.id}/control/countdown",
+                        json={"countdown_seconds": 5},
+                        headers=headers,
+                    ),
+                )
+                assert mod_down.status_code == 503
+                assert mod_down.json() == {"error": "mod_unavailable"}
+
+            with override_settings(
+                MOD_SERVER_API_URL="http://127.0.0.1:5001", GAME_SERVER_API_URL=""
+            ):
+                game_down = await cast(
+                    Any,
+                    client.post(
+                        f"/events/{event.id}/control/staggered",
+                        json={"stagger_delay_seconds": 10},
+                        headers=headers,
+                    ),
+                )
+                assert game_down.status_code == 503
+                assert game_down.json() == {"error": "game_server_unavailable"}
+
+            rs = await tracker.make_race_setup()
+            event_with_rs = await tracker.make_game_event(
+                name="Erroring Heat", state=1, owner=owner_char, race_setup=rs
+            )
+            with (
+                override_settings(MOD_SERVER_API_URL="http://127.0.0.1:5001"),
+                patch(
+                    "amc.api.dashboard_events_routes.auto_starting_grid",
+                    new_callable=AsyncMock,
+                    side_effect=RuntimeError("mod timeout"),
+                ),
+            ):
+                mod_err = await cast(
+                    Any,
+                    client.post(
+                        f"/events/{event_with_rs.id}/control/grid",
+                        json={},
+                        headers=headers,
+                    ),
+                )
+                assert mod_err.status_code == 502
+                assert mod_err.json() == {"error": "mod_request_failed"}
+    finally:
+        await tracker.cleanup()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_control_event_happy_paths_audit_and_cache_invalidation():
+    tracker = _EventTestTracker()
+    try:
+        owner_player = await tracker.fixtures.make_member(character_names=["HostRun"])
+        admin_player = await tracker.fixtures.make_other_player(
+            character_names=["RaceDirector"]
+        )
+        await Player.objects.filter(pk=admin_player.pk).aupdate(adminstrator=True)
+
+        owner_char = await owner_player.characters.afirst()
+        assert owner_char is not None
+
+        rs = await tracker.make_race_setup(route_name="Harbor Loop", num_laps=3)
+        se = await tracker.make_scheduled_event(
+            name="Night Sprint",
+            race_setup=rs,
+        )
+        prev_event = await tracker.make_game_event(
+            name="Previous Heat", state=3, owner=owner_char, race_setup=rs
+        )
+        await GameEventCharacter.objects.acreate(
+            game_event=prev_event,
+            character=owner_char,
+            rank=1,
+            laps=3,
+            finished=True,
+            first_section_total_time_seconds=5.0,
+            last_section_total_time_seconds=95.0,
+        )
+
+        event = await tracker.make_game_event(
+            name="Main Heat",
+            state=1,
+            owner=owner_char,
+            race_setup=rs,
+            scheduled_event=se,
+        )
+        adhoc_event = await tracker.make_game_event(
+            name="Adhoc Heat",
+            state=1,
+            owner=owner_char,
+            race_setup=rs,
+        )
+
+        owner_headers = _headers(signed_token(owner_player, member=True))
+        admin_headers = _headers(signed_token(admin_player, member=True))
+        deleted_keys: list[str] = []
+
+        async def _fake_adelete(key: str):
+            deleted_keys.append(key)
+
+        with (
+            override_settings(
+                MOD_SERVER_API_URL="http://127.0.0.1:5001",
+                GAME_SERVER_API_URL="http://127.0.0.1:8080",
+            ),
+            patch.object(
+                dashboard_events_routes.cache, "adelete", side_effect=_fake_adelete
+            ),
+            _client() as client,
+        ):
+            # 1. Setup via scheduled_event
+            with patch(
+                "amc.api.dashboard_events_routes.setup_event",
+                new_callable=AsyncMock,
+                return_value=True,
+            ) as mock_setup:
+                resp_setup = await cast(
+                    Any,
+                    client.post(
+                        f"/events/{event.id}/control/setup",
+                        json={},
+                        headers=owner_headers,
+                    ),
+                )
+            assert resp_setup.status_code == 200
+            assert resp_setup.json() == {
+                "status": "ok",
+                "action": "setup",
+                "event_id": event.id,
+                "event_guid": event.guid,
+                "detail": {"mode": "scheduled_event", "scheduled_event_id": se.id},
+            }
+            mock_setup.assert_awaited_once()
+
+            # 2. Setup via ad-hoc race_setup (admin acting on owner's event)
+            with patch(
+                "amc.api.dashboard_events_routes.create_event",
+                new_callable=AsyncMock,
+                return_value=adhoc_event.guid,
+            ) as mock_create:
+                resp_adhoc = await cast(
+                    Any,
+                    client.post(
+                        f"/events/{adhoc_event.id}/control/setup",
+                        json={},
+                        headers=admin_headers,
+                    ),
+                )
+            assert resp_adhoc.status_code == 200
+            assert resp_adhoc.json()["detail"]["mode"] == "race_setup"
+            mock_create.assert_awaited_once()
+
+            # 3. Auto grid with previous event order
+            with patch(
+                "amc.api.dashboard_events_routes.auto_starting_grid",
+                new_callable=AsyncMock,
+                return_value=1,
+            ) as mock_grid:
+                resp_grid = await cast(
+                    Any,
+                    client.post(
+                        f"/events/{event.id}/control/grid",
+                        json={"grid_event_id": str(prev_event.id)},
+                        headers=owner_headers,
+                    ),
+                )
+            assert resp_grid.status_code == 200
+            assert resp_grid.json()["detail"] == {
+                "placed": 1,
+                "grid_event_id": prev_event.id,
+            }
+            mock_grid.assert_awaited_once()
+            _, grid_kwargs = mock_grid.call_args
+            assert grid_kwargs["grid_order"] == [owner_player.unique_id]
+
+            # 4. Countdown (background task)
+            with patch(
+                "amc.api.dashboard_events_routes.countdown",
+                new_callable=AsyncMock,
+            ) as mock_countdown:
+                resp_cd = await cast(
+                    Any,
+                    client.post(
+                        f"/events/{event.id}/control/countdown",
+                        json={"countdown_seconds": 10},
+                        headers=owner_headers,
+                    ),
+                )
+                assert resp_cd.status_code == 200
+                assert resp_cd.json()["status"] == "started"
+                assert resp_cd.json()["detail"] == {"countdown_seconds": 10}
+                if dashboard_events_routes._background_tasks:
+                    await asyncio.gather(*list(dashboard_events_routes._background_tasks))
+            mock_countdown.assert_awaited_once()
+            _, cd_kwargs = mock_countdown.call_args
+            assert cd_kwargs == {"start": 10, "delay": 1.0}
+
+            # 5. Staggered start (background task)
+            with patch(
+                "amc.api.dashboard_events_routes.staggered_start",
+                new_callable=AsyncMock,
+            ) as mock_stagger:
+                resp_stagger = await cast(
+                    Any,
+                    client.post(
+                        f"/events/{event.id}/control/staggered",
+                        json={"stagger_delay_seconds": 15},
+                        headers=owner_headers,
+                    ),
+                )
+                assert resp_stagger.status_code == 200
+                assert resp_stagger.json()["status"] == "started"
+                assert resp_stagger.json()["detail"] == {"stagger_delay_seconds": 15.0}
+                if dashboard_events_routes._background_tasks:
+                    await asyncio.gather(*list(dashboard_events_routes._background_tasks))
+            mock_stagger.assert_awaited_once()
+            _, stagger_kwargs = mock_stagger.call_args
+            assert stagger_kwargs["delay"] == 15.0
+
+            assert deleted_keys.count(f"dashboard:event:standings:{event.id}") == 4
+
+            for action_name in ("setup", "grid", "countdown", "staggered"):
+                audit = await DashboardAuditLog.objects.filter(
+                    actor_player=owner_player,
+                    action=f"event.control.{action_name}",
+                    target_id=str(event.id),
+                    outcome="ok",
+                ).afirst()
+                assert audit is not None
+    finally:
+        await tracker.cleanup()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_dashboard_stream_auth_snapshot_and_redis_fallback():
+    tracker = _EventTestTracker()
+    try:
+        player = await tracker.fixtures.make_member(character_names=["StreamDriver"])
+        other = await tracker.fixtures.make_other_player(character_names=["OtherStream"])
+        char = await player.characters.afirst()
+        other_char = await other.characters.afirst()
+        assert char is not None and other_char is not None
+
+        await RescueRequest.objects.acreate(character=char, message="Stuck in ditch")
+        await tracker.make_game_event(name="Live Stream Heat", state=2, owner=char)
+
+        with _client() as client:
+            unauth = await cast(Any, client.get("/stream?once=true"))
+            assert unauth.status_code == 401
+
+            non_member = await cast(
+                Any,
+                client.get(
+                    "/stream?once=true",
+                    headers=_headers(signed_token(player, member=False)),
+                ),
+            )
+            assert non_member.status_code == 403
+            assert non_member.json() == {"error": "not_member"}
+
+            bad_char = await cast(
+                Any,
+                client.get(
+                    f"/stream?once=true&character_guid={other_char.guid}",
+                    headers=_headers(signed_token(player, member=True)),
+                ),
+            )
+            assert bad_char.status_code == 403
+            assert bad_char.json() == {"error": "invalid_character"}
+
+            headers = {
+                **_headers(signed_token(player, member=True)),
+                "Last-Event-ID": "7",
+            }
+            resp = await cast(
+                Any,
+                client.get(
+                    f"/stream?once=true&character_guid={char.guid}",
+                    headers=headers,
+                ),
+            )
+            assert resp.status_code == 200
+            assert resp["Content-Type"].startswith("text/event-stream")
+            assert resp["Cache-Control"] == "no-cache"
+            assert resp["X-Accel-Buffering"] == "no"
+
+            raw_body = (
+                resp.content.decode()
+                if isinstance(resp.content, bytes)
+                else str(resp.content)
+            )
+            frames = _parse_sse_frames([raw_body])
+            assert len(frames) == 1
+            assert frames[0]["id"] == "8"
+            assert frames[0]["event"] == "snapshot"
+            snap = frames[0]["data"]
+            assert snap["active_rescue_count"] >= 1
+            assert snap["active_event_count"] >= 1
+            assert snap["character_name"] == "StreamDriver"
+            assert snap["character_guid"] == char.guid
+            assert "timestamp" in snap
+
+            # Graceful Redis failure degradation: still emits snapshot + keepalive
+            from types import SimpleNamespace
+
+            from amc_backend.dashboard_auth import DashboardUser
+
+            req = SimpleNamespace(
+                auth=DashboardUser(player=player, provider="discord", member=True),
+                headers={"Last-Event-ID": "10"},
+            )
+            with (
+                patch.object(dashboard_events_routes, "_STREAM_POLL_INTERVAL_S", 0.01),
+                patch(
+                    "amc.api.dashboard_events_routes.aioredis.from_url",
+                    side_effect=ConnectionError("redis down"),
+                ),
+            ):
+                degraded_resp = await dashboard_events_routes.dashboard_stream(
+                    req, character_guid=char.guid, once=False
+                )
+                assert degraded_resp.status_code == 200
+                agen = degraded_resp.streaming_content
+                first_chunk = await agen.__anext__()
+                second_chunk = await agen.__anext__()
+                await agen.aclose()
+
+            first_text = first_chunk.decode() if isinstance(first_chunk, bytes) else first_chunk
+            second_text = second_chunk.decode() if isinstance(second_chunk, bytes) else second_chunk
+            degraded_frames = _parse_sse_frames([first_text, second_text])
+            assert [f["event"] for f in degraded_frames] == ["snapshot", "keepalive"]
+            assert degraded_frames[0]["id"] == "11"
+            assert degraded_frames[1]["id"] == "12"
+
+            # Non-ASCII Last-Event-ID safely resets to 0 instead of raising 500
+            unicode_req = SimpleNamespace(
+                auth=DashboardUser(player=player, provider="discord", member=True),
+                headers={"Last-Event-ID": "²³"},
+            )
+            unicode_resp = await dashboard_events_routes.dashboard_stream(
+                unicode_req, character_guid=char.guid, once=True
+            )
+            assert unicode_resp.status_code == 200
+            unicode_frames = _parse_sse_frames(
+                [
+                    b.decode() if isinstance(b, bytes) else b
+                    for b in unicode_resp.streaming_content
+                ]
+            )
+            assert unicode_frames[0]["id"] == "1"
+
+            # Stream sanitizer drops private chat, slash commands, and player PII keys
+            assert (
+                dashboard_events_routes._sanitize_stream_event(
+                    {"chat_type": "Company", "message": "secret", "player_id": 123}
+                )
+                is None
+            )
+            assert (
+                dashboard_events_routes._sanitize_stream_event(
+                    {"chat_type": "normal", "message": "/withdraw 5000"}
+                )
+                is None
+            )
+            assert dashboard_events_routes._sanitize_stream_event(
+                {
+                    "type": "event_update",
+                    "title": "Touge Heat Started",
+                    "player_id": 76561198000000000,
+                    "discord_id": 999,
+                    "character_guid": "abc",
+                }
+            ) == {"type": "event_update", "title": "Touge Heat Started"}
     finally:
         await tracker.cleanup()

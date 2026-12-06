@@ -1,50 +1,128 @@
 """Dashboard events read, legality, live control, and SSE stream.
 
-Endpoints: EP-79..EP-82, EP-102 (implemented), EP-103..EP-104 (stubbed for Wave 3).
+Endpoints: EP-79..EP-82, EP-102..EP-104.
 """
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
-from datetime import datetime
+import math
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 from typing import Any
 
 import aiohttp
+import redis.asyncio as aioredis
 from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Count, Prefetch
+from django.http import JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from ninja import Query, Router, Schema
 
+from amc.api.bot_events import _get_redis_url
 from amc.api.dashboard_deps import (
     ErrorResponse,
-    NotImplementedResponse,
     is_player_admin,
     require_capability,
     require_member,
     resolve_character,
 )
 from amc.api.dashboard_write_support import record_audit
+from amc.commands.events import resolve_grid_order, resolve_stagger_delay
 from amc.enums import VehicleKey
-from amc.mod_server import broadcast_server_message
+from amc.events import auto_starting_grid, setup_event, staggered_start
+from amc.mod_server import FAST_TIMEOUT, broadcast_server_message, create_event
 from amc.models import (
     Championship,
     ChampionshipPoint,
     GameEvent,
     GameEventCharacter,
+    RescueRequest,
     ScheduledEvent,
 )
+from amc.rescue_reminder import RESCUE_EXPIRY_MINUTES
+from amc.utils import countdown
 from amc_backend.dashboard_auth import DashboardJWTBearer
 
 logger = logging.getLogger(__name__)
 
 dashboard_events_router = Router(tags=["dashboard-events"])
 
-_STUB_RESPONSES = {
-    403: ErrorResponse,
-    404: ErrorResponse,
-    501: NotImplementedResponse,
-}
+_VALID_CONTROL_ACTIONS = frozenset({"setup", "countdown", "grid", "staggered"})
+_COUNTDOWN_MIN_SECONDS = 3
+_COUNTDOWN_MAX_SECONDS = 30
+_COUNTDOWN_DEFAULT_SECONDS = 5
+_STAGGER_MIN_SECONDS = 1.0
+_STAGGER_MAX_SECONDS = 60.0
+_STREAM_POLL_INTERVAL_S = 15.0
+_DASHBOARD_EVENTS_CHANNEL = "dashboard_events"
+_STREAM_SENSITIVE_KEYS = frozenset(
+    {"player_id", "discord_id", "character_guid", "unique_id", "steam_id"}
+)
+_STREAM_PUBLIC_CHAT_TYPES = frozenset({"normal", "public", "system", "event", "rescue"})
+
+
+def _sanitize_stream_event(payload: Any) -> dict[str, Any] | None:
+    """Filter public dashboard SSE notifications, stripping PII & non-public chat."""
+    if not isinstance(payload, dict):
+        return None
+    chat_type = str(payload.get("chat_type") or payload.get("channel") or "").strip().lower()
+    if chat_type and chat_type not in _STREAM_PUBLIC_CHAT_TYPES:
+        return None
+    text_val = payload.get("message") or payload.get("text") or payload.get("content")
+    if isinstance(text_val, str) and text_val.lstrip().startswith("/"):
+        return None
+    return {
+        k: v
+        for k, v in payload.items()
+        if k not in _STREAM_SENSITIVE_KEYS and not str(k).endswith("_id_secret")
+    }
+
+_background_tasks: set[asyncio.Task] = set()
+
+
+def _on_background_task_done(task: asyncio.Task) -> None:
+    _background_tasks.discard(task)
+    if task.cancelled():
+        return
+    try:
+        exc = task.exception()
+    except Exception:
+        return
+    if exc is not None:
+        logger.error("Event control background task failed", exc_info=exc)
+
+
+def _spawn_task(coro) -> asyncio.Task:
+    task = asyncio.create_task(coro)
+    _background_tasks.add(task)
+    task.add_done_callback(_on_background_task_done)
+    return task
+
+
+@asynccontextmanager
+async def _mod_client_session():
+    mod_url = getattr(settings, "MOD_SERVER_API_URL", None)
+    if not mod_url:
+        yield None
+        return
+    async with aiohttp.ClientSession(base_url=mod_url, timeout=FAST_TIMEOUT) as session:
+        yield session
+
+
+@asynccontextmanager
+async def _game_client_session():
+    game_url = getattr(settings, "GAME_SERVER_API_URL", None)
+    if not game_url:
+        yield None
+        return
+    async with aiohttp.ClientSession(
+        base_url=game_url, timeout=FAST_TIMEOUT
+    ) as session:
+        yield session
 
 STANDINGS_CACHE_TTL_S = 2
 _PAST_EVENTS_LIMIT = 30
@@ -121,11 +199,20 @@ class EventStandingsResponse(Schema):
 
 class EventControlRequest(Schema):
     character_guid: str | None = None
-    params: dict = {}
+    countdown_seconds: Any = None
+    stagger_delay_seconds: Any = None
+    delay: Any = None
+    grid_event_id: Any = None
+    scheduled_event_id: Any = None
+    params: dict[str, Any] = {}
 
 
-class ActionStatusResponse(Schema):
+class EventControlResponse(Schema):
     status: str
+    action: str
+    event_id: int
+    event_guid: str = ""
+    detail: dict[str, Any] = {}
 
 
 def _state_label(state: int) -> str:
@@ -855,32 +942,529 @@ async def get_event_standings(request, event_id: int):
     return 200, payload
 
 
+def _parse_countdown_seconds(payload: EventControlRequest | None) -> int:
+    params = (payload.params or {}) if payload is not None else {}
+    raw = None
+    if payload is not None and payload.countdown_seconds is not None:
+        raw = payload.countdown_seconds
+    elif "countdown_seconds" in params and params["countdown_seconds"] is not None:
+        raw = params["countdown_seconds"]
+    elif "seconds" in params and params["seconds"] is not None:
+        raw = params["seconds"]
+    if raw is None:
+        return _COUNTDOWN_DEFAULT_SECONDS
+    if isinstance(raw, bool):
+        raise ValueError("invalid_countdown_seconds")
+    if isinstance(raw, float):
+        if not math.isfinite(raw) or not raw.is_integer():
+            raise ValueError("invalid_countdown_seconds")
+        val = int(raw)
+    else:
+        try:
+            val = int(raw)
+        except (TypeError, ValueError):
+            raise ValueError("invalid_countdown_seconds") from None
+    if not (_COUNTDOWN_MIN_SECONDS <= val <= _COUNTDOWN_MAX_SECONDS):
+        raise ValueError("invalid_countdown_seconds")
+    return val
+
+
+def _parse_stagger_delay(payload: EventControlRequest | None) -> float | None:
+    params = (payload.params or {}) if payload is not None else {}
+    raw = None
+    if payload is not None and payload.stagger_delay_seconds is not None:
+        raw = payload.stagger_delay_seconds
+    elif payload is not None and payload.delay is not None:
+        raw = payload.delay
+    elif (
+        "stagger_delay_seconds" in params
+        and params["stagger_delay_seconds"] is not None
+    ):
+        raw = params["stagger_delay_seconds"]
+    elif "delay" in params and params["delay"] is not None:
+        raw = params["delay"]
+    if raw is None:
+        return None
+    if isinstance(raw, bool):
+        raise ValueError("invalid_stagger_delay")
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError("invalid_stagger_delay") from None
+    if not math.isfinite(val) or not (
+        _STAGGER_MIN_SECONDS <= val <= _STAGGER_MAX_SECONDS
+    ):
+        raise ValueError("invalid_stagger_delay")
+    return val
+
+
+def _extract_grid_event_id(payload: EventControlRequest | None) -> str | None:
+    params = (payload.params or {}) if payload is not None else {}
+    raw = None
+    if payload is not None and payload.grid_event_id is not None:
+        raw = payload.grid_event_id
+    elif "grid_event_id" in params and params["grid_event_id"] is not None:
+        raw = params["grid_event_id"]
+    elif "event_id" in params and params["event_id"] is not None:
+        raw = params["event_id"]
+    if raw is None:
+        return None
+    stripped = str(raw).strip()
+    return stripped or None
+
+
+def _extract_scheduled_event_id(payload: EventControlRequest | None) -> int | None:
+    params = (payload.params or {}) if payload is not None else {}
+    raw = None
+    if payload is not None and payload.scheduled_event_id is not None:
+        raw = payload.scheduled_event_id
+    elif "scheduled_event_id" in params and params["scheduled_event_id"] is not None:
+        raw = params["scheduled_event_id"]
+    if raw is None:
+        return None
+    if isinstance(raw, bool):
+        raise ValueError("invalid_scheduled_event_id")
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError("invalid_scheduled_event_id") from None
+    if val <= 0:
+        raise ValueError("invalid_scheduled_event_id")
+    return val
+
+
+async def _invalidate_standings_cache(event_id: int) -> None:
+    try:
+        await cache.adelete(_standings_cache_key(event_id))
+    except Exception:
+        logger.warning(
+            "Failed to invalidate standings cache for event %s",
+            event_id,
+            exc_info=True,
+        )
+
+
+async def _run_countdown_task(player_id: str, seconds: int) -> None:
+    async with _mod_client_session() as mod_session:
+        if mod_session is None:
+            return
+        await countdown(mod_session, player_id, start=seconds, delay=1.0)
+
+
+async def _run_staggered_start_task(
+    game_event: GameEvent, player_id: str, delay: float
+) -> None:
+    async with (
+        _game_client_session() as game_session,
+        _mod_client_session() as mod_session,
+    ):
+        if game_session is None or mod_session is None:
+            return
+        await staggered_start(
+            game_session,
+            mod_session,
+            game_event,
+            player_id=player_id,
+            delay=delay,
+        )
+
+
 @dashboard_events_router.post(
     "/events/{event_id}/control/{action}",
-    response={200: ActionStatusResponse, **_STUB_RESPONSES},
+    response={
+        200: EventControlResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+    },
     auth=DashboardJWTBearer(),
-    summary="Live event control action: setup|countdown|grid|staggered (EP-103, stub)",
+    summary="Live event control action: setup|countdown|grid|staggered (EP-103)",
 )
 async def control_event(
     request,
     event_id: int,
     action: str,
     payload: EventControlRequest | None = None,
+    character_guid: str | None = Query(None),
 ):
-    _, err = await require_capability(getattr(request, "auth", None), "event_staff")
-    if err:
-        return err
-    return 501, {"error": "not_implemented", "endpoint": "EP-103"}
+    user, err = await require_capability(getattr(request, "auth", None), "event_staff")
+    if err or user is None:
+        return err or (403, {"error": "forbidden"})
+
+    player = user.player
+    assert player is not None
+
+    normalized_action = action.strip().lower()
+    if normalized_action not in _VALID_CONTROL_ACTIONS:
+        return 422, {"error": "invalid_action"}
+
+    requested_guid = (
+        payload.character_guid
+        if payload is not None and payload.character_guid is not None
+        else character_guid
+    )
+    character = await resolve_character(player, requested_guid)
+    if requested_guid is not None and character is None:
+        return 403, {"error": "invalid_character"}
+
+    event = await (
+        GameEvent.objects.select_related(
+            "race_setup",
+            "scheduled_event",
+            "scheduled_event__race_setup",
+            "scheduled_event__tt_class",
+            "tt_class",
+            "owner",
+        )
+        .filter(pk=event_id)
+        .afirst()
+    )
+    if event is None:
+        return 404, {"error": "not_found"}
+
+    is_admin = is_player_admin(player)
+    is_owner = bool(character is not None and event.owner_id == character.id)
+    if not (is_admin or is_owner):
+        await record_audit(
+            player,
+            character,
+            f"event.control.{normalized_action}",
+            target_kind="game_event",
+            target_id=str(event.id),
+            outcome="forbidden",
+            request=request,
+        )
+        return 403, {"error": "forbidden"}
+
+    countdown_seconds = _COUNTDOWN_DEFAULT_SECONDS
+    stagger_delay: float | None = None
+    grid_order: list[int] | None = None
+    previous_event: GameEvent | None = None
+    scheduled_event: ScheduledEvent | None = event.scheduled_event
+
+    if normalized_action == "countdown":
+        try:
+            countdown_seconds = _parse_countdown_seconds(payload)
+        except ValueError as exc:
+            return 422, {"error": str(exc)}
+    elif normalized_action == "staggered":
+        try:
+            stagger_delay = _parse_stagger_delay(payload)
+        except ValueError as exc:
+            return 422, {"error": str(exc)}
+    elif normalized_action == "grid":
+        race_setup = _effective_race_setup(event)
+        if race_setup is None:
+            return 422, {"error": "missing_race_setup"}
+        grid_event_id = _extract_grid_event_id(payload)
+        if grid_event_id is not None:
+            try:
+                grid_order, previous_event, _ = await resolve_grid_order(
+                    grid_event_id, character=character
+                )
+            except ValueError:
+                return 422, {"error": "invalid_grid_order"}
+    elif normalized_action == "setup":
+        try:
+            se_id = _extract_scheduled_event_id(payload)
+        except ValueError as exc:
+            return 422, {"error": str(exc)}
+        if se_id is not None:
+            scheduled_event = await (
+                ScheduledEvent.objects.select_related("race_setup", "tt_class")
+                .filter(pk=se_id)
+                .afirst()
+            )
+            if scheduled_event is None:
+                return 404, {"error": "scheduled_event_not_found"}
+        has_se_setup = bool(
+            scheduled_event is not None and scheduled_event.race_setup_id is not None
+        )
+        if not has_se_setup and event.race_setup is None:
+            return 422, {"error": "missing_race_setup"}
+
+    mod_url = getattr(settings, "MOD_SERVER_API_URL", None)
+    if not mod_url:
+        return 503, {"error": "mod_unavailable"}
+
+    if normalized_action == "staggered":
+        game_url = getattr(settings, "GAME_SERVER_API_URL", None)
+        if not game_url:
+            return 503, {"error": "game_server_unavailable"}
+
+    target_player_id = str(
+        event.owner.player_id if event.owner is not None else player.unique_id
+    )
+    detail: dict[str, Any] = {}
+    status_label = "ok"
+
+    if normalized_action == "setup":
+        async with _mod_client_session() as mod_session:
+            if mod_session is None:
+                return 503, {"error": "mod_unavailable"}
+            try:
+                if (
+                    scheduled_event is not None
+                    and scheduled_event.race_setup_id is not None
+                ):
+                    await setup_event(
+                        timezone.now(), target_player_id, scheduled_event, mod_session
+                    )
+                    detail = {
+                        "mode": "scheduled_event",
+                        "scheduled_event_id": scheduled_event.id,
+                    }
+                else:
+                    assert event.race_setup is not None
+                    created_guid = await create_event(
+                        mod_session,
+                        event.name,
+                        event.race_setup.config,
+                        event_guid=event.guid or None,
+                    )
+                    detail = {"mode": "race_setup", "created_guid": created_guid}
+            except ValueError as exc:
+                return 422, {"error": str(exc) or "setup_rejected"}
+            except Exception:
+                logger.exception("Event control setup failed for event %s", event.id)
+                return 502, {"error": "mod_request_failed"}
+    elif normalized_action == "grid":
+        if event.race_setup is None:
+            event.race_setup = _effective_race_setup(event)
+        async with _mod_client_session() as mod_session:
+            if mod_session is None:
+                return 503, {"error": "mod_unavailable"}
+            try:
+                placed = await auto_starting_grid(
+                    mod_session, event, grid_order=grid_order
+                )
+            except ValueError as exc:
+                return 422, {"error": str(exc) or "grid_rejected"}
+            except Exception:
+                logger.exception(
+                    "Event control auto_grid failed for event %s", event.id
+                )
+                return 502, {"error": "mod_request_failed"}
+        detail = {
+            "placed": placed,
+            "grid_event_id": previous_event.id if previous_event is not None else None,
+        }
+    elif normalized_action == "countdown":
+        _spawn_task(_run_countdown_task(target_player_id, countdown_seconds))
+        status_label = "started"
+        detail = {"countdown_seconds": countdown_seconds}
+    elif normalized_action == "staggered":
+        resolved_delay = (
+            stagger_delay
+            if stagger_delay is not None
+            else await resolve_stagger_delay(event, None)
+        )
+        _spawn_task(_run_staggered_start_task(event, target_player_id, resolved_delay))
+        status_label = "started"
+        detail = {"stagger_delay_seconds": resolved_delay}
+
+    await _invalidate_standings_cache(event.id)
+    await record_audit(
+        player,
+        character,
+        f"event.control.{normalized_action}",
+        target_kind="game_event",
+        target_id=str(event.id),
+        outcome="ok",
+        detail={
+            "event_id": event.id,
+            "event_guid": event.guid,
+            "event_name": event.name,
+            "action": normalized_action,
+            **detail,
+        },
+        request=request,
+    )
+
+    return 200, {
+        "status": status_label,
+        "action": normalized_action,
+        "event_id": event.id,
+        "event_guid": event.guid,
+        "detail": detail,
+    }
+
+
+def _format_sse_frame(event_name: str, data: dict[str, Any], event_id: int) -> str:
+    return f"id: {event_id}\nevent: {event_name}\ndata: {json.dumps(data)}\n\n"
+
+
+async def _build_stream_snapshot(character) -> dict[str, Any]:
+    now = timezone.now()
+    window_start = now - timedelta(minutes=RESCUE_EXPIRY_MINUTES)
+    active_rescue_count = await RescueRequest.objects.filter(
+        timestamp__gte=window_start
+    ).acount()
+    active_event_count = await GameEvent.objects.filter(state__lt=3).acount()
+    return {
+        "active_rescue_count": active_rescue_count,
+        "active_event_count": active_event_count,
+        "character_name": character.name if character is not None else None,
+        "character_guid": character.guid if character is not None else None,
+        "timestamp": now.isoformat(),
+    }
+
+
+def _resolve_stream_redis_url() -> str:
+    return getattr(settings, "REDIS_URL", None) or _get_redis_url()
 
 
 @dashboard_events_router.get(
     "/stream",
-    response={200: ActionStatusResponse, **_STUB_RESPONSES},
     auth=DashboardJWTBearer(),
-    summary="General dashboard SSE event stream (EP-104, stub)",
+    summary="General dashboard SSE event stream (EP-104)",
 )
-async def dashboard_stream(request, character_guid: str | None = Query(None)):
-    _, error = require_member(getattr(request, "auth", None))
-    if error:
-        return 403, {"error": error}
-    return 501, {"error": "not_implemented", "endpoint": "EP-104"}
+async def dashboard_stream(
+    request,
+    character_guid: str | None = Query(None),
+    once: bool = Query(False),
+):
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return JsonResponse({"error": error or "not_member"}, status=403)
+
+    player = user.player
+    assert player is not None
+
+    character = await resolve_character(player, character_guid)
+    if character_guid is not None and character is None:
+        return JsonResponse({"error": "invalid_character"}, status=403)
+
+    last_event_id = (request.headers.get("Last-Event-ID") or "").strip()
+    seq = (
+        int(last_event_id)
+        if last_event_id.isascii() and last_event_id.isdigit()
+        else 0
+    )
+
+    if once:
+        snapshot = await _build_stream_snapshot(character)
+        seq += 1
+        response = StreamingHttpResponse(
+            iter([_format_sse_frame("snapshot", snapshot, seq)]),
+            content_type="text/event-stream",
+        )
+        response["Cache-Control"] = "no-cache"
+        response["X-Accel-Buffering"] = "no"
+        return response
+
+    async def event_stream():
+        nonlocal seq
+        snapshot = await _build_stream_snapshot(character)
+        seq += 1
+        yield _format_sse_frame("snapshot", snapshot, seq)
+
+        last_counts = (
+            snapshot["active_rescue_count"],
+            snapshot["active_event_count"],
+        )
+        redis_client: aioredis.Redis | None = None
+        pubsub = None
+        try:
+            try:
+                redis_client = aioredis.from_url(_resolve_stream_redis_url())
+                pubsub = redis_client.pubsub()
+                await pubsub.subscribe(_DASHBOARD_EVENTS_CHANNEL)
+            except Exception:
+                logger.warning(
+                    "Redis unavailable for dashboard stream; falling back to polling",
+                    exc_info=True,
+                )
+                if pubsub is not None:
+                    try:
+                        await pubsub.aclose()
+                    except Exception:
+                        pass
+                    pubsub = None
+                if redis_client is not None:
+                    try:
+                        await redis_client.aclose()
+                    except Exception:
+                        pass
+                    redis_client = None
+
+            while True:
+                notification: dict[str, Any] | None = None
+                if pubsub is not None:
+                    try:
+                        message = await asyncio.wait_for(
+                            pubsub.get_message(
+                                ignore_subscribe_messages=True,
+                                timeout=_STREAM_POLL_INTERVAL_S,
+                            ),
+                            timeout=_STREAM_POLL_INTERVAL_S + 2.0,
+                        )
+                    except asyncio.TimeoutError:
+                        message = None
+                    except Exception:
+                        logger.warning(
+                            "Dashboard stream Redis read error; degrading to polling",
+                            exc_info=True,
+                        )
+                        try:
+                            await pubsub.aclose()
+                        except Exception:
+                            pass
+                        pubsub = None
+                        if redis_client is not None:
+                            try:
+                                await redis_client.aclose()
+                            except Exception:
+                                pass
+                            redis_client = None
+                        message = None
+
+                    if message and message.get("type") == "message":
+                        raw_data = message.get("data")
+                        if isinstance(raw_data, bytes):
+                            raw_data = raw_data.decode(errors="replace")
+                        try:
+                            parsed = json.loads(raw_data)
+                            notification = _sanitize_stream_event(parsed)
+                        except (TypeError, ValueError):
+                            notification = None
+                else:
+                    await asyncio.sleep(_STREAM_POLL_INTERVAL_S)
+
+                latest = await _build_stream_snapshot(character)
+                counts = (
+                    latest["active_rescue_count"],
+                    latest["active_event_count"],
+                )
+                seq += 1
+                if notification is not None or counts != last_counts:
+                    last_counts = counts
+                    update_payload = {
+                        **latest,
+                        "event": notification,
+                    }
+                    yield _format_sse_frame("update", update_payload, seq)
+                else:
+                    yield _format_sse_frame("keepalive", latest, seq)
+        finally:
+            if pubsub is not None:
+                try:
+                    await pubsub.unsubscribe(_DASHBOARD_EVENTS_CHANNEL)
+                except Exception:
+                    pass
+                try:
+                    await pubsub.aclose()
+                except Exception:
+                    pass
+            if redis_client is not None:
+                try:
+                    await redis_client.aclose()
+                except Exception:
+                    pass
+
+    response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
+    response["Cache-Control"] = "no-cache"
+    response["X-Accel-Buffering"] = "no"
+    return response
