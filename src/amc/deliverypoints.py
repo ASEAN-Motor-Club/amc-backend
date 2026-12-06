@@ -32,6 +32,25 @@ def parse_location(location_str):
     )
 
 
+# Points that never registered a GUID report all zeros. Several such sites then
+# share one key, so they cannot be stored separately or referenced.
+UNKNOWN_GUID = "0" * 32
+
+
+def is_addressable_guid(guid):
+    """Whether a delivery point GUID identifies a single point."""
+    return bool(guid) and guid.strip("0") != ""
+
+
+def storage_key(storage):
+    """Conflict key of DeliveryPointStorage: one row per point+kind+cargo."""
+    return (storage.delivery_point_id, storage.kind, storage.cargo_key)
+
+
+# Reported once per change instead of every poll (the cron runs every 30s).
+_reported_unaddressable_dps = set()
+
+
 @skip_if_running
 async def monitor_deliverypoints(ctx):
     session = ctx["http_client"]
@@ -43,22 +62,40 @@ async def monitor_deliverypoints(ctx):
         cargo.key: cargo async for cargo in Cargo.objects.select_related("type").all()
     }
 
+    # Points with a zero/blank GUID cannot be told apart — several sites then
+    # share one key and the storage upsert would hit the same row twice in one
+    # statement (Postgres: "ON CONFLICT DO UPDATE cannot affect row a second
+    # time"), failing the whole poll. Skip them, keep the rest of the board live.
+    api_points = []
+    unaddressable_names = set()
+    for dp_info in dps_data.values():
+        guid = (dp_info.get("guid") or "").lower()
+        if not is_addressable_guid(guid):
+            unaddressable_names.add(dp_info.get("name") or "(unnamed)")
+            continue
+        api_points.append((guid, dp_info))
+
     # Prefetch all existing delivery points in one query
-    api_guids = {dp_info["guid"].lower() for dp_info in dps_data.values()}
     existing_dps = {
-        dp.guid: dp async for dp in DeliveryPoint.objects.filter(guid__in=api_guids)
+        dp.guid: dp
+        async for dp in DeliveryPoint.objects.filter(
+            guid__in={guid for guid, _dp_info in api_points}
+        )
     }
 
     seen_guids = set()
-    # Collect storage objects for batch upsert
-    storage_upserts = []
+    # Collect storage rows keyed by conflict key so one batch never carries the
+    # same (point, kind, cargo) twice.
+    storage_upserts = {}
     # Collect delivery points that need their data field updated
     dps_to_update_data = []
     # Collect delivery points that need name/removed synced
     dps_to_sync = []
 
-    for dp_info in dps_data.values():
-        guid = dp_info["guid"].lower()
+    for guid, dp_info in api_points:
+        if guid in seen_guids:
+            # Same guid twice in one payload — first entry wins.
+            continue
         seen_guids.add(guid)
 
         dp = existing_dps.get(guid)
@@ -91,42 +128,9 @@ async def monitor_deliverypoints(ctx):
                 coord=coord,
                 trade_role=trade_role_for_guid(guid),
             )
-            # Create storages from API inventory
-            new_storages = []
-            for inventory in dp_info.get("InputInventory", {}).values():
-                if "cargo" not in inventory:
-                    continue
-                cargo_key = cargo_key_by_label.get(
-                    inventory["cargo"]["name"], inventory["cargo"].get("cargo_key", "")
-                )
-                cargo = cargo_by_key.get(cargo_key)
-                new_storages.append(
-                    DeliveryPointStorage(
-                        delivery_point=dp,
-                        kind=DeliveryPointStorage.Kind.INPUT,
-                        cargo_key=cargo_key,
-                        cargo=cargo,
-                        amount=inventory["amount"],
-                    )
-                )
-            for inventory in dp_info.get("OutputInventory", {}).values():
-                if "cargo" not in inventory:
-                    continue
-                cargo_key = cargo_key_by_label.get(
-                    inventory["cargo"]["name"], inventory["cargo"].get("cargo_key", "")
-                )
-                cargo = cargo_by_key.get(cargo_key)
-                new_storages.append(
-                    DeliveryPointStorage(
-                        delivery_point=dp,
-                        kind=DeliveryPointStorage.Kind.OUTPUT,
-                        cargo_key=cargo_key,
-                        cargo=cargo,
-                        amount=inventory["amount"],
-                    )
-                )
-            if new_storages:
-                await DeliveryPointStorage.objects.abulk_create(new_storages)
+            # Storages are written by the single upsert below; creating them
+            # here as well duplicated the rows and could raise on a point whose
+            # inventory lists the same cargo in two slots.
             print(f"Created delivery point: {dp_info['name']} ({guid})")
 
         # Update live data
@@ -150,27 +154,25 @@ async def monitor_deliverypoints(ctx):
         # Collect storage upserts for batch operation
         for inventory in dp.data["inputInventory"]:
             cargo = cargo_by_key.get(inventory["cargoKey"])
-            storage_upserts.append(
-                DeliveryPointStorage(
-                    delivery_point=dp,
-                    kind=DeliveryPointStorage.Kind.INPUT,
-                    cargo_key=inventory["cargoKey"],
-                    cargo=cargo,
-                    amount=inventory["amount"],
-                )
+            storage = DeliveryPointStorage(
+                delivery_point=dp,
+                kind=DeliveryPointStorage.Kind.INPUT,
+                cargo_key=inventory["cargoKey"],
+                cargo=cargo,
+                amount=inventory["amount"],
             )
+            storage_upserts[storage_key(storage)] = storage
 
         for inventory in dp.data["outputInventory"]:
             cargo = cargo_by_key.get(inventory["cargoKey"])
-            storage_upserts.append(
-                DeliveryPointStorage(
-                    delivery_point=dp,
-                    kind=DeliveryPointStorage.Kind.OUTPUT,
-                    cargo_key=inventory["cargoKey"],
-                    cargo=cargo,
-                    amount=inventory["amount"],
-                )
+            storage = DeliveryPointStorage(
+                delivery_point=dp,
+                kind=DeliveryPointStorage.Kind.OUTPUT,
+                cargo_key=inventory["cargoKey"],
+                cargo=cargo,
+                amount=inventory["amount"],
             )
+            storage_upserts[storage_key(storage)] = storage
 
     # Batch sync name/removed changes
     if dps_to_sync:
@@ -190,11 +192,20 @@ async def monitor_deliverypoints(ctx):
     # Batch upsert all storage records
     if storage_upserts:
         await DeliveryPointStorage.objects.abulk_create(
-            storage_upserts,
+            list(storage_upserts.values()),
             update_conflicts=True,
             unique_fields=["delivery_point", "kind", "cargo_key"],
             update_fields=["cargo", "amount"],
         )
+
+    if unaddressable_names != _reported_unaddressable_dps:
+        _reported_unaddressable_dps.clear()
+        _reported_unaddressable_dps.update(unaddressable_names)
+        if unaddressable_names:
+            print(
+                f"Skipped {len(unaddressable_names)} delivery point(s) without a "
+                f"usable GUID: {', '.join(sorted(unaddressable_names))}"
+            )
 
     # Mark removed: DB entries not seen in the API
     newly_removed = []
