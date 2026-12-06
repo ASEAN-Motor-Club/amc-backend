@@ -154,6 +154,8 @@ class BankResponse(CharacterContext):
     credit_score: int
     credit_label: str
     saving_rate: float
+    repayment_rate: float = 0.0
+    reject_ubi: bool = False
     npl: NplOut | None = None
     ledger: list[LedgerEntryOut]
     interest_rate: float
@@ -200,6 +202,8 @@ async def bank(request, character_guid: str | None = Query(None)):
             "credit_score": 0,
             "credit_label": get_credit_score_label(0),
             "saving_rate": float(DEFAULT_SAVING_RATE),
+            "repayment_rate": 0.0,
+            "reject_ubi": False,
             "npl": None,
             "ledger": [],
             "interest_rate": float(
@@ -221,6 +225,12 @@ async def bank(request, character_guid: str | None = Query(None)):
         if character.saving_rate is not None
         else Decimal(DEFAULT_SAVING_RATE)
     )
+    repayment_rate = (
+        float(character.loan_repayment_rate)
+        if character.loan_repayment_rate is not None
+        else 0.0
+    )
+    reject_ubi = bool(character.reject_ubi)
 
     ledger = [
         {
@@ -256,6 +266,8 @@ async def bank(request, character_guid: str | None = Query(None)):
         "credit_score": character.credit_score,
         "credit_label": get_credit_score_label(character.credit_score),
         "saving_rate": float(saving_rate),
+        "repayment_rate": repayment_rate,
+        "reject_ubi": reject_ubi,
         "npl": npl,
         "ledger": ledger,
         # Live policy value (fraction): the /bank chat string hardcodes 2.2%.

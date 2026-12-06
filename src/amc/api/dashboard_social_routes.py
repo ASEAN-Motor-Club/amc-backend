@@ -1,6 +1,6 @@
-"""Dashboard social, community criminals, and radio endpoints (stubbed in phase 00b).
+"""Dashboard social and community criminals endpoints (stubbed in phase 00b).
 
-Endpoints: EP-41, EP-72, EP-73, EP-77.
+Endpoints: EP-41, EP-72, EP-73.
 """
 
 from __future__ import annotations
@@ -37,11 +37,6 @@ class ThanksListResponse(Schema):
     received_30d: int = 0
     given_30d: int = 0
     recent: list[dict] = []
-
-
-class RadioRequestIn(Schema):
-    character_guid: str | None = None
-    query: str = ""
 
 
 class ActionStatusResponse(Schema):
@@ -85,16 +80,3 @@ async def list_thanks(request, character_guid: str | None = Query(None)):
     if error:
         return 403, {"error": error}
     return 501, {"error": "not_implemented", "endpoint": "EP-73"}
-
-
-@dashboard_social_router.post(
-    "/radio/request",
-    response={200: ActionStatusResponse, **_STUB_RESPONSES},
-    auth=DashboardJWTBearer(),
-    summary="Submit an AMC Radio song request (EP-77, stub)",
-)
-async def radio_request(request, payload: RadioRequestIn | None = None):
-    _, error = require_member(getattr(request, "auth", None))
-    if error:
-        return 403, {"error": error}
-    return 501, {"error": "not_implemented", "endpoint": "EP-77"}
