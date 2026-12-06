@@ -7,6 +7,7 @@ Plain async pytest functions with explicit cleanup in ``finally`` blocks.
 from __future__ import annotations
 
 from contextlib import contextmanager
+import asyncio
 from datetime import timedelta
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
@@ -607,10 +608,15 @@ async def test_assistance_repair_event_gate_and_countdown_lock():
             "Location": {"X": 0.0, "Y": 0.0, "Z": 0.0},
             "JoinedEventGuids": [ev.guid],
         }
+        repair_gate = asyncio.Event()
+
+        async def _gated_say(*_args, **_kwargs):
+            await repair_gate.wait()
+
         with (
             patch.object(MODULE, "is_character_online", AsyncMock(return_value=True)),
             patch.object(MODULE, "get_player_mod", AsyncMock(return_value=player_payload)),
-            patch.object(events_cmd, "_say_repair", AsyncMock()),
+            patch.object(events_cmd, "_say_repair", side_effect=_gated_say),
             patch.object(MODULE, "repair_player", repair_mock),
         ):
             with _client() as client:
@@ -637,6 +643,7 @@ async def test_assistance_repair_event_gate_and_countdown_lock():
                 assert resp_dup.status_code == 409
                 assert resp_dup.json() == {"error": "repair_in_progress"}
 
+            repair_gate.set()
             await _drain_background_tasks()
 
         repair_mock.assert_awaited_once_with(

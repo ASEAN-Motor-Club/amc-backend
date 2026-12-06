@@ -7,7 +7,7 @@ Django's TestCase transaction, so every created row is tracked and cleaned up in
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, cast
@@ -44,14 +44,15 @@ from amc_finance.models import (
 )
 
 
-@contextmanager
-def _client():
+@asynccontextmanager
+async def _client():
     router = dashboard_gov_routes.dashboard_gov_router
     prev_api = getattr(router, "api", None)
-    try:
-        yield TestAsyncClient(router)
-    finally:
-        router.api = prev_api
+    async with isolated_finance_state():
+        try:
+            yield TestAsyncClient(router)
+        finally:
+            router.api = prev_api
 
 
 def _headers(token: str | None) -> dict[str, str]:
@@ -66,7 +67,7 @@ async def test_gov_endpoints_require_auth_and_membership():
         player = await fixtures.make_member(character_names=["MemberOne"])
         non_member_headers = _headers(signed_token(player, member=False))
 
-        with _client() as client:
+        async with _client() as client:
             for method, path in (
                 ("get", "/gov/overview"),
                 ("get", "/gov/treasury"),
@@ -113,7 +114,7 @@ async def test_gov_overview_leaderboard_and_rank_order():
         )
 
         token = signed_token(caller, member=True)
-        with _client() as client:
+        async with _client() as client:
             resp = await cast(
                 Any,
                 client.get(
@@ -263,7 +264,7 @@ async def _run_gov_overview_ubi_formula_parity_and_payouts():
         actual_afk = await _run_handout(False, mock_transfer_afk)
 
         token = signed_token(player, member=True)
-        with (
+        async with (
             patch(
                 "amc.api.dashboard_gov_routes.get_activity_multiplier",
                 AsyncMock(return_value=1.0),
@@ -481,7 +482,7 @@ async def _run_gov_treasury_serialization_donors_and_ministry():
         )
 
         token = signed_token(player, member=True)
-        with _client() as client:
+        async with _client() as client:
             resp = await cast(
                 Any, client.get("/gov/treasury", headers=_headers(token))
             )
@@ -546,7 +547,7 @@ async def test_gov_activate_offline_online_and_idempotent():
         await char.asave(update_fields=["gov_employee_contributions"])
 
         token = signed_token(player, member=True)
-        with _client() as client:
+        async with _client() as client:
             # 1. Offline activation -> DB activates, tag_deferred=True, audit written
             with patch(
                 "amc.api.dashboard_gov_routes.is_character_online",
@@ -649,7 +650,7 @@ async def test_ubi_toggle_idor_and_audit():
         assert char.reject_ubi is False
 
         token = signed_token(player, member=True)
-        with _client() as client:
+        async with _client() as client:
             # Implicit toggle False -> True
             r1 = await cast(
                 Any,
