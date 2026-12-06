@@ -77,11 +77,11 @@ def set_vehicle_class(monkeypatch, class_full_name):
 
 
 def test_electric_is_priced_at_the_electric_pump_rate():
-    assert rate_for(40.0, "electric") == (4.4, "electric")  # 2/L x 2.2
-    bill = fee_for(40.0, 40.0, "electric")  # 600 + 80 x 2.2 = 776 -> 780
-    assert bill.fee == 780
-    assert bill.base == 80
-    assert bill.surcharge == 700
+    assert rate_for(40.0, "electric") == (6.6, "electric")  # 2/L x 1.5 market x 2.2
+    bill = fee_for(40.0, 40.0, "electric")    # 600 + 120 x 2.2 = 864 -> 870
+    assert bill.fee == 870
+    assert bill.base == 120
+    assert bill.surcharge == 750
     # An EV is never priced as a diesel, whatever its tank.
     assert rate_for(300.0, "electric")[1] == "electric"
 
@@ -115,8 +115,8 @@ async def test_refuel_bills_an_ev_at_the_electric_rate(monkeypatch):
 
         await cmd_refuel(ctx)
 
-    assert charge.await_args.args[0] == 780  # 600 call-out + 40 L x 4.4
-    assert "4.4/L (electric)" in replies(ctx)[-1]
+    assert charge.await_args.args[0] == 870  # 600 call-out + 40 L x 6.6
+    assert "6.6/L (electric)" in replies(ctx)[-1]
 
 
 @pytest.mark.asyncio
@@ -144,7 +144,7 @@ async def test_refuel_falls_back_to_gasoline_when_the_class_is_unreadable(monkey
         await cmd_refuel(ctx)
 
     # Overcharging an unknown EV is acceptable; failing the refuel is not.
-    assert charge.await_args.args[0] == 960  # 600 call-out + 40 L x 8.8
+    assert charge.await_args.args[0] == 1130  # 600 call-out + 40 L x 13.2
     assert "gasoline" in replies(ctx)[-1]
 
 
@@ -168,43 +168,44 @@ async def test_refuel_keeps_diesel_for_a_big_tank(monkeypatch):
 
         await cmd_refuel(ctx)
 
-    assert charge.await_args.args[0] == 2800  # 600 call-out + 200 L x 11.0
+    assert charge.await_args.args[0] == 3900  # 600 call-out + 200 L x 16.5
     assert "diesel" in replies(ctx)[-1]
 
 
 def test_rate_is_pump_price_plus_twenty_percent():
-    assert rate_for(50.0) == (8.8, "gasoline")  # 4/L x 2.2
-    assert rate_for(100.0) == (8.8, "gasoline")
-    assert rate_for(101.0) == (11.0, "diesel")  # 5/L x 2.2
-    assert rate_for(800.0) == (11.0, "diesel")
+    assert rate_for(50.0) == (13.2, "gasoline")  # 4/L x 1.5 market x 2.2
+    assert rate_for(100.0) == (13.2, "gasoline")
+    assert rate_for(101.0) == (16.5, "diesel")  # 5/L x 1.5 market x 2.2
+    assert rate_for(800.0) == (16.5, "diesel")
 
 
 def test_fee_bills_delivered_litres_and_rounds_up():
-    assert fee_for(40.0, 50.0)[0] == 960  # 600 + 160 x 2.2 = 952 -> 960
-    assert fee_for(50.0, 50.0)[0] == 1040  # 600 + 200 x 2.2 = 1040
-    assert fee_for(200.0, 200.0)[0] == 2800  # 600 + 1000 x 2.2
-    assert fee_for(400.0, 800.0)[0] == 5000  # 600 + 2000 x 2.2
-    assert fee_for(1.0, 50.0)[0] == 610  # base 4 x 2.2 + call-out, rounded up
+    assert fee_for(40.0, 50.0)[0] == 1130  # 600 + 160 x 2.2 = 952 -> 960
+    assert fee_for(50.0, 50.0)[0] == 1260  # 600 + 200 x 2.2 = 1040
+    assert fee_for(200.0, 200.0)[0] == 3900  # 600 + 1000 x 2.2
+    assert fee_for(400.0, 800.0)[0] == 7200  # 600 + 2000 x 2.2
+    assert fee_for(1.0, 50.0)[0] == 620  # base 4 x 2.2 + call-out, rounded up
+    # No litres means no call-out either; the rounding floor is never billed.
     assert fee_for(0.0, 50.0)[0] == 10
     # Rounding never loses the fee: 600 + 164 x 2.2 = 960.8 -> 970, not 960.
-    assert fee_for(41.0, 50.0)[0] == 970
+    assert fee_for(41.0, 50.0)[0] == 1150
 
 
 def test_fee_decomposes_into_fuel_value_and_markup():
-    # 40 L gasoline at 4/L = 160 fuel value; 600 + 160 x 2.2 = 952 -> 960.
+    # 40 L gasoline at the 6/L market rate = 240; 600 + 240 x 2.2 = 1,128 -> 1,130.
     # Pricing decomposition only: billing sends the whole fee to treasury.
     bill = fee_for(40.0, 50.0)
-    assert bill.base == 160
-    assert bill.fee == 960
+    assert bill.base == 240
+    assert bill.fee == 1130
     assert bill.call_out == 600
-    assert bill.surcharge == 800
+    assert bill.surcharge == 890
     assert bill.base + bill.surcharge == bill.fee
 
     truck = fee_for(200.0, 200.0)  # 200 L diesel at 5/L = 1,000 fuel value
-    assert truck.base == 1000
-    assert truck.fee == 2800
+    assert truck.base == 1500
+    assert truck.fee == 3900
     assert truck.call_out == 600
-    assert truck.surcharge == 1800  # call-out + 1000 x 1.2 markup over fuel value
+    assert truck.surcharge == 2400  # call-out + 1500 x 1.2 markup over fuel value
 
 
 @pytest.mark.asyncio
@@ -226,15 +227,15 @@ async def test_refuel_charges_for_the_litres_delivered():
 
         await cmd_refuel(ctx)
 
-    assert charge.await_args.args[0] == 960  # 600 call-out + 40 L x 8.8
-    assert charge.await_args.args[1] == 960  # whole fee lands in treasury
+    assert charge.await_args.args[0] == 1130  # 600 call-out + 40 L x 13.2
+    assert charge.await_args.args[1] == 1130  # whole fee lands in treasury
     assert charge.await_args.kwargs["description"] == FEE_LABEL
-    transfer.assert_awaited_once_with(ctx.http_client_mod, -960, FEE_LABEL, PLAYER_ID)
+    transfer.assert_awaited_once_with(ctx.http_client_mod, -1130, FEE_LABEL, PLAYER_ID)
     # Pumped in ticks, the last write landing on a full tank.
     assert fill.await_args_list[-1].kwargs["value"] == 50.0
     refund.assert_not_awaited()
-    assert "40.0 L at 8.8/L (gasoline)" in replies(ctx)[-1]
-    assert "Fee: 960" in replies(ctx)[-1]
+    assert "40.0 L at 13.2/L (gasoline)" in replies(ctx)[-1]
+    assert "Fee: 1,130" in replies(ctx)[-1]
 
 
 @pytest.mark.asyncio
@@ -256,8 +257,8 @@ async def test_refuel_uses_the_diesel_price_for_big_tanks():
 
         await cmd_refuel(ctx)
 
-    assert charge.await_args.args[0] == 2800  # 600 call-out + 200 L x 11.0
-    assert charge.await_args.args[1] == 2800  # whole fee lands in treasury
+    assert charge.await_args.args[0] == 3900  # 600 call-out + 200 L x 16.5
+    assert charge.await_args.args[1] == 3900  # whole fee lands in treasury
     assert "diesel" in replies(ctx)[-1]
 
 
@@ -280,9 +281,9 @@ async def test_refuel_semi_pays_per_litre_not_per_class():
 
         await cmd_refuel(ctx)
 
-    assert charge.await_args.args[0] == 5000  # 600 call-out + 400 L x 11.0
-    assert charge.await_args.args[1] == 5000  # whole fee lands in treasury
-    assert "400.0 L at 11.0/L (diesel)" in replies(ctx)[-1]
+    assert charge.await_args.args[0] == 7200  # 600 call-out + 400 L x 16.5
+    assert charge.await_args.args[1] == 7200  # whole fee lands in treasury
+    assert "400.0 L at 16.5/L (diesel)" in replies(ctx)[-1]
 
 
 @pytest.mark.asyncio
@@ -326,7 +327,7 @@ async def test_refuel_without_a_vehicle_charges_nothing():
 @pytest.mark.asyncio
 async def test_refuel_rejects_insufficient_balance():
     ctx = make_ctx()
-    p = harness((0.0, 800.0), balance=100)  # a dry semi needs 9,400
+    p = harness((0.0, 800.0), balance=100)  # a dry semi needs 13,800
 
     with (
         p["state"],
@@ -343,7 +344,7 @@ async def test_refuel_rejects_insufficient_balance():
     transfer.assert_not_awaited()
     fill.assert_not_awaited()
     assert "Insufficient bank balance" in replies(ctx)[-1]
-    assert "9,400" in replies(ctx)[-1]
+    assert "13,800" in replies(ctx)[-1]
 
 
 @pytest.mark.asyncio
@@ -369,8 +370,8 @@ async def test_refuel_backs_out_when_the_wallet_move_fails():
     charge.assert_awaited_once()
     refund.assert_awaited_once()
     fill.assert_not_awaited()
-    assert failing_transfer.await_args_list[0].args[1] == -1040  # 50 L, not 40
-    assert failing_transfer.await_args_list[1].args[1] == 1040
+    assert failing_transfer.await_args_list[0].args[1] == -1260  # 50 L, not 40
+    assert failing_transfer.await_args_list[1].args[1] == 1260
     assert "nothing has been charged" in replies(ctx)[-1]
 
 
@@ -396,8 +397,8 @@ async def test_refuel_refunds_when_the_mod_route_is_missing():
 
         await cmd_refuel(ctx)
 
-    assert refund.await_args.args[0] == 1040
-    assert transfer.await_args_list[1].args[1] == 1040
+    assert refund.await_args.args[0] == 1260
+    assert transfer.await_args_list[1].args[1] == 1260
     assert "refunded" in replies(ctx)[-1]
 
 
@@ -418,10 +419,10 @@ async def test_refuel_refunds_when_the_fill_fails():
 
         await cmd_refuel(ctx)
 
-    assert refund.await_args.args[0] == 1040
-    assert refund.await_args.args[1] == 1040  # reversed out of treasury too
+    assert refund.await_args.args[0] == 1260
+    assert refund.await_args.args[1] == 1260  # reversed out of treasury too
     assert refund.await_args.kwargs["description"] == REFUND_LABEL
-    assert transfer.await_args_list[1].args[1] == 1040
+    assert transfer.await_args_list[1].args[1] == 1260
     assert "refunded" in replies(ctx)[-1]
 
 
@@ -445,10 +446,10 @@ async def test_refuel_hands_back_the_difference_on_a_short_fill():
 
         await cmd_refuel(ctx)
 
-    assert charge.await_args.args[0] == 960
-    assert refund.await_args.args[0] == 90
-    assert refund.await_args.args[1] == 90  # full difference, treasury side too
-    assert "Fee: 870" in replies(ctx)[-1]
+    assert charge.await_args.args[0] == 1130
+    assert refund.await_args.args[0] == 130
+    assert refund.await_args.args[1] == 130  # full difference, treasury side too
+    assert "Fee: 1,000" in replies(ctx)[-1]
 
 
 def test_pump_duration_scales_with_the_litres_and_is_clamped():
@@ -518,9 +519,9 @@ async def test_refuel_bills_only_what_was_delivered_when_the_pump_dies_midway():
 
         await cmd_refuel(ctx)
 
-    assert charge.await_args.args[0] == 960  # 40 L ordered, charged up front
-    assert refund.await_args.args[0] == 180  # 20 L arrived: 780 due, 180 back
-    assert "Fee: 780" in replies(ctx)[-1]
+    assert charge.await_args.args[0] == 1130  # 40 L ordered, charged up front
+    assert refund.await_args.args[0] == 260  # 20 L arrived: 870 due, 260 back
+    assert "Fee: 870" in replies(ctx)[-1]
     assert "stopped early" in replies(ctx)[-1]
 
 
