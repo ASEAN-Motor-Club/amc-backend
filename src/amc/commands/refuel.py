@@ -343,11 +343,11 @@ async def charge_refuel_fee(http_client_mod, character, player, bill: Fee):
     except Exception:
         logger.exception("refuel: in-game fee transfer failed, reversing ledger")
         try:
-            await refund_oncall_refuel_fee(
-                bill.fee, bill.fee, character, player, description=REFUND_LABEL
+            await refund_refuel_fee(
+                http_client_mod, character, player, bill.fee, bill.fee
             )
         except Exception:
-            logger.exception("refuel: ledger refund after failed charge also failed")
+            logger.exception("refuel: refund after failed charge also failed")
         raise
 
 

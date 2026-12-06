@@ -33,7 +33,6 @@ from amc.api.dashboard_write_support import (
     is_character_online,
     record_audit,
     release_idempotency,
-    require_online_character,
 )
 from amc.api.player_positions_common import get_players_mod
 from amc.commands import events as events_cmd
@@ -151,6 +150,18 @@ async def _resolve_member_character(player, raw_guid: str | None):
             return None, (403, {"error": "invalid_character"})
         return character, None
     return await resolve_character(player, None), None
+
+
+async def _require_online_character(player, raw_guid: str | None):
+    """Resolve character with strict ownership, then enforce live online status."""
+    character, err = await _resolve_member_character(player, raw_guid)
+    if err is not None:
+        return None, err
+    if character is None:
+        return None, (403, {"error": "invalid_character"})
+    if not await is_character_online(character):
+        return None, (409, {"error": "offline"})
+    return character, None
 
 
 class RescueErrorResponse(Schema):
@@ -748,7 +759,7 @@ async def create_rescue(request, payload: RescueCreateRequest | None = None):
     player = user.player
     assert player is not None
 
-    character, char_err = await require_online_character(
+    character, char_err = await _require_online_character(
         player, payload.character_guid if payload else None
     )
     if char_err is not None:
@@ -884,7 +895,7 @@ async def respond_rescue(
     player = user.player
     assert player is not None
 
-    character, char_err = await require_online_character(
+    character, char_err = await _require_online_character(
         player, payload.character_guid if payload else None
     )
     if char_err is not None:
@@ -1375,7 +1386,7 @@ async def assistance_refuel(request, payload: AssistanceActionRequest | None = N
     assert player is not None
 
     # 1) require_online_character (409 offline BEFORE any ledger write)
-    character, char_err = await require_online_character(
+    character, char_err = await _require_online_character(
         player, payload.character_guid if payload else None
     )
     if char_err is not None:
@@ -1523,7 +1534,7 @@ async def assistance_repair(request, payload: AssistanceActionRequest | None = N
     player = user.player
     assert player is not None
 
-    character, char_err = await require_online_character(
+    character, char_err = await _require_online_character(
         player, payload.character_guid if payload else None
     )
     if char_err is not None:

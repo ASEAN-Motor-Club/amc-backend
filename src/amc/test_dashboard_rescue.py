@@ -30,7 +30,11 @@ from amc.models import (
     RescueRequest,
     Wanted,
 )
-from amc.test_dashboard_helpers import DashboardFixtures, signed_token
+from amc.test_dashboard_helpers import (
+    DashboardFixtures,
+    isolated_finance_state,
+    signed_token,
+)
 
 
 @contextmanager
@@ -443,6 +447,11 @@ async def test_assistance_refuel_offline_and_rp_mode_gates():
 @pytest.mark.asyncio
 @pytest.mark.django_db
 async def test_assistance_refuel_dispatches_charges_replays_and_refunds_on_failure():
+    async with isolated_finance_state():
+        await _run_assistance_refuel_dispatches_charges_replays_and_refunds_on_failure()
+
+
+async def _run_assistance_refuel_dispatches_charges_replays_and_refunds_on_failure():
     fixtures = DashboardFixtures()
     try:
         player = await fixtures.make_member(character_names=["GasDriver"])

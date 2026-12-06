@@ -29,7 +29,11 @@ from amc.models import (
     MinistryVote,
     PoliceSession,
 )
-from amc.test_dashboard_helpers import DashboardFixtures, signed_token
+from amc.test_dashboard_helpers import (
+    DashboardFixtures,
+    isolated_finance_state,
+    signed_token,
+)
 from amc.ubi import handout_ubi
 from amc_finance.models import (
     Account,
@@ -164,6 +168,11 @@ async def test_gov_overview_leaderboard_and_rank_order():
 @pytest.mark.asyncio
 @pytest.mark.django_db
 async def test_gov_overview_ubi_formula_parity_and_payouts():
+    async with isolated_finance_state():
+        await _run_gov_overview_ubi_formula_parity_and_payouts()
+
+
+async def _run_gov_overview_ubi_formula_parity_and_payouts():
     fixtures = DashboardFixtures()
     created_accounts: list[int] = []
     created_journals: list[int] = []
@@ -353,6 +362,11 @@ async def test_gov_overview_ubi_formula_parity_and_payouts():
 @pytest.mark.asyncio
 @pytest.mark.django_db
 async def test_gov_treasury_serialization_donors_and_ministry():
+    async with isolated_finance_state():
+        await _run_gov_treasury_serialization_donors_and_ministry()
+
+
+async def _run_gov_treasury_serialization_donors_and_ministry():
     fixtures = DashboardFixtures()
     created_journals: list[int] = []
     created_ledger: list[int] = []

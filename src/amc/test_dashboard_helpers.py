@@ -176,3 +176,41 @@ class DashboardFixtures:
             await Player.objects.filter(pk__in=self.tracked_players).adelete()
         self.tracked_characters.clear()
         self.tracked_players.clear()
+
+
+@asynccontextmanager
+async def isolated_finance_state():
+    """Snapshot and restore global finance/config rows around async DB tests."""
+    from amc.models import JobPostingConfig
+    from amc_finance.models import Account, BankPolicy, JournalEntry, LedgerEntry
+
+    orig_accounts = {row.pk: row.balance async for row in Account.objects.all()}
+    orig_journals = {
+        pk async for pk in JournalEntry.objects.values_list("pk", flat=True)
+    }
+    orig_ledger = {pk async for pk in LedgerEntry.objects.values_list("pk", flat=True)}
+    orig_job_cfg = await JobPostingConfig.objects.filter(pk=1).afirst()
+    orig_policy = await BankPolicy.objects.filter(pk=1).afirst()
+    orig_policy_vals = (
+        {
+            "daily_interest_rate": orig_policy.daily_interest_rate,
+            "gov_salary_multiplier": orig_policy.gov_salary_multiplier,
+            "wealth_tax_multiplier": orig_policy.wealth_tax_multiplier,
+        }
+        if orig_policy is not None
+        else None
+    )
+    try:
+        yield
+    finally:
+        await LedgerEntry.objects.exclude(pk__in=orig_ledger).adelete()
+        await JournalEntry.objects.exclude(pk__in=orig_journals).adelete()
+        await Account.objects.exclude(pk__in=orig_accounts.keys()).adelete()
+        for pk, bal in orig_accounts.items():
+            await Account.objects.filter(pk=pk).aupdate(balance=bal)
+        if orig_job_cfg is None:
+            await JobPostingConfig.objects.filter(pk=1).adelete()
+        if orig_policy_vals is None:
+            await BankPolicy.objects.filter(pk=1).adelete()
+        else:
+            await BankPolicy.objects.filter(pk=1).aupdate(**orig_policy_vals)

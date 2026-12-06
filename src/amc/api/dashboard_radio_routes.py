@@ -84,12 +84,20 @@ class RadioStateResponse(Schema):
     top_liked: list[RadioTopLikedOut] = []
 
 
-class ActionStatusResponse(Schema):
+class RadioRequestResponse(Schema):
     status: str
     title: str | None = None
+
+
+class RadioVoteResponse(Schema):
+    status: str
     song_title: str | None = None
-    vote: str | None = None
-    like_count: int | None = None
+    vote: str
+    like_count: int = 0
+
+
+class RadioSkipResponse(Schema):
+    status: str
 
 
 def _radio_config() -> tuple[str, str]:
@@ -217,7 +225,7 @@ async def get_radio(request):
 @dashboard_radio_router.post(
     "/radio/request",
     response={
-        200: ActionStatusResponse,
+        200: RadioRequestResponse,
         400: ErrorResponse,
         403: ErrorResponse,
         429: ErrorResponse,
@@ -358,7 +366,7 @@ async def radio_request(request, payload: RadioRequestIn | None = None):
 @dashboard_radio_router.post(
     "/radio/vote",
     response={
-        200: ActionStatusResponse,
+        200: RadioVoteResponse,
         400: ErrorResponse,
         403: ErrorResponse,
         502: ErrorResponse,
@@ -472,7 +480,7 @@ async def radio_vote(request, payload: RadioVoteRequest | None = None):
 @dashboard_radio_router.post(
     "/radio/skip",
     response={
-        200: ActionStatusResponse,
+        200: RadioSkipResponse,
         403: ErrorResponse,
         404: ErrorResponse,
         502: ErrorResponse,
@@ -530,7 +538,7 @@ async def radio_skip(request):
 @dashboard_radio_router.post(
     "/radio/queue-trending",
     response={
-        200: ActionStatusResponse,
+        200: RadioRequestResponse,
         400: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,

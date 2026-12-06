@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import contextmanager
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any, cast
@@ -20,20 +20,25 @@ from amc.models import (
     Delivery,
     Voucher,
 )
-from amc.test_dashboard_helpers import DashboardFixtures, signed_token
+from amc.test_dashboard_helpers import (
+    DashboardFixtures,
+    isolated_finance_state,
+    signed_token,
+)
 from amc_finance.loans import get_player_bank_balance, get_player_loan_balance
 from amc_finance.models import Account, JournalEntry, LedgerEntry
 from amc_finance.services import register_player_deposit
 
 
-@contextmanager
-def _isolated_client():
+@asynccontextmanager
+async def _isolated_client():
     router = dashboard_money_routes.dashboard_money_router
     prev_api = getattr(router, "api", None)
-    try:
-        yield TestAsyncClient(router)
-    finally:
-        router.api = prev_api
+    async with isolated_finance_state():
+        try:
+            yield TestAsyncClient(router)
+        finally:
+            router.api = prev_api
 
 
 async def _cleanup_finance_for_characters(
@@ -72,7 +77,7 @@ async def _seed_treasury(amount: Decimal = Decimal("50000000")) -> None:
 @pytest.mark.django_db
 async def test_money_endpoints_auth_and_cross_player_idor():
     fixtures = DashboardFixtures()
-    with _isolated_client() as client:
+    async with _isolated_client() as client:
         try:
             member = await fixtures.make_member(character_names=["MemberChar"])
             other = await fixtures.make_other_player(character_names=["OtherChar"])
@@ -185,7 +190,7 @@ async def test_money_endpoints_auth_and_cross_player_idor():
 async def test_get_loans_returns_credit_npl_and_history(settings):
     settings.MOD_SERVER_API_URL = "http://127.0.0.1:59999"
     fixtures = DashboardFixtures()
-    with _isolated_client() as client:
+    async with _isolated_client() as client:
         try:
             player = await fixtures.make_member(character_names=["LoanChar"])
             character = await player.characters.afirst()
@@ -282,7 +287,7 @@ async def test_get_loans_returns_credit_npl_and_history(settings):
 @pytest.mark.django_db
 async def test_saving_and_repayment_rates_offline_bounds_and_audit():
     fixtures = DashboardFixtures()
-    with _isolated_client() as client:
+    async with _isolated_client() as client:
         try:
             player = await fixtures.make_member(character_names=["RateChar"])
             character = await player.characters.afirst()
@@ -377,7 +382,7 @@ async def test_saving_and_repayment_rates_offline_bounds_and_audit():
 async def test_bank_donate_offline_safe_idempotency_and_audit(settings):
     settings.MOD_SERVER_API_URL = "http://127.0.0.1:59999"
     fixtures = DashboardFixtures()
-    with _isolated_client() as client:
+    async with _isolated_client() as client:
         try:
             player = await fixtures.make_member(character_names=["DonorChar"])
             character = await player.characters.afirst()
@@ -529,7 +534,7 @@ async def test_bank_donate_offline_safe_idempotency_and_audit(settings):
 async def test_bank_loan_and_burn_online_gates_and_idempotency(settings):
     settings.MOD_SERVER_API_URL = "http://127.0.0.1:59999"
     fixtures = DashboardFixtures()
-    with _isolated_client() as client:
+    async with _isolated_client() as client:
         try:
             player = await fixtures.make_member(character_names=["OnlineOnlyChar"])
             character = await player.characters.afirst()
@@ -759,7 +764,7 @@ async def test_bank_loan_and_burn_online_gates_and_idempotency(settings):
 @pytest.mark.django_db
 async def test_voucher_redeem_offline_rate_limit_and_double_claim_atomicity():
     fixtures = DashboardFixtures()
-    with _isolated_client() as client:
+    async with _isolated_client() as client:
         try:
             await _seed_treasury()
             player = await fixtures.make_member(character_names=["VoucherChar"])
