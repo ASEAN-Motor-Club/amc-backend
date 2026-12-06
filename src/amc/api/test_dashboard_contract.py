@@ -50,38 +50,9 @@ from amc.test_dashboard_helpers import DashboardFixtures, signed_token
 # (router, method, concrete_path, endpoint_id, gate)
 # gate: "member" | "admin" | "police_or_admin" | "event_staff"
 STUB_ENDPOINTS: list[tuple[Any, str, str, str, str]] = [
-    # dashboard_vehicles_routes (10)
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles", "EP-15", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles/1", "EP-16", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles/1/parts", "EP-17", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/decals", "EP-18", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/rentals", "EP-47", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "post", "/vehicles/1/rental", "EP-64", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "post", "/vehicles/1/rent", "EP-65", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "post", "/vehicles/1/despawn", "EP-66", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "patch", "/vehicles/1", "EP-67", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "delete", "/decals/1", "EP-68", "member"),
-    # dashboard_power_routes (4)
-    (dashboard_power_routes.dashboard_power_router, "get", "/power/parts", "EP-43", "member"),
-    (dashboard_power_routes.dashboard_power_router, "get", "/power/setup", "EP-44", "member"),
-    (dashboard_power_routes.dashboard_power_router, "get", "/power/recommend", "EP-45", "member"),
-    (dashboard_power_routes.dashboard_power_router, "get", "/power/version", "EP-46", "member"),
-    # dashboard_social_routes (3)
-    (dashboard_social_routes.dashboard_social_router, "get", "/criminals", "EP-41", "member"),
-    (dashboard_social_routes.dashboard_social_router, "post", "/social/thank", "EP-72", "member"),
-    (dashboard_social_routes.dashboard_social_router, "get", "/social/thanks", "EP-73", "member"),
-    # dashboard_travel_routes (1)
-    (dashboard_travel_routes.dashboard_travel_router, "post", "/teleport", "EP-75", "member"),
     # dashboard_events_routes (2 remaining stubs: control + stream)
     (dashboard_events_routes.dashboard_events_router, "post", "/events/1/control/setup", "EP-103", "event_staff"),
     (dashboard_events_routes.dashboard_events_router, "get", "/stream", "EP-104", "member"),
-    # dashboard_settings_routes (6)
-    (dashboard_settings_routes.dashboard_settings_router, "get", "/sessions", "EP-12", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "get", "/character", "EP-13", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "get", "/character/location", "EP-14", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "get", "/deliveries/summary", "EP-19", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "post", "/character/rename", "EP-60", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "get", "/player", "EP-76", "member"),
     # dashboard_admin_routes (17)
     (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/summary", "EP-85", "admin"),
     (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players", "EP-86", "admin"),
@@ -199,6 +170,39 @@ IMPLEMENTED_ENDPOINTS: list[tuple[Any, str, str]] = [
     (dashboard_rescue_routes.dashboard_rescue_router, "get", "/assistance/status"),
     (dashboard_rescue_routes.dashboard_rescue_router, "post", "/assistance/refuel"),
     (dashboard_rescue_routes.dashboard_rescue_router, "post", "/assistance/repair"),
+    # Wave 2A Garage (Vehicles, Catalog, Rentals, Decals)
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles/catalog"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles/{vehicle_id}"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles/{vehicle_id}/parts"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/decals"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/rentals"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "post", "/vehicles/{vehicle_id}/rental"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "post", "/vehicles/{vehicle_id}/rent"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "post", "/vehicles/{vehicle_id}/despawn"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "patch", "/vehicles/{vehicle_id}"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "delete", "/decals/{decal_id}"),
+    # Wave 2B Power Calculator & Travel
+    (dashboard_power_routes.dashboard_power_router, "get", "/power/vehicles"),
+    (dashboard_power_routes.dashboard_power_router, "get", "/power/parts"),
+    (dashboard_power_routes.dashboard_power_router, "get", "/power/setup"),
+    (dashboard_power_routes.dashboard_power_router, "get", "/power/recommend"),
+    (dashboard_power_routes.dashboard_power_router, "get", "/power/version"),
+    (dashboard_travel_routes.dashboard_travel_router, "get", "/travel/points"),
+    (dashboard_travel_routes.dashboard_travel_router, "post", "/teleport"),
+    # Wave 2C Account & Character Settings
+    (dashboard_settings_routes.dashboard_settings_router, "get", "/sessions"),
+    (dashboard_settings_routes.dashboard_settings_router, "get", "/character"),
+    (dashboard_settings_routes.dashboard_settings_router, "get", "/character/location"),
+    (dashboard_settings_routes.dashboard_settings_router, "get", "/deliveries/summary"),
+    (dashboard_settings_routes.dashboard_settings_router, "post", "/character/rename"),
+    (dashboard_settings_routes.dashboard_settings_router, "get", "/player"),
+    # Wave 2D Community & Credits
+    (dashboard_social_routes.dashboard_social_router, "get", "/criminals"),
+    (dashboard_social_routes.dashboard_social_router, "post", "/social/thank"),
+    (dashboard_social_routes.dashboard_social_router, "get", "/social/thanks"),
+    (dashboard_social_routes.dashboard_social_router, "get", "/community"),
+    (dashboard_social_routes.dashboard_social_router, "get", "/credits"),
 ]
 
 
