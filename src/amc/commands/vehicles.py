@@ -273,6 +273,9 @@ async def cmd_check_parts(ctx: CommandContext, target_player_name: Optional[str]
 
     custom_keys = {p["key"].lower() for p in unknown_parts}
     incompat_keys = {p["key"].lower() for p in incompatible}
+    incompat_reasons = {
+        p["key"].lower(): p["reason"] for p in incompatible if p.get("reason")
+    }
 
     def _part_line(part):
         line = format_vehicle_part_game(part)
@@ -286,7 +289,8 @@ async def cmd_check_parts(ctx: CommandContext, target_player_name: Optional[str]
         elif key_lower in custom_keys:
             line += " [unknown]"
         if key_lower in incompat_keys:
-            line += " [incompatible]"
+            reason = incompat_reasons.get(key_lower)
+            line += f" [incompatible: {reason}]" if reason else " [incompatible]"
         return line
 
     sorted_parts = sorted(parts, key=lambda p: p.get("Slot", 0))
