@@ -167,3 +167,81 @@ class DashboardChatTests(TestCase):
 
         response = asyncio.run(run())
         self.assertEqual(response.status_code, 403)
+
+    def test_stream_degrades_gracefully_when_translation_fails(self):
+        import importlib
+        import json
+
+        module = importlib.import_module("amc.api.dashboard_chat_routes")
+
+        class FakePubSub:
+            def __init__(self):
+                self._calls = 0
+
+            async def subscribe(self, channel):
+                return None
+
+            async def get_message(self, ignore_subscribe_messages=True, timeout=12):
+                self._calls += 1
+                if self._calls == 1:
+                    return {
+                        "type": "message",
+                        "data": json.dumps(
+                            {
+                                "type": "chat_message",
+                                "player_name": "Chatter",
+                                "message": "Halo dunia",
+                                "timestamp": "2026-01-01T00:00:00+00:00",
+                            }
+                        ).encode(),
+                    }
+                raise asyncio.CancelledError()
+
+            async def unsubscribe(self, channel):
+                return None
+
+            async def aclose(self):
+                return None
+
+        class FakeRedis:
+            def pubsub(self):
+                return FakePubSub()
+
+            async def aclose(self):
+                return None
+
+        async def run():
+            from types import SimpleNamespace
+
+            from amc_backend.dashboard_auth import DashboardUser
+
+            player, _ = await self._seed()
+            req = SimpleNamespace(
+                auth=DashboardUser(player=player, provider="discord", member=True)
+            )
+            with (
+                patch.object(module.aioredis, "from_url", return_value=FakeRedis()),
+                patch.object(
+                    module,
+                    "translate_texts",
+                    AsyncMock(side_effect=RuntimeError("translator down")),
+                ),
+            ):
+                response = await module.chat_stream(req)
+                self.assertEqual(response.status_code, 200)
+                chunks = []
+                try:
+                    async for chunk in response.streaming_content:
+                        chunks.append(
+                            chunk.decode() if isinstance(chunk, bytes) else chunk
+                        )
+                except asyncio.CancelledError:
+                    pass
+                return chunks
+
+        chunks = asyncio.run(run())
+        self.assertEqual(len(chunks), 1)
+        self.assertTrue(chunks[0].startswith("data: "))
+        payload = json.loads(chunks[0][len("data: ") :].strip())
+        self.assertEqual(payload["text"], "Halo dunia")
+        self.assertIsNone(payload["translated_text"])

@@ -21,6 +21,8 @@ from django.db.models import F, Sum
 from django.utils import timezone
 from ninja import Router, Schema
 
+from amc.api.dashboard_deps import require_member
+from amc.api.dashboard_routes import BANGKOK
 from amc.api.player_positions_common import get_players_mod
 from amc.mod_server import transfer_money
 from amc.models import PendingWalletPayout, Player
@@ -39,7 +41,7 @@ dashboard_bank_router = Router(tags=["dashboard"])
 # police / criminal online helpers.
 ONLINE_WINDOW_SECONDS = 60
 CONFIRMATION_THRESHOLD = 1_000_000
-# Chosen default for the per-character UTC-day cap; operator-tunable policy
+# Chosen default for the per-character Bangkok-day cap; operator-tunable policy
 # would belong on a singleton, but no such knob exists yet.
 DAILY_WITHDRAWAL_CAP = 5_000_000
 MAX_WITHDRAWAL_AMOUNT = DAILY_WITHDRAWAL_CAP
@@ -101,8 +103,8 @@ def _parse_amount(value) -> int | None:
     return amount if 0 < amount <= MAX_WITHDRAWAL_AMOUNT else None
 
 
-async def _bump_replay(key: str) -> None:
-    await DashboardWithdrawal.objects.filter(idempotency_key=key).aupdate(
+async def _bump_replay(pk: int) -> None:
+    await DashboardWithdrawal.objects.filter(pk=pk).aupdate(
         replay_count=F("replay_count") + 1
     )
 
@@ -126,7 +128,7 @@ async def _start_attempt(
         existing = await _pending_replay(player, key)
         if existing is None:
             return None, (409, {"error": "withdrawal_in_progress"})
-        await _bump_replay(storage_key)
+        await _bump_replay(existing.pk)
         if (
             existing.status == DashboardWithdrawal.Status.PENDING
             or not existing.response
@@ -165,21 +167,42 @@ async def _finish(
     return http_status, response
 
 
-def _queue_payout(player_id: int, amount: int, reason: str):
-    """Atomically check for an unpaid payout and queue this one.
+def _queue_payout(
+    player_id: int, character_id: int, amount: int, reason: str
+) -> tuple[PendingWalletPayout | None, str | None]:
+    """Atomically check unpaid payouts and the Bangkok-day cap, then queue.
 
     The Player row lock serializes concurrent withdrawal requests for the same
     account, so two different Idempotency-Keys cannot both pass the gate and
-    book a second bank debit. Returns None when a payout is already queued.
+    book a second bank debit or exceed the daily cap. Returns ``(payout, None)``
+    when queued, or ``(None, error_code)`` when blocked.
     """
+    today_start = (
+        timezone.now()
+        .astimezone(BANGKOK)
+        .replace(hour=0, minute=0, second=0, microsecond=0)
+    )
     with transaction.atomic():
         player = Player.objects.select_for_update().get(pk=player_id)
         if PendingWalletPayout.objects.filter(
             player=player, paid_at__isnull=True
         ).exists():
-            return None
-        return PendingWalletPayout.objects.create(
-            player=player, amount=amount, reason=reason
+            return None, "pending_payout"
+        used_today = (
+            DashboardWithdrawal.objects.filter(
+                character_id=character_id,
+                status=DashboardWithdrawal.Status.COMPLETED,
+                created_at__gte=today_start,
+            ).aggregate(total=Sum("amount"))["total"]
+            or 0
+        )
+        if used_today + amount > DAILY_WITHDRAWAL_CAP:
+            return None, "rate_limited"
+        return (
+            PendingWalletPayout.objects.create(
+                player=player, amount=amount, reason=reason
+            ),
+            None,
         )
 
 
@@ -237,24 +260,10 @@ async def _complete_withdrawal(
             response={"error": "invalid_character"},
         )
 
-    today_start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
-    used_today = (
-        await DashboardWithdrawal.objects.filter(
-            character=character,
-            status=DashboardWithdrawal.Status.COMPLETED,
-            created_at__gte=today_start,
-        ).aaggregate(total=Sum("amount"))
-    )["total"] or 0
-    if used_today + amount > DAILY_WITHDRAWAL_CAP:
-        return await _finish(
-            audit,
-            http_status=429,
-            error_code="rate_limited",
-            response={"error": "rate_limited"},
-            character=character,
-        )
-
-    async with aiohttp.ClientSession(base_url=settings.MOD_SERVER_API_URL) as session:
+    async with aiohttp.ClientSession(
+        base_url=settings.MOD_SERVER_API_URL,
+        timeout=aiohttp.ClientTimeout(total=10),
+    ) as session:
         if not await _is_character_online(session, character, player):
             return await _finish(
                 audit,
@@ -267,9 +276,17 @@ async def _complete_withdrawal(
         # A queued payout means money is already moving. The sync helper
         # locks the Player row, so concurrent requests with different keys
         # cannot both observe no payout and both book a bank debit.
-        payout = await sync_to_async(_queue_payout, thread_sensitive=True)(
-            player.pk, amount, f"{key[:12]} Dashboard withdrawal"
+        payout, queue_error = await sync_to_async(_queue_payout, thread_sensitive=True)(
+            player.pk, character.pk, amount, f"{key[:12]} Dashboard withdrawal"
         )
+        if queue_error == "rate_limited":
+            return await _finish(
+                audit,
+                http_status=429,
+                error_code="rate_limited",
+                response={"error": "rate_limited"},
+                character=character,
+            )
         if payout is None:
             return await _finish(
                 audit,
@@ -395,12 +412,11 @@ async def _resume_challenge(
 )
 async def withdraw(request, payload: WithdrawRequest):
     """Withdraw from the signed-in member's own character, once per key."""
-    user = getattr(request, "auth", None)
-    if user is None or user.player is None:
-        return 403, {"error": "not_linked"}
-    if not user.member:
-        return 403, {"error": "not_member"}
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "not_linked"}
     player = user.player
+    assert player is not None
 
     key = (request.headers.get("Idempotency-Key") or "").strip()
     if not key:
@@ -415,7 +431,7 @@ async def withdraw(request, payload: WithdrawRequest):
     # the replay carries a different body.
     existing = await _pending_replay(player, key)
     if existing is not None:
-        await _bump_replay(_storage_key(player, key))
+        await _bump_replay(existing.pk)
         if (
             existing.status == DashboardWithdrawal.Status.PENDING
             or not existing.response

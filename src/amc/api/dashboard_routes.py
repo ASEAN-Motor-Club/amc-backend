@@ -12,7 +12,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from asgiref.sync import sync_to_async
-from django.db.models import Count, F, Sum
+from django.db.models import Count, F, Max, Sum
 from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
 from ninja import Query, Router, Schema
@@ -34,8 +34,8 @@ MAX_LEDGER_LIMIT = 100
 # Only read-only commands that have a feature page get a web badge. Anything
 # mutating (/withdraw, /donate, /tp*, admin, ...) stays in-game only.
 WEB_PANEL: dict[str, str] = {
-    "/bank": "/dashboard/bank",
-    "/jobs": "/dashboard/jobs",
+    "/bank": "/bank",
+    "/jobs": "/jobs",
 }
 
 
@@ -384,7 +384,7 @@ class SeriesResponse(CharacterContext):
     points: list[SeriesPointOut]
 
 
-SeriesMetric = Literal["bank_balance", "deliveries", "gov", "jobs"]
+SeriesMetric = Literal["bank_balance", "bank_cashflow", "deliveries", "gov", "jobs"]
 
 
 @dashboard_router.get(
@@ -421,7 +421,12 @@ async def series(
             "points": [],
         }
 
-    if metric == "bank_balance":
+    now = timezone.now()
+    today = now.astimezone(BANGKOK).date()
+    start = today - timedelta(days=days - 1)
+    start_dt = datetime(start.year, start.month, start.day, tzinfo=BANGKOK)
+
+    if metric in ("bank_balance", "bank_cashflow"):
         # "Balance" means the SAME checking account /bank shows, not the sum of
         # all BANK-book accounts (which would mix in the loan account). Build a
         # proper daily closing balance: derive the opening balance from the
@@ -430,33 +435,37 @@ async def series(
         # point therefore always equals the current /bank balance.
         from amc_finance.models import Account, LedgerEntry
 
-        account, _ = await Account.objects.aget_or_create(
+        account = await Account.objects.filter(
             account_type=Account.AccountType.LIABILITY,
             book=Account.Book.BANK,
             character=character,
-            defaults={"name": "Checking Account"},
-        )
-        now = timezone.now()
-        today = now.astimezone(BANGKOK).date()
-        start = today - timedelta(days=days - 1)
-        start_dt = datetime(start.year, start.month, start.day, tzinfo=BANGKOK)
-        flows = {
-            row["day"]: row["value"] or Decimal(0)
-            async for row in LedgerEntry.objects.filter(
-                account=account,
-                journal_entry__created_at__gte=start_dt,
-                journal_entry__created_at__lte=now,
-            )
-            .annotate(day=TruncDate("journal_entry__created_at", tzinfo=BANGKOK))
-            .values("day")
-            .annotate(value=Sum(F("credit") - F("debit")))
-        }
-        running = account.balance - sum(flows.values(), Decimal(0))
+        ).afirst()
+        flows: dict[date, Decimal] = {}
+        if account is not None:
+            flows = {
+                row["day"]: row["value"] or Decimal(0)
+                async for row in LedgerEntry.objects.filter(
+                    account=account,
+                    journal_entry__created_at__gte=start_dt,
+                    journal_entry__created_at__lte=now,
+                )
+                .annotate(day=TruncDate("journal_entry__created_at", tzinfo=BANGKOK))
+                .values("day")
+                .annotate(value=Sum(F("credit") - F("debit")))
+            }
         points = []
-        for offset in range(days):
-            day = start + timedelta(days=offset)
-            running += flows.get(day, Decimal(0))
-            points.append({"date": day.isoformat(), "value": str(running)})
+        if metric == "bank_balance" and account is not None:
+            running = account.balance - sum(flows.values(), Decimal(0))
+            for offset in range(days):
+                day = start + timedelta(days=offset)
+                running += flows.get(day, Decimal(0))
+                points.append({"date": day.isoformat(), "value": str(running)})
+        else:
+            for offset in range(days):
+                day = start + timedelta(days=offset)
+                points.append(
+                    {"date": day.isoformat(), "value": str(flows.get(day, 0))}
+                )
         return {
             "character_id": character.pk,
             "character_guid": character.guid,
@@ -467,11 +476,6 @@ async def series(
         }
 
     from amc.models import Delivery, GovContributionLog
-
-    now = timezone.now()
-    today = now.astimezone(BANGKOK).date()
-    start = today - timedelta(days=days - 1)
-    start_dt = datetime(start.year, start.month, start.day, tzinfo=BANGKOK)
 
     if metric == "gov":
         rows = (
@@ -525,6 +529,7 @@ async def series(
 
 
 class DeliveryOut(Schema):
+    id: int
     timestamp: datetime
     character: str | None = None
     cargo: str
@@ -589,7 +594,10 @@ async def deliveries(
             "totals": {"count": 0, "payment": 0, "subsidy": 0, "quantity": 0},
             "deliveries": [],
         }
-    cutoff = timezone.now() - timedelta(days=days)
+    now = timezone.now()
+    today = now.astimezone(BANGKOK).date()
+    start = today - timedelta(days=days - 1)
+    cutoff = datetime(start.year, start.month, start.day, tzinfo=BANGKOK)
     window = Delivery.objects.filter(
         character=character, timestamp__gte=cutoff
     ).select_related("character", "job", "sender_point", "destination_point")
@@ -602,6 +610,7 @@ async def deliveries(
     )
     rows = [
         {
+            "id": row.pk,
             "timestamp": row.timestamp,
             "character": row.character.name if row.character_id else None,
             "cargo": _cargo_label(row.cargo_key),
@@ -727,42 +736,44 @@ async def jobs(request, character_guid: str | None = Query(None)):
             }
         )
 
-    # One ordered query for this character's contributions, grouped per job in
-    # Python. No per-job queries: JOB-I-02 pins that this stays N+1-free.
-    history_by_job: dict[int, dict] = {}
-    async for delivery in (
-        Delivery.objects.filter(character=character, job__isnull=False)
-        .select_related("job")
-        .order_by("-timestamp")
-    ):
-        job = delivery.job
-        if job is None:
-            continue
-        entry = history_by_job.get(job.id)
-        if entry is None:
-            if len(history_by_job) >= 50:
-                break
-            entry = {
-                "id": job.id,
-                "name": job.name,
-                "latest_timestamp": delivery.timestamp,
-                "fulfilled": 0,
-                "payment": 0,
-                "subsidy": 0,
-                "completion_bonus": job.completion_bonus,
-                "bonus_multiplier": job.bonus_multiplier,
+    # One SQL GROUP BY aggregate for this character's job contributions.
+    history: list[dict] = []
+    if character is not None:
+        history = [
+            {
+                "id": row["job_id"],
+                "name": row["job__name"],
+                "latest_timestamp": row["latest_timestamp"],
+                "fulfilled": row["fulfilled"] or 0,
+                "payment": row["payment"] or 0,
+                "subsidy": row["subsidy"] or 0,
+                "completion_bonus": row["job__completion_bonus"],
+                "bonus_multiplier": row["job__bonus_multiplier"],
             }
-            history_by_job[job.id] = entry
-        entry["fulfilled"] += delivery.quantity
-        entry["payment"] += delivery.payment
-        entry["subsidy"] += delivery.subsidy
+            async for row in (
+                Delivery.objects.filter(character=character, job__isnull=False)
+                .values(
+                    "job_id",
+                    "job__name",
+                    "job__completion_bonus",
+                    "job__bonus_multiplier",
+                )
+                .annotate(
+                    latest_timestamp=Max("timestamp"),
+                    fulfilled=Sum("quantity"),
+                    payment=Sum("payment"),
+                    subsidy=Sum("subsidy"),
+                )
+                .order_by("-latest_timestamp", "-job_id")[:50]
+            )
+        ]
 
     return {
         "character_id": character.pk if character else None,
         "character_guid": character.guid if character else None,
         "character_name": character.name if character else None,
         "active": active,
-        "history": list(history_by_job.values()),
+        "history": history,
     }
 
 

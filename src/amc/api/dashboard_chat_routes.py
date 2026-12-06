@@ -414,9 +414,16 @@ async def chat_stream(request):
                 if not _is_public_chat(text):
                     continue
 
-                translations = await asyncio.wait_for(
-                    translate_texts([text], target), timeout=_STREAM_TTL_S
-                )
+                try:
+                    translations = await asyncio.wait_for(
+                        translate_texts([text], target), timeout=_STREAM_TTL_S
+                    )
+                except Exception:
+                    logger.warning(
+                        "Chat stream translation failed; sending raw text",
+                        exc_info=True,
+                    )
+                    translations = {}
                 payload = {
                     "id": None,
                     "timestamp": event.get("timestamp")
@@ -526,61 +533,92 @@ async def chat_send(
         return 400, {"error": "invalid_idempotency_key"}
 
     body_hash = _body_hash(payload.text, client_id, character.guid)
-    stored = await DashboardIdempotencyKey.objects.filter(
-        player=player, key=key
-    ).afirst()
-    if stored is not None:
-        if stored.request_hash and stored.request_hash != body_hash:
-            return 409, {"error": "idempotency_conflict"}
-        return stored.response_code, _decode_response(stored.response_body)
-
-    text = _normalise_text(payload.text)
-    invalid = _validate_text(text)
-    if invalid:
-        return (422 if invalid == "text_too_long" else 400), {"error": invalid}
-
-    # Byte-identical repeat from the same player inside the window: a double
-    # click or a retry that lost its idempotency key.
-    duplicate = await DashboardChatSend.objects.filter(
-        player=player,
-        original_text=text,
-        created_at__gte=dj_timezone.now() - timedelta(seconds=DUPLICATE_WINDOW_S),
-    ).aexists()
-    if duplicate:
-        return 409, {"error": "duplicate_message"}
-
-    if is_muted(player):
-        return 403, {"error": "muted"}
-
-    retry_after = await _send_retry_after(player)
-    if retry_after is not None:
-        return 429, {"error": "rate_limited", "retry_after_s": retry_after}
-
-    sent_text, source_language, translated = await _translate(text, "en")
-
-    mod_url = getattr(settings, "MOD_SERVER_API_URL", None)
-    game_url = getattr(settings, "GAME_SERVER_API_URL", None)
-    if not mod_url or not game_url:
-        logger.error("Chat send attempted with no Host API configured")
-        return 503, {"error": "chat_unavailable"}
-
     try:
-        async with (
-            aiohttp.ClientSession(
-                base_url=mod_url, timeout=_HOST_TIMEOUT
-            ) as mod_session,
-            aiohttp.ClientSession(
-                base_url=game_url, timeout=_HOST_TIMEOUT
-            ) as game_session,
-        ):
-            delivered_as, roster_stale = await _deliver(
-                mod_session, game_session, character, player, sent_text
-            )
-    except Exception:
-        # Translation failure never lands here (it degrades to untranslated);
-        # this is the Host API itself being down.
-        logger.exception("Dashboard chat delivery failed for %s", character.guid)
-        return 503, {"error": "chat_unavailable"}
+        pending = await DashboardIdempotencyKey.objects.acreate(
+            player=player,
+            key=key,
+            endpoint=CHAT_SEND_ENDPOINT,
+            request_hash=body_hash,
+            response_code=0,
+            response_body={},
+        )
+    except IntegrityError:
+        existing = await DashboardIdempotencyKey.objects.filter(
+            player=player, key=key
+        ).afirst()
+        if existing is None:
+            return 409, {"error": "chat_in_progress"}
+        if existing.request_hash and existing.request_hash != body_hash:
+            return 409, {"error": "idempotency_conflict"}
+        if existing.response_code == 0:
+            return 409, {"error": "chat_in_progress"}
+        return existing.response_code, _decode_response(existing.response_body)
+
+    async def _release_pending() -> None:
+        await DashboardIdempotencyKey.objects.filter(
+            pk=pending.pk, response_code=0
+        ).adelete()
+
+    delivered = False
+    try:
+        text = _normalise_text(payload.text)
+        invalid = _validate_text(text)
+        if invalid:
+            await _release_pending()
+            return (422 if invalid == "text_too_long" else 400), {"error": invalid}
+
+        # Byte-identical repeat from the same player inside the window: a double
+        # click or a retry that lost its idempotency key.
+        duplicate = await DashboardChatSend.objects.filter(
+            player=player,
+            original_text=text,
+            created_at__gte=dj_timezone.now() - timedelta(seconds=DUPLICATE_WINDOW_S),
+        ).aexists()
+        if duplicate:
+            await _release_pending()
+            return 409, {"error": "duplicate_message"}
+
+        if is_muted(player):
+            await _release_pending()
+            return 403, {"error": "muted"}
+
+        retry_after = await _send_retry_after(player)
+        if retry_after is not None:
+            await _release_pending()
+            return 429, {"error": "rate_limited", "retry_after_s": retry_after}
+
+        sent_text, source_language, translated = await _translate(text, "en")
+
+        mod_url = getattr(settings, "MOD_SERVER_API_URL", None)
+        game_url = getattr(settings, "GAME_SERVER_API_URL", None)
+        if not mod_url or not game_url:
+            logger.error("Chat send attempted with no Host API configured")
+            await _release_pending()
+            return 503, {"error": "chat_unavailable"}
+
+        try:
+            async with (
+                aiohttp.ClientSession(
+                    base_url=mod_url, timeout=_HOST_TIMEOUT
+                ) as mod_session,
+                aiohttp.ClientSession(
+                    base_url=game_url, timeout=_HOST_TIMEOUT
+                ) as game_session,
+            ):
+                delivered_as, roster_stale = await _deliver(
+                    mod_session, game_session, character, player, sent_text
+                )
+                delivered = True
+        except Exception:
+            # Translation failure never lands here (it degrades to untranslated);
+            # this is the Host API itself being down.
+            logger.exception("Dashboard chat delivery failed for %s", character.guid)
+            await _release_pending()
+            return 503, {"error": "chat_unavailable"}
+    except BaseException:
+        if not delivered:
+            await _release_pending()
+        raise
 
     latency_ms = int((time.monotonic() - started) * 1000)
     audit = await DashboardChatSend.objects.acreate(
@@ -610,27 +648,11 @@ async def chat_send(
         "roster_stale": roster_stale,
     }
 
-    try:
-        await DashboardIdempotencyKey.objects.acreate(
-            player=player,
-            key=key,
-            endpoint=CHAT_SEND_ENDPOINT,
-            request_hash=body_hash,
-            response_code=200,
-            response_body=_encode_response(body),
-        )
-    except IntegrityError:
-        # A concurrent duplicate won the unique (player, key) race. The message
-        # was delivered by this call; keep the first stored result as the
-        # canonical answer for future replays.
-        existing = await DashboardIdempotencyKey.objects.filter(
-            player=player, key=key
-        ).afirst()
-        if (
-            existing is not None
-            and existing.request_hash
-            and existing.request_hash != body_hash
-        ):
-            return 409, {"error": "idempotency_conflict"}
+    await DashboardIdempotencyKey.objects.filter(
+        pk=pending.pk, response_code=0
+    ).aupdate(
+        response_code=200,
+        response_body=_encode_response(body),
+    )
 
     return 200, body

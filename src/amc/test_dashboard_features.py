@@ -360,6 +360,7 @@ class DashboardFeatureTests(TestCase):
         self.assertEqual(data["totals"]["subsidy"], 20)
         self.assertEqual(data["totals"]["quantity"], 7)
         self.assertEqual(len(data["deliveries"]), 2)
+        self.assertIsInstance(data["deliveries"][0]["id"], int)
         self.assertEqual(data["deliveries"][0]["cargo"], "Small Box")
         self.assertEqual(data["deliveries"][0]["character"], "Alpha")
         self.assertEqual(data["deliveries"][0]["sender"], "Depot A")
@@ -581,6 +582,67 @@ class DashboardFeatureTests(TestCase):
         self.assertEqual(other[0]["fulfilled"], 7)
         self.assertEqual(other[0]["payment"], 70)
         self.assertEqual(other[0]["subsidy"], 7)
+
+    def test_jobs_history_sql_group_by_aggregates_multiple_deliveries(self):
+        """Multiple deliveries on one job aggregate cleanly via SQL GROUP BY."""
+        response = asyncio.run(self._jobs_multi_delivery_body())
+        self.assertEqual(response.status_code, 200)
+        history = response.json()["history"]
+        self.assertEqual(len(history), 2)
+        self.assertEqual(history[0]["name"], "Newer job")
+        self.assertEqual(history[0]["fulfilled"], 6)
+        self.assertEqual(history[0]["payment"], 600)
+        self.assertEqual(history[0]["subsidy"], 60)
+        self.assertEqual(history[0]["completion_bonus"], 150)
+        self.assertEqual(history[0]["bonus_multiplier"], 0.4)
+        self.assertEqual(history[1]["name"], "Older job")
+
+    async def _jobs_multi_delivery_body(self):
+        player = await self._member()
+        char = await Character.objects.aget(player=player, name="Alpha")
+        now = timezone.now()
+        older = await self.fixtures.add_job(
+            name="Older job",
+            quantity_requested=50,
+            expired_at=now + timedelta(days=1),
+            completion_bonus=50,
+            bonus_multiplier=0.1,
+        )
+        newer = await self.fixtures.add_job(
+            name="Newer job",
+            quantity_requested=50,
+            expired_at=now + timedelta(days=1),
+            completion_bonus=150,
+            bonus_multiplier=0.4,
+        )
+        await self.fixtures.add_delivery(
+            timestamp=now - timedelta(hours=3),
+            character=char,
+            cargo_key=CargoKey.SmallBox,
+            quantity=1,
+            payment=100,
+            subsidy=10,
+            job=older,
+        )
+        await self.fixtures.add_delivery(
+            timestamp=now - timedelta(hours=2),
+            character=char,
+            cargo_key=CargoKey.SmallBox,
+            quantity=2,
+            payment=200,
+            subsidy=20,
+            job=newer,
+        )
+        await self.fixtures.add_delivery(
+            timestamp=now - timedelta(hours=1),
+            character=char,
+            cargo_key=CargoKey.SmallBox,
+            quantity=4,
+            payment=400,
+            subsidy=40,
+            job=newer,
+        )
+        return await self._get("/jobs", player)
 
     async def _jobs_history_body(self):
         player = await self._member()
@@ -958,7 +1020,10 @@ class DashboardFeatureTests(TestCase):
         self.assertTrue(WEB_PANEL)
         self.assertFalse(set(WEB_PANEL) & MUTATING_COMMANDS)
         self.assertTrue(
-            all(value.startswith("/dashboard/") for value in WEB_PANEL.values())
+            all(
+                value.startswith("/") and not value.startswith("/dashboard/")
+                for value in WEB_PANEL.values()
+            )
         )
 
     def test_commands_shape_matches_registry(self):
@@ -967,9 +1032,9 @@ class DashboardFeatureTests(TestCase):
         self.assertEqual(response.status_code, 200)
         rows = {row["command"]: row for row in response.json()["commands"]}
         self.assertIn("/bank", rows)
-        self.assertEqual(rows["/bank"]["webPanel"], "/dashboard/bank")
+        self.assertEqual(rows["/bank"]["webPanel"], "/bank")
         self.assertIn("/jobs", rows)
-        self.assertEqual(rows["/jobs"]["webPanel"], "/dashboard/jobs")
+        self.assertEqual(rows["/jobs"]["webPanel"], "/jobs")
         self.assertIn("/withdraw", rows)
         self.assertIsNone(rows["/withdraw"]["webPanel"])
         for row in rows.values():
@@ -1509,7 +1574,7 @@ class DashboardLedgerSeriesTests(TestCase):
                 payment=99999,
                 subsidy=99999,
             )
-        elif metric == "bank_balance":
+        elif metric in ("bank_balance", "bank_cashflow"):
             account = await self.fixtures.add_account(char, 1000)
             await self.fixtures.add_ledger(account, "Credit", 100, created_at=early)
             await self.fixtures.add_ledger(account, "Debit", -30, created_at=late)
@@ -1639,6 +1704,33 @@ class DashboardLedgerSeriesTests(TestCase):
         values = [point["value"] for point in points]
         self.assertEqual(values[:-2], ["930.00"] * 28)
         self.assertEqual(values[-2:], ["1030.00", "1000.00"])
+
+    def test_series_bank_balance_no_account_is_read_only_zeros(self):
+        """SER-02b: missing checking account returns zeros without writing Account."""
+
+        async def run():
+            player = await self._member()
+            char = await Character.objects.aget(player=player, name="Alpha")
+            response = await self._get(
+                f"/series?character_guid={char.guid}&metric=bank_balance&days=5",
+                player,
+            )
+            exists = await Account.objects.filter(character=char).aexists()
+            return response, char, exists
+
+        response, char, exists = asyncio.run(run())
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(exists)
+        data = response.json()
+        self.assertEqual(len(data["points"]), 5)
+        self.assertTrue(all(p["value"] == "0" for p in data["points"]))
+
+    def test_series_bank_cashflow_buckets_in_bangkok(self):
+        """SER-02c: bank_cashflow returns daily Bangkok net credit-debit."""
+        response, char, day = asyncio.run(self._series_body("bank_cashflow"))
+        data = self._assert_series_shape(response, char, "bank_cashflow")
+        self._assert_flow_points(data, ["100.00", "-30.00"])
+        self.assertEqual(data["points"][-2]["date"], day.isoformat())
 
     def test_series_gov_contributions_buckets_in_bangkok(self):
         """SER-03: gov contributions aggregate per Bangkok day."""
