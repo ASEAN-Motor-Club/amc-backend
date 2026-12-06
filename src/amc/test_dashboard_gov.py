@@ -264,84 +264,82 @@ async def _run_gov_overview_ubi_formula_parity_and_payouts():
         actual_afk = await _run_handout(False, mock_transfer_afk)
 
         token = signed_token(player, member=True)
-        async with (
-            patch(
-                "amc.api.dashboard_gov_routes.get_activity_multiplier",
-                AsyncMock(return_value=1.0),
-            ),
-            _client() as client,
+        with patch(
+            "amc.api.dashboard_gov_routes.get_activity_multiplier",
+            AsyncMock(return_value=1.0),
         ):
-            resp = await cast(
-                Any,
-                client.get(
-                    f"/gov/overview?character_guid={char.guid}",
-                    headers=_headers(token),
-                ),
-            )
-            assert resp.status_code == 200
-            data = resp.json()
-            assert data["ubi_active"] is True
-            assert data["treasury_floor"] == 5_000_000
-            assert data["salary_multiplier"] == 1.0
-            assert data["estimated_active_payout"] == actual_active
-            assert data["estimated_afk_payout"] == actual_afk
-            assert data["ubi_30d_total"] >= 5400.0
-            descriptions = [row["description"] for row in data["ubi_payouts"]]
-            assert "Universal Basic Income" in descriptions
-            assert "Government Salary" in descriptions
-            assert "Cargo Subsidy" not in descriptions
+            async with _client() as client:
+                resp = await cast(
+                    Any,
+                    client.get(
+                        f"/gov/overview?character_guid={char.guid}",
+                        headers=_headers(token),
+                    ),
+                )
+                assert resp.status_code == 200
+                data = resp.json()
+                assert data["ubi_active"] is True
+                assert data["treasury_floor"] == 5_000_000
+                assert data["salary_multiplier"] == 1.0
+                assert data["estimated_active_payout"] == actual_active
+                assert data["estimated_afk_payout"] == actual_afk
+                assert data["ubi_30d_total"] >= 5400.0
+                descriptions = [row["description"] for row in data["ubi_payouts"]]
+                assert "Universal Basic Income" in descriptions
+                assert "Government Salary" in descriptions
+                assert "Cargo Subsidy" not in descriptions
 
-            # Gov employee + active PoliceSession both yield 2x (not 4x)
-            char.gov_employee_until = timezone.now() + timedelta(hours=4)
-            await char.asave(update_fields=["gov_employee_until"])
-            session = await PoliceSession.objects.acreate(character=char)
-            police_session_ids.append(session.pk)
+                # Gov employee + active PoliceSession both yield 2x (not 4x)
+                char.gov_employee_until = timezone.now() + timedelta(hours=4)
+                await char.asave(update_fields=["gov_employee_until"])
+                session = await PoliceSession.objects.acreate(character=char)
+                police_session_ids.append(session.pk)
 
-            actual_gov_police_active = await _run_handout(True, AsyncMock())
-            resp_2x = await cast(
-                Any,
-                client.get(
-                    f"/gov/overview?character_guid={char.guid}",
-                    headers=_headers(token),
-                ),
-            )
-            assert resp_2x.status_code == 200
-            data_2x = resp_2x.json()
-            assert data_2x["is_police_on_duty"] is True
-            assert data_2x["salary_multiplier"] == 2.0
-            assert data_2x["estimated_active_payout"] == actual_gov_police_active
-            assert data_2x["estimated_active_payout"] == actual_active * 2
+                actual_gov_police_active = await _run_handout(True, AsyncMock())
+                resp_2x = await cast(
+                    Any,
+                    client.get(
+                        f"/gov/overview?character_guid={char.guid}",
+                        headers=_headers(token),
+                    ),
+                )
+                assert resp_2x.status_code == 200
+                data_2x = resp_2x.json()
+                assert data_2x["is_police_on_duty"] is True
+                assert data_2x["salary_multiplier"] == 2.0
+                assert data_2x["estimated_active_payout"] == actual_gov_police_active
+                assert data_2x["estimated_active_payout"] == actual_active * 2
 
-            # Reject UBI zeroes estimated payouts
-            char.reject_ubi = True
-            await char.asave(update_fields=["reject_ubi"])
-            resp_opt_out = await cast(
-                Any,
-                client.get(
-                    f"/gov/overview?character_guid={char.guid}",
-                    headers=_headers(token),
-                ),
-            )
-            assert resp_opt_out.status_code == 200
-            assert resp_opt_out.json()["estimated_active_payout"] == 0
-            assert resp_opt_out.json()["estimated_afk_payout"] == 0
+                # Reject UBI zeroes estimated payouts
+                char.reject_ubi = True
+                await char.asave(update_fields=["reject_ubi"])
+                resp_opt_out = await cast(
+                    Any,
+                    client.get(
+                        f"/gov/overview?character_guid={char.guid}",
+                        headers=_headers(token),
+                    ),
+                )
+                assert resp_opt_out.status_code == 200
+                assert resp_opt_out.json()["estimated_active_payout"] == 0
+                assert resp_opt_out.json()["estimated_afk_payout"] == 0
 
-            # Treasury below floor marks ubi_active False and zeroes payouts
-            char.reject_ubi = False
-            await char.asave(update_fields=["reject_ubi"])
-            treasury_fund.balance = Decimal("4999999.00")
-            await treasury_fund.asave(update_fields=["balance"])
-            resp_floor = await cast(
-                Any,
-                client.get(
-                    f"/gov/overview?character_guid={char.guid}",
-                    headers=_headers(token),
-                ),
-            )
-            assert resp_floor.status_code == 200
-            assert resp_floor.json()["ubi_active"] is False
-            assert resp_floor.json()["estimated_active_payout"] == 0
-            assert resp_floor.json()["estimated_afk_payout"] == 0
+                # Treasury below floor marks ubi_active False and zeroes payouts
+                char.reject_ubi = False
+                await char.asave(update_fields=["reject_ubi"])
+                treasury_fund.balance = Decimal("4999999.00")
+                await treasury_fund.asave(update_fields=["balance"])
+                resp_floor = await cast(
+                    Any,
+                    client.get(
+                        f"/gov/overview?character_guid={char.guid}",
+                        headers=_headers(token),
+                    ),
+                )
+                assert resp_floor.status_code == 200
+                assert resp_floor.json()["ubi_active"] is False
+                assert resp_floor.json()["estimated_active_payout"] == 0
+                assert resp_floor.json()["estimated_afk_payout"] == 0
     finally:
         await cache.adelete("economy:activity_multiplier:v1")
         if police_session_ids:
