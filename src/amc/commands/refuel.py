@@ -217,7 +217,7 @@ def pump_steps(seconds):
     return max(1, int(math.ceil(seconds / PUMP_TICK_SECONDS)))
 
 
-async def fill_in_steps(ctx, litres, fuel_now, steps):
+async def fill_in_steps_for(http_client_mod, character_guid, litres, fuel_now, steps):
     """Pour ``litres`` into the tank over ``steps`` writes, one per tick.
 
     Each write sets an absolute target, so a missed or slow write self-corrects
@@ -233,7 +233,7 @@ async def fill_in_steps(ctx, litres, fuel_now, steps):
         target = fuel_now + litres * step / steps
         try:
             result = await refuel_player_vehicle(
-                ctx.http_client_mod, ctx.character.guid, value=target
+                http_client_mod, character_guid, value=target
             )
         except Exception:
             logger.exception("refuel: mod write raised on step %s/%s", step, steps)
@@ -249,6 +249,13 @@ async def fill_in_steps(ctx, litres, fuel_now, steps):
     return delivered, capacity, None
 
 
+async def fill_in_steps(ctx, litres, fuel_now, steps):
+    """CommandContext wrapper around :func:`fill_in_steps_for`."""
+    return await fill_in_steps_for(
+        ctx.http_client_mod, ctx.character.guid, litres, fuel_now, steps
+    )
+
+
 def _class_asset(class_full_name):
     """Pull the asset name out of ``/Game/Cars/Models/EVan/EVan.EVan_C``."""
     if not class_full_name:
@@ -257,15 +264,15 @@ def _class_asset(class_full_name):
     return tail.rsplit(".", 1)[-1]
 
 
-async def vehicle_fuel(ctx: CommandContext):
-    """Return ``"electric"`` when the player's current vehicle is an EV.
+async def vehicle_fuel_for(http_client_mod, character_guid):
+    """Return ``"electric"`` when the character's current vehicle is an EV.
 
     Reads the class name off the mod's minimal last-vehicle record. Any failure
     (route missing, no vehicle, malformed payload) returns None, which leaves the
     price to be decided by tank size alone.
     """
     try:
-        data = await get_player_last_vehicle(ctx.http_client_mod, ctx.character.guid)
+        data = await get_player_last_vehicle(http_client_mod, character_guid)
     except Exception:
         logger.info("refuel: could not read the vehicle class, pricing by tank size")
         return None
@@ -277,28 +284,42 @@ async def vehicle_fuel(ctx: CommandContext):
     )
 
 
-async def _refund(ctx: CommandContext, amount: int, surcharge: int = 0):
+async def vehicle_fuel(ctx: CommandContext):
+    """CommandContext wrapper around :func:`vehicle_fuel_for`."""
+    return await vehicle_fuel_for(ctx.http_client_mod, ctx.character.guid)
+
+
+async def refund_refuel_fee(
+    http_client_mod, character, player, amount: int, surcharge: int = 0
+):
     """Give the fee back on both records, logging rather than raising."""
     if amount <= 0:
         return
     try:
         await refund_oncall_refuel_fee(
-            amount, surcharge, ctx.character, ctx.player, description=REFUND_LABEL
+            amount, surcharge, character, player, description=REFUND_LABEL
         )
     except Exception:
         logger.exception("refuel: ledger refund of %s failed", amount)
     try:
         await transfer_money(
-            ctx.http_client_mod,
+            http_client_mod,
             amount,
             REFUND_LABEL,
-            str(ctx.player.unique_id),
+            str(player.unique_id),
         )
     except Exception:
         logger.exception("refuel: in-game refund transfer of %s failed", amount)
 
 
-async def _charge(ctx: CommandContext, bill: Fee):
+async def _refund(ctx: CommandContext, amount: int, surcharge: int = 0):
+    """Give the fee back on both records, logging rather than raising."""
+    await refund_refuel_fee(
+        ctx.http_client_mod, ctx.character, ctx.player, amount, surcharge
+    )
+
+
+async def charge_refuel_fee(http_client_mod, character, player, bill: Fee):
     """Book the fee on the ledger and take it out of the in-game wallet.
 
     Raises ValueError when the bank balance is short (nothing is booked), and
@@ -310,19 +331,24 @@ async def _charge(ctx: CommandContext, bill: Fee):
     # bill.surcharge here would carve out a fuel-cost line for a supplier that
     # does not exist. See register_oncall_refuel_fee for the split.
     await register_oncall_refuel_fee(
-        bill.fee, bill.fee, ctx.character, ctx.player, description=FEE_LABEL
+        bill.fee, bill.fee, character, player, description=FEE_LABEL
     )
     try:
         await transfer_money(
-            ctx.http_client_mod,
+            http_client_mod,
             -bill.fee,
             FEE_LABEL,
-            str(ctx.player.unique_id),
+            str(player.unique_id),
         )
     except Exception:
         logger.exception("refuel: in-game fee transfer failed, reversing ledger")
-        await _refund(ctx, bill.fee, bill.fee)
+        await refund_refuel_fee(http_client_mod, character, player, bill.fee, bill.fee)
         raise
+
+
+async def _charge(ctx: CommandContext, bill: Fee):
+    """CommandContext wrapper around :func:`charge_refuel_fee`."""
+    await charge_refuel_fee(ctx.http_client_mod, ctx.character, ctx.player, bill)
 
 
 @registry.register(
