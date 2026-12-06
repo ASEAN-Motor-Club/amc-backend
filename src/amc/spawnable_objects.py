@@ -297,6 +297,21 @@ SPAWNABLE_OBJECTS: Final[dict[str, SpawnableObject]] = {
             "Fuel pump (interactive BP)",
             CAT_INTERACTIVE,
         ),
+        # Vanilla water pump: hydrant + pump housing meshes with a single
+        # MTFuelPump slot (FuelType=Water) and a GasStation_FuelPump
+        # interactable, i.e. the drive-up refill point a fire engine fills at.
+        SpawnableObject(
+            "water_pump",
+            "/Game/Objects/Fire/WaterPump_01.WaterPump_01_C",
+            "Water pump / fire hydrant (refills fire engine water)",
+            CAT_INTERACTIVE,
+        ),
+        SpawnableObject(
+            "hydrant",
+            "/Game/Objects/Fire/WaterPump_01.WaterPump_01_C",
+            "Water pump / fire hydrant (short alias of water_pump)",
+            CAT_INTERACTIVE,
+        ),
         SpawnableObject(
             "ev_charger",
             "/Game/Objects/Fuel/EVCharger_02.EVCharger_02_C",
