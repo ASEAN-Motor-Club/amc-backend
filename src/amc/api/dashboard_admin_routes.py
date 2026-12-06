@@ -8,6 +8,7 @@ All routes require ``require_admin`` as their very first gate, returning
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import asyncio
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 import logging
@@ -66,7 +67,7 @@ from amc.models import (
     WorldObject,
 )
 from amc.mute import clear_persistent_mute, is_muted, persist_mute
-from amc.no_teleport import FULL_BLOCKS, push_no_teleport, sync_no_teleport
+from amc.no_teleport import sync_no_teleport
 from amc.player_tags import refresh_player_name, strip_all_tags
 from amc_backend.dashboard_auth import DashboardJWTBearer
 from amc_finance.models import BankPolicy
@@ -512,9 +513,10 @@ async def admin_players(request, q: str | None = Query(None)):
             | Q(characters__custom_name__icontains=query_text)
             | Q(characters__guid__iexact=query_text)
         )
-        if query_text.isdigit():
+        if query_text.isascii() and query_text.isdigit():
             num = int(query_text)
-            cond = cond | Q(unique_id=num) | Q(discord_user_id=num)
+            if 0 <= num <= 9_223_372_036_854_775_807:
+                cond = cond | Q(unique_id=num) | Q(discord_user_id=num)
         qs = qs.filter(cond).distinct().order_by("unique_id")[:MAX_PLAYERS_LIST]
     else:
         qs = qs.order_by("-unique_id")[:MAX_PLAYERS_LIST]
@@ -1140,9 +1142,7 @@ async def admin_noteleport(
         if mod_session is not None:
             for c in target_chars:
                 if c.guid:
-                    await push_no_teleport(
-                        c, mod_session, FULL_BLOCKS if enabled else None
-                    )
+                    await sync_no_teleport(c, mod_session)
 
     await record_audit(
         member.player,
@@ -1214,6 +1214,7 @@ async def admin_set_wanted(
                     )
                 await sync_no_teleport(target_char, active_mod)
         else:
+            before_tasks = set(asyncio.all_tasks())
             await create_or_refresh_wanted(
                 target_char,
                 active_mod,
@@ -1223,6 +1224,11 @@ async def admin_set_wanted(
                 bounty=0,
                 notify=active_mod is not None,
             )
+            spawned = [
+                t for t in (asyncio.all_tasks() - before_tasks) if not t.done()
+            ]
+            if spawned:
+                await asyncio.gather(*spawned, return_exceptions=True)
 
     await record_audit(
         member.player,

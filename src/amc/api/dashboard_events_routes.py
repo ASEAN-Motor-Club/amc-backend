@@ -22,7 +22,7 @@ from django.http import JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from ninja import Query, Router, Schema
 
-from amc.api.bot_events import BOT_EVENTS_CHANNEL, _get_redis_url
+from amc.api.bot_events import _get_redis_url
 from amc.api.dashboard_deps import (
     ErrorResponse,
     is_player_admin,
@@ -59,6 +59,27 @@ _STAGGER_MIN_SECONDS = 1.0
 _STAGGER_MAX_SECONDS = 60.0
 _STREAM_POLL_INTERVAL_S = 15.0
 _DASHBOARD_EVENTS_CHANNEL = "dashboard_events"
+_STREAM_SENSITIVE_KEYS = frozenset(
+    {"player_id", "discord_id", "character_guid", "unique_id", "steam_id"}
+)
+_STREAM_PUBLIC_CHAT_TYPES = frozenset({"normal", "public", "system", "event", "rescue"})
+
+
+def _sanitize_stream_event(payload: Any) -> dict[str, Any] | None:
+    """Filter public dashboard SSE notifications, stripping PII & non-public chat."""
+    if not isinstance(payload, dict):
+        return None
+    chat_type = str(payload.get("chat_type") or payload.get("channel") or "").strip().lower()
+    if chat_type and chat_type not in _STREAM_PUBLIC_CHAT_TYPES:
+        return None
+    text_val = payload.get("message") or payload.get("text") or payload.get("content")
+    if isinstance(text_val, str) and text_val.lstrip().startswith("/"):
+        return None
+    return {
+        k: v
+        for k, v in payload.items()
+        if k not in _STREAM_SENSITIVE_KEYS and not str(k).endswith("_id_secret")
+    }
 
 _background_tasks: set[asyncio.Task] = set()
 
@@ -1317,7 +1338,11 @@ async def dashboard_stream(
         return JsonResponse({"error": "invalid_character"}, status=403)
 
     last_event_id = (request.headers.get("Last-Event-ID") or "").strip()
-    seq = int(last_event_id) if last_event_id.isdigit() else 0
+    seq = (
+        int(last_event_id)
+        if last_event_id.isascii() and last_event_id.isdigit()
+        else 0
+    )
 
     if once:
         snapshot = await _build_stream_snapshot(character)
@@ -1346,7 +1371,7 @@ async def dashboard_stream(
             try:
                 redis_client = aioredis.from_url(_resolve_stream_redis_url())
                 pubsub = redis_client.pubsub()
-                await pubsub.subscribe(BOT_EVENTS_CHANNEL, _DASHBOARD_EVENTS_CHANNEL)
+                await pubsub.subscribe(_DASHBOARD_EVENTS_CHANNEL)
             except Exception:
                 logger.warning(
                     "Redis unavailable for dashboard stream; falling back to polling",
@@ -1383,7 +1408,17 @@ async def dashboard_stream(
                             "Dashboard stream Redis read error; degrading to polling",
                             exc_info=True,
                         )
+                        try:
+                            await pubsub.aclose()
+                        except Exception:
+                            pass
                         pubsub = None
+                        if redis_client is not None:
+                            try:
+                                await redis_client.aclose()
+                            except Exception:
+                                pass
+                            redis_client = None
                         message = None
 
                     if message and message.get("type") == "message":
@@ -1392,8 +1427,7 @@ async def dashboard_stream(
                             raw_data = raw_data.decode(errors="replace")
                         try:
                             parsed = json.loads(raw_data)
-                            if isinstance(parsed, dict):
-                                notification = parsed
+                            notification = _sanitize_stream_event(parsed)
                         except (TypeError, ValueError):
                             notification = None
                 else:
@@ -1417,9 +1451,7 @@ async def dashboard_stream(
         finally:
             if pubsub is not None:
                 try:
-                    await pubsub.unsubscribe(
-                        BOT_EVENTS_CHANNEL, _DASHBOARD_EVENTS_CHANNEL
-                    )
+                    await pubsub.unsubscribe(_DASHBOARD_EVENTS_CHANNEL)
                 except Exception:
                     pass
                 try:

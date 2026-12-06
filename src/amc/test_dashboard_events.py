@@ -1358,5 +1358,45 @@ async def test_dashboard_stream_auth_snapshot_and_redis_fallback():
             assert [f["event"] for f in degraded_frames] == ["snapshot", "keepalive"]
             assert degraded_frames[0]["id"] == "11"
             assert degraded_frames[1]["id"] == "12"
+
+            # Non-ASCII Last-Event-ID safely resets to 0 instead of raising 500
+            unicode_req = SimpleNamespace(
+                auth=DashboardUser(player=player, provider="discord", member=True),
+                headers={"Last-Event-ID": "²³"},
+            )
+            unicode_resp = await dashboard_events_routes.dashboard_stream(
+                unicode_req, character_guid=char.guid, once=True
+            )
+            assert unicode_resp.status_code == 200
+            unicode_frames = _parse_sse_frames(
+                [
+                    b.decode() if isinstance(b, bytes) else b
+                    for b in unicode_resp.streaming_content
+                ]
+            )
+            assert unicode_frames[0]["id"] == "1"
+
+            # Stream sanitizer drops private chat, slash commands, and player PII keys
+            assert (
+                dashboard_events_routes._sanitize_stream_event(
+                    {"chat_type": "Company", "message": "secret", "player_id": 123}
+                )
+                is None
+            )
+            assert (
+                dashboard_events_routes._sanitize_stream_event(
+                    {"chat_type": "normal", "message": "/withdraw 5000"}
+                )
+                is None
+            )
+            assert dashboard_events_routes._sanitize_stream_event(
+                {
+                    "type": "event_update",
+                    "title": "Touge Heat Started",
+                    "player_id": 76561198000000000,
+                    "discord_id": 999,
+                    "character_guid": "abc",
+                }
+            ) == {"type": "event_update", "title": "Touge Heat Started"}
     finally:
         await tracker.cleanup()
