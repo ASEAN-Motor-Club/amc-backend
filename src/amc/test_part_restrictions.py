@@ -27,6 +27,11 @@ RESTRICTIONS = {
         },
         "Duro_Bullbar_01": {"keys": ["Duro"]},
         "BasicHeavyDutyFrontTire": {"classes": ["HeavyDuty", "MediumDuty"]},
+        # Type-only restriction: the 0.7.20 reverse beeper (slot 240) is
+        # VehicleTypes-only, so no key or class check can catch it.
+        "BackupBeeper_01": {
+            "types": ["Bus", "HeavyMachinery", "SemiTractor", "Truck"]
+        },
     },
 }
 
@@ -43,7 +48,7 @@ def gamedata(tmp_path, monkeypatch):
         "INSERT INTO vehicles VALUES (?,?,?,?)",
         [
             ("Duro", "Pickup", "LightDuty", "Duro_C"),
-            ("Jemusi", "LargeTruck", "HeavyDuty", "Jemusi_C"),
+            ("Jemusi", "Truck", "HeavyDuty", "Jemusi_C"),
             ("Muhan", "Pickup", "None", "Muhan_C"),
         ],
     )
@@ -54,6 +59,7 @@ def gamedata(tmp_path, monkeypatch):
             ("TrailerHitch_Gooseneck_Duro", "TrailerHitch"),
             ("Duro_Bullbar_01", "Bullbar"),
             ("BasicHeavyDutyFrontTire", "Wheel"),
+            ("BackupBeeper_01", "BackupBeeper"),
         ],
     )
     con.commit()
@@ -124,6 +130,22 @@ def test_truck_class_restriction_flagged_for_wrong_class(gamedata):
     assert (
         mod_detection.detect_incompatible_parts(parts, "Jemusi_C Default__Jemusi") == []
     )
+
+
+def test_vehicle_type_only_restriction_flags_wrong_type(gamedata):
+    """BackupBeeper (slot 240) carries VehicleTypes only — the case that drove
+    the third layer. A truck may have it; a pickup may not."""
+    parts = [_part("BackupBeeper_01", slot=240)]
+    # Jemusi is a Truck -> allowed.
+    assert (
+        mod_detection.detect_incompatible_parts(parts, "Jemusi_C Default__Jemusi")
+        == []
+    )
+    found = mod_detection.detect_incompatible_parts(parts, "Duro_C Default__Duro")
+    assert len(found) == 1
+    assert found[0]["slot_value"] == 240
+    assert found[0]["allowed_types"] == ["Bus", "HeavyMachinery", "SemiTractor", "Truck"]
+    assert found[0]["reason"] == "only fits Bus/HeavyMachinery/SemiTractor/Truck"
 
 
 def test_missing_restriction_file_degrades_to_legacy(gamedata, tmp_path, monkeypatch):

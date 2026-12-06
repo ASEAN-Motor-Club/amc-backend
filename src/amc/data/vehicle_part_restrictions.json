@@ -1,25 +1,83 @@
 {
-"game_version":"0.7.20",
-"source":"VehicleParts (0.7.20 parsed DataTable)",
-"parts":{
-"5SpeedMidDuty":{
-"classes":[
+"game_version": "0.7.20",
+"source": "VehicleParts (0.7.20 parsed DataTable)",
+"parts": {
+"301": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"302": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"303": {
+"types": [
+"Motorhome",
+"SemiTractor",
+"Truck"
+]
+},
+"4SpeedManual_Daffy": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"4SpeedMiniBus": {
+"types": [
+"Bus"
+]
+},
+"5SpeedMidDuty": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Motorhome",
 "Pickup",
 "SemiTractor",
 "Truck"
 ]
 },
-"Atlas":{
-"classes":[
+"5SpeedSports": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"6SpeedBus": {
+"types": [
+"Bus"
+]
+},
+"6SpeedLightBus": {
+"types": [
+"Bus"
+]
+},
+"6SpeedSportsLP670": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"6Speed_01": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Atlas": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "Pickup",
@@ -28,12 +86,52 @@
 "Truck"
 ]
 },
-"BasicHeavyDutyFrontTire":{
-"classes":[
+"BackupBeeper_01": {
+"types": [
+"Bus",
+"HeavyMachinery",
+"SemiTractor",
+"Truck"
+]
+},
+"BackupBeeper_02": {
+"types": [
+"Bus",
+"HeavyMachinery",
+"SemiTractor",
+"Truck"
+]
+},
+"BackupBeeper_03": {
+"types": [
+"Bus",
+"HeavyMachinery",
+"SemiTractor",
+"Truck"
+]
+},
+"BackupBeeper_04": {
+"types": [
+"Bus",
+"HeavyMachinery",
+"SemiTractor",
+"Truck"
+]
+},
+"BackupBeeper_05": {
+"types": [
+"Bus",
+"HeavyMachinery",
+"SemiTractor",
+"Truck"
+]
+},
+"BasicHeavyDutyFrontTire": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "SemiTractor",
@@ -41,12 +139,12 @@
 "Truck"
 ]
 },
-"BasicHeavyDutyRearTire":{
-"classes":[
+"BasicHeavyDutyRearTire": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "SemiTractor",
@@ -54,259 +152,308 @@
 "Truck"
 ]
 },
-"Bike_Box_Italian":{
-"keys":[
-"Scooty"
-],
-"types":[
+"BasicTire": {
+"types": [
+"Kart",
+"Pickup",
+"Small",
+"SmallTrailer"
+]
+},
+"Bike6Speed": {
+"types": [
 "Bike"
 ]
 },
-"Bongo_FrontBumper_01":{
-"keys":[
+"Bike6SpeedSport": {
+"types": [
+"Bike"
+]
+},
+"Bike_Box_Italian": {
+"keys": [
+"Scooty"
+],
+"types": [
+"Bike"
+]
+},
+"Bike_I2_100HP": {
+"types": [
+"Bike"
+]
+},
+"Bike_I2_30HP": {
+"types": [
+"Bike"
+]
+},
+"Bike_I2_50HP": {
+"types": [
+"Bike"
+]
+},
+"Bike_I4_100HP": {
+"types": [
+"Bike"
+]
+},
+"Bike_I4_160HP": {
+"types": [
+"Bike"
+]
+},
+"Bongo_FrontBumper_01": {
+"keys": [
 "Bongo",
 "Bongo_Bus"
 ]
 },
-"Bongo_FrontBumper_02":{
-"keys":[
+"Bongo_FrontBumper_02": {
+"keys": [
 "Bongo",
 "Bongo_Bus"
 ]
 },
-"Bongo_FrontBumper_03":{
-"keys":[
+"Bongo_FrontBumper_03": {
+"keys": [
 "Bongo",
 "Bongo_Bus"
 ]
 },
-"Bongo_RearBumper_01":{
-"keys":[
+"Bongo_RearBumper_01": {
+"keys": [
 "Bongo",
 "Bongo_Bus"
 ]
 },
-"Bongo_RearBumper_02":{
-"keys":[
+"Bongo_RearBumper_02": {
+"keys": [
 "Bongo",
 "Bongo_Bus"
 ]
 },
-"Bongo_RearBumper_03":{
-"keys":[
+"Bongo_RearBumper_03": {
+"keys": [
 "Bongo",
 "Bongo_Bus"
 ]
 },
-"Bongo_RoofRack_01":{
-"keys":[
+"Bongo_RoofRack_01": {
+"keys": [
 "Bongo"
 ]
 },
-"Bongo_SpareTire":{
-"keys":[
+"Bongo_SpareTire": {
+"keys": [
 "Bongo"
 ]
 },
-"BrakeBalance_F110_HD":{
-"classes":[
+"Bora": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"BrakeBalance_F110_HD": {
+"classes": [
 "HeavyDuty"
 ]
 },
-"BrakeBalance_F110_LD":{
-"classes":[
+"BrakeBalance_F110_LD": {
+"classes": [
 "LightDuty"
 ]
 },
-"BrakeBalance_F110_MD":{
-"classes":[
+"BrakeBalance_F110_MD": {
+"classes": [
 "MediumDuty"
 ]
 },
-"BrakeBalance_F120_HD":{
-"classes":[
+"BrakeBalance_F120_HD": {
+"classes": [
 "HeavyDuty"
 ]
 },
-"BrakeBalance_F120_LD":{
-"classes":[
+"BrakeBalance_F120_LD": {
+"classes": [
 "LightDuty"
 ]
 },
-"BrakeBalance_F120_MD":{
-"classes":[
+"BrakeBalance_F120_MD": {
+"classes": [
 "MediumDuty"
 ]
 },
-"BrakeBalance_F130_HD":{
-"classes":[
+"BrakeBalance_F130_HD": {
+"classes": [
 "HeavyDuty"
 ]
 },
-"BrakeBalance_F130_LD":{
-"classes":[
+"BrakeBalance_F130_LD": {
+"classes": [
 "LightDuty"
 ]
 },
-"BrakeBalance_F130_MD":{
-"classes":[
+"BrakeBalance_F130_MD": {
+"classes": [
 "MediumDuty"
 ]
 },
-"BrakeBalance_F140_HD":{
-"classes":[
+"BrakeBalance_F140_HD": {
+"classes": [
 "HeavyDuty"
 ]
 },
-"BrakeBalance_F140_LD":{
-"classes":[
+"BrakeBalance_F140_LD": {
+"classes": [
 "LightDuty"
 ]
 },
-"BrakeBalance_F140_MD":{
-"classes":[
+"BrakeBalance_F140_MD": {
+"classes": [
 "MediumDuty"
 ]
 },
-"BrakeBalance_F150_HD":{
-"classes":[
+"BrakeBalance_F150_HD": {
+"classes": [
 "HeavyDuty"
 ]
 },
-"BrakeBalance_F150_LD":{
-"classes":[
+"BrakeBalance_F150_LD": {
+"classes": [
 "LightDuty"
 ]
 },
-"BrakeBalance_F150_MD":{
-"classes":[
+"BrakeBalance_F150_MD": {
+"classes": [
 "MediumDuty"
 ]
 },
-"BrakeBalance_F50_HD":{
-"classes":[
+"BrakeBalance_F50_HD": {
+"classes": [
 "HeavyDuty"
 ]
 },
-"BrakeBalance_F50_LD":{
-"classes":[
+"BrakeBalance_F50_LD": {
+"classes": [
 "LightDuty"
 ]
 },
-"BrakeBalance_F50_MD":{
-"classes":[
+"BrakeBalance_F50_MD": {
+"classes": [
 "MediumDuty"
 ]
 },
-"BrakeBalance_F60_HD":{
-"classes":[
+"BrakeBalance_F60_HD": {
+"classes": [
 "HeavyDuty"
 ]
 },
-"BrakeBalance_F60_LD":{
-"classes":[
+"BrakeBalance_F60_LD": {
+"classes": [
 "LightDuty"
 ]
 },
-"BrakeBalance_F60_MD":{
-"classes":[
+"BrakeBalance_F60_MD": {
+"classes": [
 "MediumDuty"
 ]
 },
-"BrakeBalance_F70_HD":{
-"classes":[
+"BrakeBalance_F70_HD": {
+"classes": [
 "HeavyDuty"
 ]
 },
-"BrakeBalance_F70_LD":{
-"classes":[
+"BrakeBalance_F70_LD": {
+"classes": [
 "LightDuty"
 ]
 },
-"BrakeBalance_F70_MD":{
-"classes":[
+"BrakeBalance_F70_MD": {
+"classes": [
 "MediumDuty"
 ]
 },
-"BrakeBalance_F80_HD":{
-"classes":[
+"BrakeBalance_F80_HD": {
+"classes": [
 "HeavyDuty"
 ]
 },
-"BrakeBalance_F80_LD":{
-"classes":[
+"BrakeBalance_F80_LD": {
+"classes": [
 "LightDuty"
 ]
 },
-"BrakeBalance_F80_MD":{
-"classes":[
+"BrakeBalance_F80_MD": {
+"classes": [
 "MediumDuty"
 ]
 },
-"BrakeBalance_F90_HD":{
-"classes":[
+"BrakeBalance_F90_HD": {
+"classes": [
 "HeavyDuty"
 ]
 },
-"BrakeBalance_F90_LD":{
-"classes":[
+"BrakeBalance_F90_LD": {
+"classes": [
 "LightDuty"
 ]
 },
-"BrakeBalance_F90_MD":{
-"classes":[
+"BrakeBalance_F90_MD": {
+"classes": [
 "MediumDuty"
 ]
 },
-"BrakePad_HeavyMachine_50T":{
-"keys":[
+"BrakePad_HeavyMachine_50T": {
+"keys": [
 "Terra"
 ],
-"classes":[
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "HeavyMachinery"
 ]
 },
-"BrakePad_Heavy_01":{
-"classes":[
+"BrakePad_Heavy_01": {
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "SemiTractor",
 "SemiTrailer",
 "Truck"
 ]
 },
-"BrakePad_Heavy_02":{
-"classes":[
+"BrakePad_Heavy_02": {
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "SemiTractor",
 "SemiTrailer",
 "Truck"
 ]
 },
-"BrakePad_Heavy_03":{
-"classes":[
+"BrakePad_Heavy_03": {
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "SemiTractor",
 "SemiTrailer",
 "Truck"
 ]
 },
-"BrakePad_Medium_01":{
-"classes":[
+"BrakePad_Medium_01": {
+"classes": [
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Caravan",
 "Motorhome",
@@ -317,11 +464,11 @@
 "Truck"
 ]
 },
-"BrakePad_Medium_02":{
-"classes":[
+"BrakePad_Medium_02": {
+"classes": [
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Caravan",
 "Motorhome",
@@ -332,11 +479,11 @@
 "Truck"
 ]
 },
-"BrakePad_Small_01":{
-"classes":[
+"BrakePad_Small_01": {
+"classes": [
 "LightDuty"
 ],
-"types":[
+"types": [
 "Bike",
 "Bus",
 "Kart",
@@ -346,11 +493,11 @@
 "SmallTrailer"
 ]
 },
-"BrakePad_Small_02":{
-"classes":[
+"BrakePad_Small_02": {
+"classes": [
 "LightDuty"
 ],
-"types":[
+"types": [
 "Bike",
 "Bus",
 "Kart",
@@ -361,46 +508,46 @@
 "SmallTrailer"
 ]
 },
-"Brutus":{
-"keys":[
+"Brutus": {
+"keys": [
 "Brutus_Ambulance",
 "Brutus_FireEngine",
 "Brutus_Tanker",
 "Brutus_Wrecker"
 ]
 },
-"Brutus_FrontBumper_01":{
-"keys":[
+"Brutus_FrontBumper_01": {
+"keys": [
 "Brutus_Ambulance",
 "Brutus_FireEngine",
 "Brutus_Tanker",
 "Brutus_Wrecker"
 ]
 },
-"Brutus_FrontBumper_02":{
-"keys":[
+"Brutus_FrontBumper_02": {
+"keys": [
 "Brutus_Ambulance",
 "Brutus_FireEngine",
 "Brutus_Tanker",
 "Brutus_Wrecker"
 ]
 },
-"Brutus_Wrecker_Inventory_L":{
-"keys":[
+"Brutus_Wrecker_Inventory_L": {
+"keys": [
 "Brutus_Wrecker"
 ]
 },
-"Brutus_Wrecker_Inventory_R":{
-"keys":[
+"Brutus_Wrecker_Inventory_R": {
+"keys": [
 "Brutus_Wrecker"
 ]
 },
-"Bulko":{
-"classes":[
+"Bulko": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "Pickup",
@@ -409,12 +556,44 @@
 "Truck"
 ]
 },
-"Civo":{
-"classes":[
+"Bus_140HP": {
+"types": [
+"Bus"
+]
+},
+"Bus_230HP": {
+"types": [
+"Bus"
+]
+},
+"Bus_300HP": {
+"types": [
+"Bus"
+]
+},
+"Bus_400HP": {
+"types": [
+"Bus"
+]
+},
+"Cervos": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Chunky": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Civo": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "Pickup",
@@ -423,237 +602,303 @@
 "Truck"
 ]
 },
-"Cora_Fender_01":{
-"keys":[
+"Cora": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Cora_Fender_01": {
+"keys": [
 "Cora"
 ]
 },
-"Cora_Fender_02":{
-"keys":[
+"Cora_Fender_02": {
+"keys": [
 "Cora"
 ]
 },
-"Cora_Front_Spoiler_01":{
-"keys":[
+"Cora_Front_Spoiler_01": {
+"keys": [
 "Cora"
 ]
 },
-"Cora_Headlight_01":{
-"keys":[
+"Cora_Headlight_01": {
+"keys": [
 "Cora"
 ]
 },
-"Cora_Headlight_02":{
-"keys":[
+"Cora_Headlight_02": {
+"keys": [
 "Cora"
 ]
 },
-"Cora_RearWing_01":{
-"keys":[
+"Cora_RearWing_01": {
+"keys": [
 "Cora"
 ]
 },
-"Cora_Rear_Spoiler_01":{
-"keys":[
+"Cora_Rear_Spoiler_01": {
+"keys": [
 "Cora"
 ]
 },
-"Cora_SideSkirt_01":{
-"keys":[
+"Cora_SideSkirt_01": {
+"keys": [
 "Cora"
 ]
 },
-"CustomWheel":{
-"classes":[
+"Crany": {
+"types": [
+"HeavyMachinery"
+]
+},
+"CustomWheel": {
+"classes": [
 "LightDuty"
 ],
-"types":[
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"CustomWheel_01":{
-"classes":[
+"CustomWheel_01": {
+"classes": [
 "LightDuty"
 ],
-"types":[
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"CustomWheel_02":{
-"classes":[
+"CustomWheel_02": {
+"classes": [
 "LightDuty"
 ],
-"types":[
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"CustomWheel_03":{
-"classes":[
+"CustomWheel_03": {
+"classes": [
 "LightDuty"
 ],
-"types":[
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"CustomWheel_04":{
-"classes":[
+"CustomWheel_04": {
+"classes": [
 "LightDuty"
 ],
-"types":[
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"CustomWheel_05":{
-"classes":[
+"CustomWheel_05": {
+"classes": [
 "LightDuty"
 ],
-"types":[
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"CustomWheel_06":{
-"classes":[
+"CustomWheel_06": {
+"classes": [
 "LightDuty"
 ],
-"types":[
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"CustomWheel_07":{
-"classes":[
+"CustomWheel_07": {
+"classes": [
 "LightDuty"
 ],
-"types":[
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"CustomWheel_08":{
-"classes":[
+"CustomWheel_08": {
+"classes": [
 "LightDuty"
 ],
-"types":[
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"CustomWheel_09":{
-"classes":[
+"CustomWheel_09": {
+"classes": [
 "LightDuty"
 ],
-"types":[
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"Dabo_FrontBumper_01":{
-"keys":[
+"Dabo_01": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Dabo_02": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Dabo_03": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Dabo_FrontBumper_01": {
+"keys": [
 "Dabo"
 ]
 },
-"Dabo_FrontBumper_02":{
-"keys":[
+"Dabo_FrontBumper_02": {
+"keys": [
 "Dabo"
 ]
 },
-"Dabo_FrontBumper_03":{
-"keys":[
+"Dabo_FrontBumper_03": {
+"keys": [
 "Dabo"
 ]
 },
-"Dabo_FrontBumper_05":{
-"keys":[
+"Dabo_FrontBumper_05": {
+"keys": [
 "Dabo"
 ]
 },
-"Dabo_SideSkirt_01":{
-"keys":[
+"Dabo_SideSkirt_01": {
+"keys": [
 "Dabo"
 ]
 },
-"Dory_Bonnet_01":{
-"keys":[
+"Daffy": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Dinky": {
+"types": [
+"Pickup",
+"Small",
+"SmallTrailer"
+]
+},
+"Dory_01": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Dory_02": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Dory_03": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Dory_Bonnet_01": {
+"keys": [
 "Dory",
 "Dory_Wrecker"
 ]
 },
-"Dory_CargobedSide_01":{
-"keys":[
+"Dory_CargobedSide_01": {
+"keys": [
 "Dory"
 ]
 },
-"Dory_FrontBumper_01":{
-"keys":[
+"Dory_FrontBumper_01": {
+"keys": [
 "Dory",
 "Dory_Wrecker"
 ]
 },
-"Dory_FrontBumper_02":{
-"keys":[
+"Dory_FrontBumper_02": {
+"keys": [
 "Dory",
 "Dory_Wrecker"
 ]
 },
-"Dory_FrontBumper_03":{
-"keys":[
+"Dory_FrontBumper_03": {
+"keys": [
 "Dory",
 "Dory_Wrecker"
 ]
 },
-"Dory_FrontBumper_04":{
-"keys":[
+"Dory_FrontBumper_04": {
+"keys": [
 "Dory",
 "Dory_Wrecker"
 ]
 },
-"Dory_RearBumper_01":{
-"keys":[
+"Dory_RearBumper_01": {
+"keys": [
 "Dory",
 "Dory_Wrecker"
 ]
 },
-"Dory_RearBumper_02":{
-"keys":[
+"Dory_RearBumper_02": {
+"keys": [
 "Dory",
 "Dory_Wrecker"
 ]
 },
-"Dory_RearBumper_03":{
-"keys":[
+"Dory_RearBumper_03": {
+"keys": [
 "Dory",
 "Dory_Wrecker"
 ]
 },
-"Drover":{
-"classes":[
+"Drover": {
+"classes": [
 "LightDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Pickup",
 "SemiTrailer",
 "Small",
 "SmallTrailer"
 ]
 },
-"DroverVanWheelStrapTrack":{
-"keys":[
+"DroverVanWheelStrapTrack": {
+"keys": [
 "Trailer_Drover_Van"
 ]
 },
-"Dumbi":{
-"classes":[
+"Duke": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Dumbi": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "Pickup",
@@ -662,302 +907,381 @@
 "Truck"
 ]
 },
-"Duro":{
-"keys":[
+"Duro": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_Bonnet_01":{
-"keys":[
+"Duro_Bonnet_01": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_Bonnet_02":{
-"keys":[
+"Duro_Bonnet_02": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_Bonnet_03":{
-"keys":[
+"Duro_Bonnet_03": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_Bullbar_01":{
-"keys":[
+"Duro_Bullbar_01": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_Bullbar_02":{
-"keys":[
+"Duro_Bullbar_02": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_Bullbar_03":{
-"keys":[
+"Duro_Bullbar_03": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_Bullbar_04":{
-"keys":[
+"Duro_Bullbar_04": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_CargoBedAttachment_01":{
-"keys":[
+"Duro_CargoBedAttachment_01": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_Fender_01":{
-"keys":[
+"Duro_Fender_01": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_FrontBumper_01":{
-"keys":[
+"Duro_FrontBumper_01": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_FrontBumper_02":{
-"keys":[
+"Duro_FrontBumper_02": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_FrontBumper_03":{
-"keys":[
+"Duro_FrontBumper_03": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_FrontBumper_04":{
-"keys":[
+"Duro_FrontBumper_04": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_RearBumper_01":{
-"keys":[
+"Duro_RearBumper_01": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_RearBumper_02":{
-"keys":[
+"Duro_RearBumper_02": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_Roof_01":{
-"keys":[
+"Duro_Roof_01": {
+"keys": [
 "Duro"
 ]
 },
-"Duro_SideSkirt_01":{
-"keys":[
+"Duro_SideSkirt_01": {
+"keys": [
 "Duro"
 ]
 },
-"Elisa2_Bonnet_01":{
-"keys":[
+"EF13_01": {
+"types": [
+"SemiTractor",
+"Truck"
+]
+},
+"EF18_01": {
+"types": [
+"SemiTractor",
+"Truck"
+]
+},
+"EF6": {
+"types": [
+"Motorhome",
+"SemiTractor",
+"Truck"
+]
+},
+"EVan": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Elisa2_01": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Elisa2_02": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Elisa2_03": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Elisa2_Bonnet_01": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_Bonnet_02":{
-"keys":[
+"Elisa2_Bonnet_02": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_FrontBumper_01":{
-"keys":[
+"Elisa2_FrontBumper_01": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_FrontBumper_02":{
-"keys":[
+"Elisa2_FrontBumper_02": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_FrontBumper_03":{
-"keys":[
+"Elisa2_FrontBumper_03": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_FrontBumper_04":{
-"keys":[
+"Elisa2_FrontBumper_04": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_FrontBumper_05":{
-"keys":[
+"Elisa2_FrontBumper_05": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_FrontBumper_06":{
-"keys":[
+"Elisa2_FrontBumper_06": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_RearBumper_01":{
-"keys":[
+"Elisa2_RearBumper_01": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_RearBumper_02":{
-"keys":[
+"Elisa2_RearBumper_02": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_RearBumper_03":{
-"keys":[
+"Elisa2_RearBumper_03": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_RearSpoiler_01":{
-"keys":[
+"Elisa2_RearSpoiler_01": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_RearSpoiler_02":{
-"keys":[
+"Elisa2_RearSpoiler_02": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_RearSpoiler_03":{
-"keys":[
+"Elisa2_RearSpoiler_03": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_RearWing_01":{
-"keys":[
+"Elisa2_RearWing_01": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_SideSkirt_01":{
-"keys":[
+"Elisa2_SideSkirt_01": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_SideSkirt_02":{
-"keys":[
+"Elisa2_SideSkirt_02": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_SideSkirt_03":{
-"keys":[
+"Elisa2_SideSkirt_03": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_SideSkirt_04":{
-"keys":[
+"Elisa2_SideSkirt_04": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"Elisa2_SideSkirt_05":{
-"keys":[
+"Elisa2_SideSkirt_05": {
+"keys": [
 "Elisa2",
 "Elisa2_Police"
 ]
 },
-"EscortLicense_Oversize_HD":{
-"classes":[
+"Elisa_Police": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"EnfoGT": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"EscortLicense_Oversize_HD": {
+"classes": [
 "HeavyDuty"
 ]
 },
-"EscortLicense_Oversize_LD":{
-"classes":[
+"EscortLicense_Oversize_LD": {
+"classes": [
 "LightDuty"
 ]
 },
-"EscortLicense_Oversize_MD":{
-"classes":[
+"EscortLicense_Oversize_MD": {
+"classes": [
 "MediumDuty"
 ]
 },
-"Essam_Fender_02":{
-"keys":[
+"Essam": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Essam_Fender_02": {
+"keys": [
 "Essam"
 ]
 },
-"Essam_FrontBumper_01":{
-"keys":[
+"Essam_FrontBumper_01": {
+"keys": [
 "Essam"
 ]
 },
-"Essam_FrontBumper_02":{
-"keys":[
+"Essam_FrontBumper_02": {
+"keys": [
 "Essam"
 ]
 },
-"Essam_FrontBumper_03":{
-"keys":[
+"Essam_FrontBumper_03": {
+"keys": [
 "Essam"
 ]
 },
-"Essam_RearBumper_01":{
-"keys":[
+"Essam_RearBumper_01": {
+"keys": [
 "Essam"
 ]
 },
-"Essam_RearBumper_02":{
-"keys":[
+"Essam_RearBumper_02": {
+"keys": [
 "Essam"
 ]
 },
-"Essam_RearWindowLouvers_01":{
-"keys":[
+"Essam_RearWindowLouvers_01": {
+"keys": [
 "Essam"
 ]
 },
-"Essam_RearWing_01":{
-"keys":[
+"Essam_RearWing_01": {
+"keys": [
 "Essam"
 ]
 },
-"Essam_RearWing_02":{
-"keys":[
+"Essam_RearWing_02": {
+"keys": [
 "Essam"
 ]
 },
-"FormulaSCM4Speed":{
-"keys":[
+"FormulaSCM": {
+"types": [
+"Racecar",
+"Small"
+]
+},
+"FormulaSCM4Speed": {
+"keys": [
 "FormulaSCM"
 ]
 },
-"FortemRearSpoiler":{
-"keys":[
+"Fortem": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"FortemRearSpoiler": {
+"keys": [
 "Fortem"
 ]
 },
-"Fox_Roof_01":{
-"keys":[
+"Fox": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Fox_Roof_01": {
+"keys": [
 "Fox"
 ]
 },
-"Fox_SideSkirt_01":{
-"keys":[
+"Fox_SideSkirt_01": {
+"keys": [
 "Fox"
 ]
 },
-"Golima":{
-"classes":[
+"Golima": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "Pickup",
@@ -966,56 +1290,67 @@
 "Truck"
 ]
 },
-"Golima_Rotator_CabInventory_01":{
-"keys":[
+"Golima_Rotator_CabInventory_01": {
+"keys": [
 "GolimaRotator"
 ]
 },
-"Golima_Rotator_CabInventory_02":{
-"keys":[
+"Golima_Rotator_CabInventory_02": {
+"keys": [
 "GolimaRotator"
 ]
 },
-"Golima_Semi_CabInventory_01":{
-"keys":[
+"Golima_Semi_CabInventory_01": {
+"keys": [
 "Golima_Semi"
 ]
 },
-"Golima_Semi_CabInventory_02":{
-"keys":[
+"Golima_Semi_CabInventory_02": {
+"keys": [
 "Golima_Semi"
 ]
 },
-"Gunthoo_CargoBox_01":{
-"keys":[
-"Gunthoo"
-],
-"types":[
+"Gunthoo": {
+"types": [
 "Bike"
 ]
 },
-"Gunthoo_CargoBox_02":{
-"keys":[
+"Gunthoo_CargoBox_01": {
+"keys": [
 "Gunthoo"
 ],
-"types":[
+"types": [
 "Bike"
 ]
 },
-"Gunthoo_CargoBox_03":{
-"keys":[
+"Gunthoo_CargoBox_02": {
+"keys": [
 "Gunthoo"
 ],
-"types":[
+"types": [
 "Bike"
 ]
 },
-"HD1":{
-"classes":[
+"Gunthoo_CargoBox_03": {
+"keys": [
+"Gunthoo"
+],
+"types": [
+"Bike"
+]
+},
+"H2_30HP": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"HD1": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "Pickup",
@@ -1024,65 +1359,65 @@
 "Truck"
 ]
 },
-"HD_Forklift_3Speed":{
-"classes":[
+"HD_Forklift_3Speed": {
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "HeavyMachinery"
 ]
 },
-"HM_MineTruck_7Speed":{
-"classes":[
+"HM_MineTruck_7Speed": {
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "HeavyMachinery"
 ]
 },
-"HeavyDuty_260HP":{
-"classes":[
+"HeavyDuty_260HP": {
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "Motorhome",
 "SemiTractor",
 "Truck"
 ]
 },
-"HeavyDuty_350HP":{
-"classes":[
+"HeavyDuty_350HP": {
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "SemiTractor",
 "Truck"
 ]
 },
-"HeavyDuty_440HP":{
-"classes":[
+"HeavyDuty_440HP": {
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "SemiTractor",
 "Truck"
 ]
 },
-"HeavyDuty_540HP":{
-"classes":[
+"HeavyDuty_540HP": {
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "SemiTractor",
 "Truck"
 ]
 },
-"HeavyDuty_Load1_FrontTire":{
-"classes":[
+"HeavyDuty_Load1_FrontTire": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "SemiTractor",
@@ -1090,12 +1425,12 @@
 "Truck"
 ]
 },
-"HeavyDuty_Load1_RearTire":{
-"classes":[
+"HeavyDuty_Load1_RearTire": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "SemiTractor",
@@ -1103,52 +1438,81 @@
 "Truck"
 ]
 },
-"HeavyMachineFrontTire":{
-"classes":[
+"HeavyMachineFrontTire": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "HeavyMachinery"
 ]
 },
-"HeavyMachineRearTire":{
-"classes":[
+"HeavyMachineRadiator": {
+"types": [
+"HeavyMachinery"
+]
+},
+"HeavyMachineRearTire": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "HeavyMachinery"
 ]
 },
-"HeavyMachine_350HP":{
-"keys":[
+"HeavyMachine_350HP": {
+"keys": [
 "Terra"
 ],
-"classes":[
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "HeavyMachinery"
 ]
 },
-"HeavyMachine_450HP":{
-"keys":[
+"HeavyMachine_450HP": {
+"keys": [
 "Terra"
 ],
-"classes":[
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "HeavyMachinery"
 ]
 },
-"Jemusi":{
-"classes":[
+"I4_150HP": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"I4_50HP": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"I6Sport_200HP": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Interceptor": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Jemusi": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "Pickup",
@@ -1157,91 +1521,128 @@
 "Truck"
 ]
 },
-"Kira":{
-"classes":[
+"Kart": {
+"types": [
+"Kart"
+]
+},
+"Kart1Speed": {
+"types": [
+"Kart"
+]
+},
+"Kart2Speed": {
+"types": [
+"Kart"
+]
+},
+"KartEngine_10HP": {
+"types": [
+"Kart"
+]
+},
+"KartEngine_20HP": {
+"types": [
+"Kart"
+]
+},
+"Kira": {
+"classes": [
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Pickup",
 "Truck"
 ]
 },
-"Kira_Box_01":{
-"keys":[
+"Kira_Box_01": {
+"keys": [
 "Kira_Box"
 ]
 },
-"Kira_Flatbed_01":{
-"keys":[
+"Kira_Flatbed_01": {
+"keys": [
 "Kira_Flatbed"
 ]
 },
-"Kira_Tank_01":{
-"keys":[
+"Kira_Tank_01": {
+"keys": [
 "Kira_Tanker"
 ]
 },
-"Kira_Van_RoofRack_01":{
-"keys":[
+"Kira_Van_RoofRack_01": {
+"keys": [
 "Kira_Van"
 ]
 },
-"Koma_Fender_01":{
-"keys":[
+"Koma_01": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Koma_02": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Koma_Fender_01": {
+"keys": [
 "Koma"
 ]
 },
-"Koma_Fender_02":{
-"keys":[
+"Koma_Fender_02": {
+"keys": [
 "Koma"
 ]
 },
-"Koma_FrontBumper_01":{
-"keys":[
+"Koma_FrontBumper_01": {
+"keys": [
 "Koma"
 ]
 },
-"Koma_FrontBumper_02":{
-"keys":[
+"Koma_FrontBumper_02": {
+"keys": [
 "Koma"
 ]
 },
-"Koma_FrontWindow_Sticker_01":{
-"keys":[
+"Koma_FrontWindow_Sticker_01": {
+"keys": [
 "Koma"
 ]
 },
-"Koma_RearBumper_01":{
-"keys":[
+"Koma_RearBumper_01": {
+"keys": [
 "Koma"
 ]
 },
-"Koma_RearBumper_02":{
-"keys":[
+"Koma_RearBumper_02": {
+"keys": [
 "Koma"
 ]
 },
-"Koma_RearWing_01":{
-"keys":[
+"Koma_RearWing_01": {
+"keys": [
 "Koma"
 ]
 },
-"Koma_Rear_Spoiler_01":{
-"keys":[
+"Koma_Rear_Spoiler_01": {
+"keys": [
 "Koma"
 ]
 },
-"Koma_SideSkirt_01":{
-"keys":[
+"Koma_SideSkirt_01": {
+"keys": [
 "Koma"
 ]
 },
-"Kuda":{
-"classes":[
+"Kuda": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "Pickup",
@@ -1250,123 +1651,146 @@
 "Truck"
 ]
 },
-"LSD_Lockable_MineTruck":{
-"classes":[
+"LSD_Lockable_MineTruck": {
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "HeavyMachinery"
 ]
 },
-"LTTire":{
-"classes":[
+"LTTire": {
+"classes": [
 "LightDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Pickup"
 ]
 },
-"LTTire_DRW":{
-"classes":[
+"LTTire_DRW": {
+"classes": [
 "LightDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Pickup"
 ]
 },
-"Lamas_FrontBumper_01":{
-"keys":[
+"Lamas_01": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Lamas_02": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Lamas_03": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Lamas_FrontBumper_01": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_FrontBumper_02":{
-"keys":[
+"Lamas_FrontBumper_02": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_FrontBumper_03":{
-"keys":[
+"Lamas_FrontBumper_03": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_FrontBumper_04":{
-"keys":[
+"Lamas_FrontBumper_04": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_FrontBumper_05":{
-"keys":[
+"Lamas_FrontBumper_05": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_RearBumper_01":{
-"keys":[
+"Lamas_RearBumper_01": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_RearBumper_02":{
-"keys":[
+"Lamas_RearBumper_02": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_RearBumper_03":{
-"keys":[
+"Lamas_RearBumper_03": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_RearBumper_04":{
-"keys":[
+"Lamas_RearBumper_04": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_RearBumper_05":{
-"keys":[
+"Lamas_RearBumper_05": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_RearSpoiler_01":{
-"keys":[
+"Lamas_RearSpoiler_01": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_RearSpoiler_02":{
-"keys":[
+"Lamas_RearSpoiler_02": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_RoofRack_01":{
-"keys":[
+"Lamas_RoofRack_01": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_SideSkirt_01":{
-"keys":[
+"Lamas_SideSkirt_01": {
+"keys": [
 "Lamas"
 ]
 },
-"Lamas_SideSkirt_02":{
-"keys":[
+"Lamas_SideSkirt_02": {
+"keys": [
 "Lamas"
 ]
 },
-"Liliput_FrontBumper_01":{
-"keys":[
+"Liliput": {
+"types": [
+"Bus"
+]
+},
+"Liliput_FrontBumper_01": {
+"keys": [
 "Liliput"
 ]
 },
-"Liliput_RearBumper_01":{
-"keys":[
+"Liliput_RearBumper_01": {
+"keys": [
 "Liliput"
 ]
 },
-"Lobo":{
-"classes":[
+"Lobo": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "Pickup",
@@ -1375,12 +1799,12 @@
 "Truck"
 ]
 },
-"Lomax":{
-"classes":[
+"Lomax": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "Pickup",
@@ -1389,755 +1813,888 @@
 "Truck"
 ]
 },
-"Lomax_DeckRamp_01":{
-"keys":[
+"Lomax_DeckRamp_01": {
+"keys": [
 "Trailer_Lomax"
 ]
 },
-"Lomax_DeckSideExtension_01":{
-"keys":[
+"Lomax_DeckSideExtension_01": {
+"keys": [
 "Trailer_Lomax"
 ]
 },
-"Longhorn_Rollback_FrontWindowSunVisor_01":{
-"keys":[
+"Longhorn_Rollback_FrontWindowSunVisor_01": {
+"keys": [
 "Longhorn_Rollback",
 "Longhorn_Rollback_UL"
 ]
 },
-"Longhorn_Semi_4x2_Bonnet_01":{
-"keys":[
+"Longhorn_Semi_4x2_Bonnet_01": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_Bonnet_02":{
-"keys":[
+"Longhorn_Semi_4x2_Bonnet_02": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_Bonnet_03":{
-"keys":[
+"Longhorn_Semi_4x2_Bonnet_03": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_FrontBumper_01":{
-"keys":[
+"Longhorn_Semi_4x2_FrontBumper_01": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_FrontBumper_02":{
-"keys":[
+"Longhorn_Semi_4x2_FrontBumper_02": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_FrontBumper_03":{
-"keys":[
+"Longhorn_Semi_4x2_FrontBumper_03": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_FrontBumper_04":{
-"keys":[
+"Longhorn_Semi_4x2_FrontBumper_04": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_FrontBumper_05":{
-"keys":[
+"Longhorn_Semi_4x2_FrontBumper_05": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_FrontBumper_06":{
-"keys":[
+"Longhorn_Semi_4x2_FrontBumper_06": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_FrontBumper_07":{
-"keys":[
+"Longhorn_Semi_4x2_FrontBumper_07": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_FrontBumper_08":{
-"keys":[
+"Longhorn_Semi_4x2_FrontBumper_08": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_FrontWindowSunVisor_01":{
-"keys":[
+"Longhorn_Semi_4x2_FrontWindowSunVisor_01": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_RearBumper_01":{
-"keys":[
+"Longhorn_Semi_4x2_RearBumper_01": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_RearBumper_02":{
-"keys":[
+"Longhorn_Semi_4x2_RearBumper_02": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_RearBumper_03":{
-"keys":[
+"Longhorn_Semi_4x2_RearBumper_03": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_RearBumper_04":{
-"keys":[
+"Longhorn_Semi_4x2_RearBumper_04": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_RearSpoiler_01":{
-"keys":[
+"Longhorn_Semi_4x2_RearSpoiler_01": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_RearSpoiler_02":{
-"keys":[
+"Longhorn_Semi_4x2_RearSpoiler_02": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_Roof_01":{
-"keys":[
+"Longhorn_Semi_4x2_Roof_01": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_SideSkirt_01":{
-"keys":[
+"Longhorn_Semi_4x2_SideSkirt_01": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_4x2_SideSkirt_02":{
-"keys":[
+"Longhorn_Semi_4x2_SideSkirt_02": {
+"keys": [
 "Longhorn_Semi_4x2"
 ]
 },
-"Longhorn_Semi_RearBumper_01":{
-"keys":[
+"Longhorn_Semi_RearBumper_01": {
+"keys": [
 "Longhorn_Semi"
 ]
 },
-"Longhorn_Semi_RearBumper_02":{
-"keys":[
+"Longhorn_Semi_RearBumper_02": {
+"keys": [
 "Longhorn_Semi"
 ]
 },
-"Longhorn_Semi_RearBumper_03":{
-"keys":[
+"Longhorn_Semi_RearBumper_03": {
+"keys": [
 "Longhorn_Semi"
 ]
 },
-"Longhorn_Semi_RearBumper_04":{
-"keys":[
+"Longhorn_Semi_RearBumper_04": {
+"keys": [
 "Longhorn_Semi"
 ]
 },
-"Longhorn_Semi_RearBumper_05":{
-"keys":[
+"Longhorn_Semi_RearBumper_05": {
+"keys": [
 "Longhorn_Semi"
 ]
 },
-"Longhorn_Semi_RearSpoiler_01":{
-"keys":[
+"Longhorn_Semi_RearSpoiler_01": {
+"keys": [
 "Longhorn_Semi"
 ]
 },
-"Longhorn_Semi_SideSkirt_01":{
-"keys":[
+"Longhorn_Semi_SideSkirt_01": {
+"keys": [
 "Longhorn_Semi"
 ]
 },
-"Longhorn_Semi_SideSkirt_02":{
-"keys":[
+"Longhorn_Semi_SideSkirt_02": {
+"keys": [
 "Longhorn_Semi"
 ]
 },
-"Longhorn_Semi_SideSkirt_03":{
-"keys":[
+"Longhorn_Semi_SideSkirt_03": {
+"keys": [
 "Longhorn_Semi"
 ]
 },
-"Longhorn_Semi_SideSkirt_04":{
-"keys":[
+"Longhorn_Semi_SideSkirt_04": {
+"keys": [
 "Longhorn_Semi"
 ]
 },
-"MagisStock":{
-"keys":[
+"Magis": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"MagisStock": {
+"keys": [
 "Magis"
 ]
 },
-"Mammoth_FrontBumper_01":{
-"keys":[
+"Mammoth": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Mammoth_FrontBumper_01": {
+"keys": [
 "Mammoth"
 ]
 },
-"Mammoth_FrontBumper_02":{
-"keys":[
+"Mammoth_FrontBumper_02": {
+"keys": [
 "Mammoth"
 ]
 },
-"Mammoth_RearBumper_01":{
-"keys":[
+"Mammoth_RearBumper_01": {
+"keys": [
 "Mammoth"
 ]
 },
-"Mammoth_SideSkirt_01":{
-"keys":[
+"Mammoth_SideSkirt_01": {
+"keys": [
 "Mammoth"
 ]
 },
-"MediumDuty_250HP":{
-"classes":[
+"MediumDuty_250HP": {
+"classes": [
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Motorhome",
 "Pickup",
 "SemiTractor",
 "Truck"
 ]
 },
-"MediumDuty_290HP":{
-"classes":[
+"MediumDuty_290HP": {
+"classes": [
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Motorhome",
 "Pickup",
 "SemiTractor",
 "Truck"
 ]
 },
-"MediumDuty_330HP":{
-"classes":[
+"MediumDuty_330HP": {
+"classes": [
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Motorhome",
 "Pickup",
 "SemiTractor",
 "Truck"
 ]
 },
-"Micky_Bonnet_01":{
-"keys":[
+"MediumRadiator": {
+"types": [
+"Bus",
+"Motorhome",
+"SemiTractor",
+"Truck"
+]
+},
+"Micky_01": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Micky_02": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Micky_03": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Micky_Bonnet_01": {
+"keys": [
 "Micky"
 ]
 },
-"Micky_Bonnet_02":{
-"keys":[
+"Micky_Bonnet_02": {
+"keys": [
 "Micky"
 ]
 },
-"Micky_FrontBumper_01":{
-"keys":[
+"Micky_FrontBumper_01": {
+"keys": [
 "Micky"
 ]
 },
-"Micky_FrontBumper_02":{
-"keys":[
+"Micky_FrontBumper_02": {
+"keys": [
 "Micky"
 ]
 },
-"Micky_FrontBumper_03":{
-"keys":[
+"Micky_FrontBumper_03": {
+"keys": [
 "Micky"
 ]
 },
-"Micky_RearBumper_01":{
-"keys":[
+"Micky_RearBumper_01": {
+"keys": [
 "Micky"
 ]
 },
-"Micky_RearBumper_02":{
-"keys":[
+"Micky_RearBumper_02": {
+"keys": [
 "Micky"
 ]
 },
-"Micky_RearBumper_03":{
-"keys":[
+"Micky_RearBumper_03": {
+"keys": [
 "Micky"
 ]
 },
-"Micky_RearSpoiler_01":{
-"keys":[
+"Micky_RearSpoiler_01": {
+"keys": [
 "Micky"
 ]
 },
-"Micky_RearSpoiler_02":{
-"keys":[
+"Micky_RearSpoiler_02": {
+"keys": [
 "Micky"
 ]
 },
-"Micky_RearSpoiler_03":{
-"keys":[
+"Micky_RearSpoiler_03": {
+"keys": [
 "Micky"
 ]
 },
-"Micky_SideSkirt_01":{
-"keys":[
+"Micky_SideSkirt_01": {
+"keys": [
 "Micky"
 ]
 },
-"Micky_SideSkirt_02":{
-"keys":[
+"Micky_SideSkirt_02": {
+"keys": [
 "Micky"
 ]
 },
-"Monarch_FrontBumper_01":{
-"keys":[
+"Mitage": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Monarch_FrontBumper_01": {
+"keys": [
 "Monarch"
 ]
 },
-"Monarch_FrontBumper_02":{
-"keys":[
+"Monarch_FrontBumper_02": {
+"keys": [
 "Monarch"
 ]
 },
-"Monarch_RearBumper_01":{
-"keys":[
+"Monarch_RearBumper_01": {
+"keys": [
 "Monarch"
 ]
 },
-"Monarch_RearBumper_02":{
-"keys":[
+"Monarch_RearBumper_02": {
+"keys": [
 "Monarch"
 ]
 },
-"Muhan_Bullbar_01":{
-"keys":[
+"MotorCycleTire_01": {
+"types": [
+"Bike"
+]
+},
+"Muhan": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Muhan_Bullbar_01": {
+"keys": [
 "Muhan"
 ]
 },
-"Muhan_FrontBumper_01":{
-"keys":[
+"Muhan_FrontBumper_01": {
+"keys": [
 "Muhan",
 "Muhan_Police"
 ]
 },
-"Muhan_FrontBumper_02":{
-"keys":[
+"Muhan_FrontBumper_02": {
+"keys": [
 "Muhan"
 ]
 },
-"Muhan_RoofRack_01":{
-"keys":[
+"Muhan_RoofRack_01": {
+"keys": [
 "Muhan"
 ]
 },
-"Neo_Bonnet_01":{
-"keys":[
-"Neo"
-]
-},
-"Neo_Bonnet_02":{
-"keys":[
-"Neo"
-]
-},
-"Neo_Fender_01":{
-"keys":[
-"Neo"
-]
-},
-"Neo_FrontBumper_01":{
-"keys":[
-"Neo"
-]
-},
-"Neo_FrontBumper_02":{
-"keys":[
-"Neo"
-]
-},
-"Neo_FrontBumper_03":{
-"keys":[
-"Neo"
-]
-},
-"Neo_FrontBumper_04":{
-"keys":[
-"Neo"
-]
-},
-"Neo_FrontBumper_05":{
-"keys":[
-"Neo"
-]
-},
-"Neo_FrontBumper_06":{
-"keys":[
-"Neo"
-]
-},
-"Neo_RearBumper_01":{
-"keys":[
-"Neo"
-]
-},
-"Neo_RearBumper_02":{
-"keys":[
-"Neo"
-]
-},
-"Neo_RearBumper_03":{
-"keys":[
-"Neo"
-]
-},
-"Neo_RearSpoiler_01":{
-"keys":[
-"Neo"
-]
-},
-"Neo_RearSpoiler_02":{
-"keys":[
-"Neo"
-]
-},
-"Neo_RearWing_01":{
-"keys":[
-"Neo"
-]
-},
-"Neo_RearWing_02":{
-"keys":[
-"Neo"
-]
-},
-"Neo_RearWing_03":{
-"keys":[
-"Neo"
-]
-},
-"Neo_SideSkirt_01":{
-"keys":[
-"Neo"
-]
-},
-"Neo_SideSkirt_02":{
-"keys":[
-"Neo"
-]
-},
-"Nuke_FrontBumper_01":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"Nuke_FrontBumper_02":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"Nuke_FrontBumper_03":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"Nuke_FrontSpoiler_01":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"Nuke_RearBumper_01":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"Nuke_RearBumper_02":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"Nuke_RearBumper_03":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"Nuke_RearSpoiler_01":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"Nuke_RearSpoiler_02":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"Nuke_RearSpoiler_03":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"Nuke_RearSpoiler_04":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"Nuke_RearSpoiler_05":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"Nuke_RearSpoiler_06":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"Nuke_SideSkirt_01":{
-"keys":[
-"Nuke",
-"Nuke_Police",
-"Nuke_Taxi"
-]
-},
-"OffroadWheel_01":{
-"classes":[
-"LightDuty"
-],
-"types":[
+"Neo_01": {
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"OffroadWheel_02":{
-"classes":[
-"LightDuty"
-],
-"types":[
+"Neo_02": {
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"OffroadWheel_03":{
-"classes":[
-"LightDuty"
-],
-"types":[
+"Neo_03": {
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"OffroadWheel_04":{
-"classes":[
-"LightDuty"
-],
-"types":[
+"Neo_Bonnet_01": {
+"keys": [
+"Neo"
+]
+},
+"Neo_Bonnet_02": {
+"keys": [
+"Neo"
+]
+},
+"Neo_Fender_01": {
+"keys": [
+"Neo"
+]
+},
+"Neo_FrontBumper_01": {
+"keys": [
+"Neo"
+]
+},
+"Neo_FrontBumper_02": {
+"keys": [
+"Neo"
+]
+},
+"Neo_FrontBumper_03": {
+"keys": [
+"Neo"
+]
+},
+"Neo_FrontBumper_04": {
+"keys": [
+"Neo"
+]
+},
+"Neo_FrontBumper_05": {
+"keys": [
+"Neo"
+]
+},
+"Neo_FrontBumper_06": {
+"keys": [
+"Neo"
+]
+},
+"Neo_RearBumper_01": {
+"keys": [
+"Neo"
+]
+},
+"Neo_RearBumper_02": {
+"keys": [
+"Neo"
+]
+},
+"Neo_RearBumper_03": {
+"keys": [
+"Neo"
+]
+},
+"Neo_RearSpoiler_01": {
+"keys": [
+"Neo"
+]
+},
+"Neo_RearSpoiler_02": {
+"keys": [
+"Neo"
+]
+},
+"Neo_RearWing_01": {
+"keys": [
+"Neo"
+]
+},
+"Neo_RearWing_02": {
+"keys": [
+"Neo"
+]
+},
+"Neo_RearWing_03": {
+"keys": [
+"Neo"
+]
+},
+"Neo_SideSkirt_01": {
+"keys": [
+"Neo"
+]
+},
+"Neo_SideSkirt_02": {
+"keys": [
+"Neo"
+]
+},
+"Nimo": {
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"OffroadWheel_05":{
-"classes":[
-"LightDuty"
-],
-"types":[
+"Nuke_01": {
+"types": [
 "Pickup",
 "Small"
 ]
 },
-"Panther_Bonnet_01":{
-"keys":[
+"Nuke_02": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Nuke_FrontBumper_01": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Nuke_FrontBumper_02": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Nuke_FrontBumper_03": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Nuke_FrontSpoiler_01": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Nuke_RearBumper_01": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Nuke_RearBumper_02": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Nuke_RearBumper_03": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Nuke_RearSpoiler_01": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Nuke_RearSpoiler_02": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Nuke_RearSpoiler_03": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Nuke_RearSpoiler_04": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Nuke_RearSpoiler_05": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Nuke_RearSpoiler_06": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Nuke_SideSkirt_01": {
+"keys": [
+"Nuke",
+"Nuke_Police",
+"Nuke_Taxi"
+]
+},
+"Offroad": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"OffroadWheel_01": {
+"classes": [
+"LightDuty"
+],
+"types": [
+"Pickup",
+"Small"
+]
+},
+"OffroadWheel_02": {
+"classes": [
+"LightDuty"
+],
+"types": [
+"Pickup",
+"Small"
+]
+},
+"OffroadWheel_03": {
+"classes": [
+"LightDuty"
+],
+"types": [
+"Pickup",
+"Small"
+]
+},
+"OffroadWheel_04": {
+"classes": [
+"LightDuty"
+],
+"types": [
+"Pickup",
+"Small"
+]
+},
+"OffroadWheel_05": {
+"classes": [
+"LightDuty"
+],
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Panther": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Panther_Bonnet_01": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_Bonnet_02":{
-"keys":[
+"Panther_Bonnet_02": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_Bonnet_03":{
-"keys":[
+"Panther_Bonnet_03": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_Fender_01":{
-"keys":[
+"Panther_Fender_01": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_Fender_02":{
-"keys":[
+"Panther_Fender_02": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_FrontBumper_01":{
-"keys":[
+"Panther_FrontBumper_01": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_FrontBumper_02":{
-"keys":[
+"Panther_FrontBumper_02": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_FrontBumper_03":{
-"keys":[
+"Panther_FrontBumper_03": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_FrontBumper_04":{
-"keys":[
+"Panther_FrontBumper_04": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_Headlight_01":{
-"keys":[
+"Panther_Headlight_01": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_RearBumper_01":{
-"keys":[
+"Panther_RearBumper_01": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_RearBumper_02":{
-"keys":[
+"Panther_RearBumper_02": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_RearBumper_03":{
-"keys":[
+"Panther_RearBumper_03": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_RearBumper_04":{
-"keys":[
+"Panther_RearBumper_04": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_RearSpoiler_01":{
-"keys":[
+"Panther_RearSpoiler_01": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_RearWing_01":{
-"keys":[
+"Panther_RearWing_01": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_RearWing_02":{
-"keys":[
+"Panther_RearWing_02": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_Roof_01":{
-"keys":[
+"Panther_Roof_01": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_Roof_Open":{
-"keys":[
+"Panther_Roof_Open": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_SideSkirt_01":{
-"keys":[
+"Panther_SideSkirt_01": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_SideSkirt_02":{
-"keys":[
+"Panther_SideSkirt_02": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_SideSkirt_03":{
-"keys":[
+"Panther_SideSkirt_03": {
+"keys": [
 "Panther"
 ]
 },
-"Panther_SideSkirt_04":{
-"keys":[
+"Panther_SideSkirt_04": {
+"keys": [
 "Panther"
 ]
 },
-"Pulio_Inventory_L":{
-"keys":[
+"PerformanceTire": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Pulio_Inventory_L": {
+"keys": [
 "TowTruck_01"
 ]
 },
-"Pulio_Inventory_R":{
-"keys":[
+"Pulio_Inventory_R": {
+"keys": [
 "TowTruck_01"
 ]
 },
-"Pulse_FrontBumper_01":{
-"keys":[
+"Pulse_01": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Pulse_02": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Pulse_FrontBumper_01": {
+"keys": [
 "Pulse"
 ]
 },
-"Pulse_FrontBumper_02":{
-"keys":[
+"Pulse_FrontBumper_02": {
+"keys": [
 "Pulse"
 ]
 },
-"Pulse_FrontBumper_03":{
-"keys":[
+"Pulse_FrontBumper_03": {
+"keys": [
 "Pulse"
 ]
 },
-"Pulse_RearBumper_01":{
-"keys":[
+"Pulse_RearBumper_01": {
+"keys": [
 "Pulse"
 ]
 },
-"Pulse_RearBumper_02":{
-"keys":[
+"Pulse_RearBumper_02": {
+"keys": [
 "Pulse"
 ]
 },
-"Pulse_RearSpoiler_01":{
-"keys":[
+"Pulse_RearSpoiler_01": {
+"keys": [
 "Pulse"
 ]
 },
-"Pulse_RearSpoiler_02":{
-"keys":[
+"Pulse_RearSpoiler_02": {
+"keys": [
 "Pulse"
 ]
 },
-"Pulse_SideSkirt_01":{
-"keys":[
+"Pulse_SideSkirt_01": {
+"keys": [
 "Pulse"
 ]
 },
-"Pulse_SideSkirt_02":{
-"keys":[
+"Pulse_SideSkirt_02": {
+"keys": [
 "Pulse"
 ]
 },
-"Roadmaster":{
-"classes":[
+"RanchPickup": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Raton": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Roadmaster": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "Pickup",
@@ -2146,12 +2703,17 @@
 "Truck"
 ]
 },
-"SRT":{
-"classes":[
+"SPT1": {
+"types": [
+"SmallTrailer"
+]
+},
+"SRT": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Bus",
 "Motorhome",
 "Pickup",
@@ -2160,946 +2722,1242 @@
 "Truck"
 ]
 },
-"Savannah_FrontBumper_01":{
-"keys":[
+"Savanah": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Savannah_FrontBumper_01": {
+"keys": [
 "Savannah"
 ]
 },
-"Savannah_FrontBumper_02":{
-"keys":[
+"Savannah_FrontBumper_02": {
+"keys": [
 "Savannah"
 ]
 },
-"Savannah_FrontBumper_03":{
-"keys":[
+"Savannah_FrontBumper_03": {
+"keys": [
 "Savannah"
 ]
 },
-"Savannah_FrontBumper_04":{
-"keys":[
+"Savannah_FrontBumper_04": {
+"keys": [
 "Savannah"
 ]
 },
-"Savannah_FrontBumper_05":{
-"keys":[
+"Savannah_FrontBumper_05": {
+"keys": [
 "Savannah"
 ]
 },
-"Savannah_FrontBumper_06":{
-"keys":[
+"Savannah_FrontBumper_06": {
+"keys": [
 "Savannah"
 ]
 },
-"Savannah_RearBumper_01":{
-"keys":[
+"Savannah_RearBumper_01": {
+"keys": [
 "Savannah"
 ]
 },
-"Savannah_RearBumper_02":{
-"keys":[
+"Savannah_RearBumper_02": {
+"keys": [
 "Savannah"
 ]
 },
-"Savannah_RearBumper_03":{
-"keys":[
+"Savannah_RearBumper_03": {
+"keys": [
 "Savannah"
 ]
 },
-"Savannah_RearBumper_04":{
-"keys":[
+"Savannah_RearBumper_04": {
+"keys": [
 "Savannah"
 ]
 },
-"Savannah_RoofRack_01":{
-"keys":[
+"Savannah_RoofRack_01": {
+"keys": [
 "Savannah"
 ]
 },
-"Savannah_Roof_01":{
-"keys":[
+"Savannah_Roof_01": {
+"keys": [
 "Savannah"
 ]
 },
-"Savannah_Roof_02":{
-"keys":[
+"Savannah_Roof_02": {
+"keys": [
 "Savannah"
 ]
 },
-"Stagon_FrontBumper_01":{
-"keys":[
+"Scooter2Speed": {
+"types": [
+"Bike"
+]
+},
+"Scooter_10HP": {
+"types": [
+"Bike"
+]
+},
+"Scooter_15HP": {
+"types": [
+"Bike"
+]
+},
+"Scooty": {
+"types": [
+"Bike"
+]
+},
+"Sideway": {
+"types": [
+"Kart",
+"Pickup",
+"Small"
+]
+},
+"SmallBlock_140HP": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"SmallBlock_180HP": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"SmallBlock_240HP": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"SmallBlock_320HP": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"SmallBlock_90HP": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"SmallRadiator": {
+"types": [
+"Bike",
+"Kart",
+"Pickup",
+"Small"
+]
+},
+"SmallTrailer_01": {
+"types": [
+"SmallTrailer"
+]
+},
+"Spider": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Stagon": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Stagon_FrontBumper_01": {
+"keys": [
 "Stagon"
 ]
 },
-"Stagon_FrontBumper_02":{
-"keys":[
+"Stagon_FrontBumper_02": {
+"keys": [
 "Stagon"
 ]
 },
-"Stagon_RearBumper_01":{
-"keys":[
+"Stagon_RearBumper_01": {
+"keys": [
 "Stagon"
 ]
 },
-"Stagon_RearBumper_02":{
-"keys":[
+"Stagon_RearBumper_02": {
+"keys": [
 "Stagon"
 ]
 },
-"Stagon_RoofRack_01":{
-"keys":[
+"Stagon_RoofRack_01": {
+"keys": [
 "Stagon"
 ]
 },
-"Stagon_SideSkirt_01":{
-"keys":[
+"Stagon_SideSkirt_01": {
+"keys": [
 "Stagon"
 ]
 },
-"Stella_Bonnet_01":{
-"keys":[
+"Stella": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Stella_Bonnet_01": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_Bonnet_02":{
-"keys":[
+"Stella_Bonnet_02": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_Bonnet_03":{
-"keys":[
+"Stella_Bonnet_03": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_Bonnet_04":{
-"keys":[
+"Stella_Bonnet_04": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_Fender_02":{
-"keys":[
+"Stella_Fender_02": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_Fender_03":{
-"keys":[
+"Stella_Fender_03": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_Fender_04":{
-"keys":[
+"Stella_Fender_04": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_FrontBumper_01":{
-"keys":[
+"Stella_FrontBumper_01": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_FrontBumper_02":{
-"keys":[
+"Stella_FrontBumper_02": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_FrontBumper_03":{
-"keys":[
+"Stella_FrontBumper_03": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_FrontBumper_04":{
-"keys":[
+"Stella_FrontBumper_04": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_RearBumper_01":{
-"keys":[
+"Stella_RearBumper_01": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_RearBumper_02":{
-"keys":[
+"Stella_RearBumper_02": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_RearBumper_03":{
-"keys":[
+"Stella_RearBumper_03": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_RearBumper_04":{
-"keys":[
+"Stella_RearBumper_04": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_RearWing_02":{
-"keys":[
+"Stella_RearWing_02": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_RearWing_03":{
-"keys":[
+"Stella_RearWing_03": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_RearWing_04":{
-"keys":[
+"Stella_RearWing_04": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_SideSkirt_03":{
-"keys":[
+"Stella_SideSkirt_03": {
+"keys": [
 "Stella"
 ]
 },
-"Stella_SideSkirt_04":{
-"keys":[
+"Stella_SideSkirt_04": {
+"keys": [
 "Stella"
 ]
 },
-"Tank40_Inventory":{
-"keys":[
+"StingerF": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"StingerR": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Tank40_Inventory": {
+"keys": [
 "Trailer_Tanko40"
 ]
 },
-"Tavan_Bonnet_01":{
-"keys":[
+"Tavan_01": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Tavan_02": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Tavan_Bonnet_01": {
+"keys": [
 "Tavan",
 "Tavan_Ambulance"
 ]
 },
-"Tavan_Fender_01":{
-"keys":[
+"Tavan_Fender_01": {
+"keys": [
 "Tavan",
 "Tavan_Ambulance"
 ]
 },
-"Tavan_FrontBumper_01":{
-"keys":[
+"Tavan_FrontBumper_01": {
+"keys": [
 "Tavan",
 "Tavan_Ambulance"
 ]
 },
-"Tavan_FrontWindowSunVisor_01":{
-"keys":[
+"Tavan_FrontWindowSunVisor_01": {
+"keys": [
 "Tavan",
 "Tavan_Ambulance"
 ]
 },
-"Tavan_RearBumper_01":{
-"keys":[
+"Tavan_RearBumper_01": {
+"keys": [
 "Tavan",
 "Tavan_Ambulance"
 ]
 },
-"Tavan_RearSpoiler_01":{
-"keys":[
+"Tavan_RearSpoiler_01": {
+"keys": [
 "Tavan"
 ]
 },
-"Tavan_RearSpoiler_02":{
-"keys":[
+"Tavan_RearSpoiler_02": {
+"keys": [
 "Tavan"
 ]
 },
-"Terra":{
-"keys":[
+"TaxiLicense0": {
+"types": [
+"Bus",
+"Pickup",
+"Small"
+]
+},
+"TaxiLicense1": {
+"types": [
+"Bus",
+"Pickup",
+"Small"
+]
+},
+"TaxiLicense_Bike": {
+"types": [
+"Bike"
+]
+},
+"Terra": {
+"keys": [
 "Terra"
 ],
-"types":[
+"types": [
 "HeavyMachinery"
 ]
 },
-"Terra_FrontBumper_01":{
-"keys":[
+"Terra_FrontBumper_01": {
+"keys": [
 "Terra"
 ]
 },
-"Terra_FrontBumper_02":{
-"keys":[
+"Terra_FrontBumper_02": {
+"keys": [
 "Terra"
 ]
 },
-"Terra_FrontBumper_03":{
-"keys":[
+"Terra_FrontBumper_03": {
+"keys": [
 "Terra"
 ]
 },
-"TrailerHitch_Adjustable1":{
-"keys":[
+"Townie": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"TrailerHitch_Adjustable1": {
+"keys": [
 "Duro"
 ],
-"classes":[
+"classes": [
 "LightDuty",
 "MediumDuty"
 ]
 },
-"TrailerHitch_Gooseneck_Duro":{
-"keys":[
+"TrailerHitch_Gooseneck_Duro": {
+"keys": [
 "Duro"
 ],
-"classes":[
+"classes": [
 "LightDuty",
 "MediumDuty"
 ]
 },
-"TrailerHitch_Lower1":{
-"classes":[
+"TrailerHitch_Lower1": {
+"classes": [
 "LightDuty",
 "MediumDuty"
 ]
 },
-"TrailerHitch_Ring1":{
-"classes":[
+"TrailerHitch_Ring1": {
+"classes": [
 "HeavyDuty"
 ],
-"types":[
+"types": [
 "Truck"
 ]
 },
-"TrailerHitch_Riser1":{
-"classes":[
+"TrailerHitch_Riser1": {
+"classes": [
 "LightDuty",
 "MediumDuty"
 ]
 },
-"Trailer_Bulko_FrontBumper_01":{
-"keys":[
+"Trailer_Bulko_FrontBumper_01": {
+"keys": [
 "Trailer_Bulko"
 ]
 },
-"Trailer_Bulko_RearBumper_01":{
-"keys":[
+"Trailer_Bulko_RearBumper_01": {
+"keys": [
 "Trailer_Bulko"
 ]
 },
-"Trailer_Bulko_RearBumper_02":{
-"keys":[
+"Trailer_Bulko_RearBumper_02": {
+"keys": [
 "Trailer_Bulko"
 ]
 },
-"Trailer_Conter_Rear_20ft_RearBumper_01":{
-"keys":[
+"Trailer_Conter_Rear_20ft_RearBumper_01": {
+"keys": [
 "Trailer_Conter_Rear_20ft"
 ]
 },
-"Trailer_Conter_Rear_20ft_RearBumper_02":{
-"keys":[
+"Trailer_Conter_Rear_20ft_RearBumper_02": {
+"keys": [
 "Trailer_Conter_Rear_20ft"
 ]
 },
-"Trailer_Conter_Rear_20ft_RearBumper_03":{
-"keys":[
+"Trailer_Conter_Rear_20ft_RearBumper_03": {
+"keys": [
 "Trailer_Conter_Rear_20ft"
 ]
 },
-"Trailer_Conter_Rear_20ft_RearBumper_04":{
-"keys":[
+"Trailer_Conter_Rear_20ft_RearBumper_04": {
+"keys": [
 "Trailer_Conter_Rear_20ft"
 ]
 },
-"Trailer_Conter_Rear_40ft_RearBumper_01":{
-"keys":[
+"Trailer_Conter_Rear_40ft_RearBumper_01": {
+"keys": [
 "Trailer_Conter_Rear_40ft"
 ]
 },
-"Trailer_Conter_Rear_40ft_RearBumper_02":{
-"keys":[
+"Trailer_Conter_Rear_40ft_RearBumper_02": {
+"keys": [
 "Trailer_Conter_Rear_40ft"
 ]
 },
-"Trailer_Conter_Rear_40ft_RearBumper_03":{
-"keys":[
+"Trailer_Conter_Rear_40ft_RearBumper_03": {
+"keys": [
 "Trailer_Conter_Rear_40ft"
 ]
 },
-"Trailer_Conter_Rear_40ft_RearBumper_04":{
-"keys":[
+"Trailer_Conter_Rear_40ft_RearBumper_04": {
+"keys": [
 "Trailer_Conter_Rear_40ft"
 ]
 },
-"Trailer_Flaber_Rear_RearBumper_01":{
-"keys":[
+"Trailer_Flaber_Rear_RearBumper_01": {
+"keys": [
 "Trailer_Flaber_Rear"
 ]
 },
-"Trailer_Flaber_Rear_RearBumper_02":{
-"keys":[
+"Trailer_Flaber_Rear_RearBumper_02": {
+"keys": [
 "Trailer_Flaber_Rear"
 ]
 },
-"Trailer_Flaber_Rear_RearBumper_03":{
-"keys":[
+"Trailer_Flaber_Rear_RearBumper_03": {
+"keys": [
 "Trailer_Flaber_Rear"
 ]
 },
-"Trailer_Flaber_Rear_RearBumper_04":{
-"keys":[
+"Trailer_Flaber_Rear_RearBumper_04": {
+"keys": [
 "Trailer_Flaber_Rear"
 ]
 },
-"Trailer_Hobber_Rear_RearBumper_01":{
-"keys":[
+"Trailer_Hobber_Rear_RearBumper_01": {
+"keys": [
 "Trailer_Hobber_Rear"
 ]
 },
-"Trailer_Hobber_Rear_RearBumper_02":{
-"keys":[
+"Trailer_Hobber_Rear_RearBumper_02": {
+"keys": [
 "Trailer_Hobber_Rear"
 ]
 },
-"Trailer_Hobber_Rear_RearBumper_03":{
-"keys":[
+"Trailer_Hobber_Rear_RearBumper_03": {
+"keys": [
 "Trailer_Hobber_Rear"
 ]
 },
-"Trailer_Hobber_Rear_RearBumper_04":{
-"keys":[
+"Trailer_Hobber_Rear_RearBumper_04": {
+"keys": [
 "Trailer_Hobber_Rear"
 ]
 },
-"Trailer_Taber_Rear_RearBumper_01":{
-"keys":[
+"Trailer_Taber_Rear_RearBumper_01": {
+"keys": [
 "Trailer_Taber_Rear"
 ]
 },
-"Trailer_Taber_Rear_RearBumper_02":{
-"keys":[
+"Trailer_Taber_Rear_RearBumper_02": {
+"keys": [
 "Trailer_Taber_Rear"
 ]
 },
-"Trailer_Taber_Rear_RearBumper_03":{
-"keys":[
+"Trailer_Taber_Rear_RearBumper_03": {
+"keys": [
 "Trailer_Taber_Rear"
 ]
 },
-"Trailer_Taber_Rear_RearBumper_04":{
-"keys":[
+"Trailer_Taber_Rear_RearBumper_04": {
+"keys": [
 "Trailer_Taber_Rear"
 ]
 },
-"Trophy2_Fender_01":{
-"keys":[
+"Trophy": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Trophy2_01": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Trophy2_02": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Trophy2_03": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Trophy2_Fender_01": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_Fender_02":{
-"keys":[
+"Trophy2_Fender_02": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_FrontBumper_01":{
-"keys":[
+"Trophy2_FrontBumper_01": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_FrontBumper_02":{
-"keys":[
+"Trophy2_FrontBumper_02": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_FrontBumper_03":{
-"keys":[
+"Trophy2_FrontBumper_03": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_FrontBumper_04":{
-"keys":[
+"Trophy2_FrontBumper_04": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_FrontBumper_05":{
-"keys":[
+"Trophy2_FrontBumper_05": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_FrontWindowSticker_01":{
-"keys":[
+"Trophy2_FrontWindowSticker_01": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_RearBumper_01":{
-"keys":[
+"Trophy2_RearBumper_01": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_RearBumper_02":{
-"keys":[
+"Trophy2_RearBumper_02": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_RearBumper_03":{
-"keys":[
+"Trophy2_RearBumper_03": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_RearSpoiler_01":{
-"keys":[
+"Trophy2_RearSpoiler_01": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_RearSpoiler_02":{
-"keys":[
+"Trophy2_RearSpoiler_02": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_RearSpoiler_03":{
-"keys":[
+"Trophy2_RearSpoiler_03": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_Roof_01":{
-"keys":[
+"Trophy2_Roof_01": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_Roof_02":{
-"keys":[
+"Trophy2_Roof_02": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_SideSkirt_01":{
-"keys":[
+"Trophy2_SideSkirt_01": {
+"keys": [
 "Trophy2"
 ]
 },
-"Trophy2_SideSkirt_02":{
-"keys":[
+"Trophy2_SideSkirt_02": {
+"keys": [
 "Trophy2"
 ]
 },
-"Truck_190HP":{
-"classes":[
+"Truck_190HP": {
+"classes": [
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Motorhome",
 "Pickup",
 "SemiTractor",
 "Truck"
 ]
 },
-"Tuscan_Bonnet_01":{
-"keys":[
+"Turbocharger_HeavyDuty_Stage1": {
+"types": [
+"Bus",
+"Motorhome",
+"SemiTractor",
+"Truck"
+]
+},
+"Turbocharger_HeavyDuty_Stock": {
+"types": [
+"Bus",
+"Motorhome",
+"SemiTractor",
+"Truck"
+]
+},
+"Turbocharger_HeavyMachine_Stock": {
+"types": [
+"HeavyMachinery"
+]
+},
+"Turbocharger_Stage1": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Turbocharger_Stock": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Tuscan_01": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Tuscan_02": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Tuscan_Bonnet_01": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_Bonnet_02":{
-"keys":[
+"Tuscan_Bonnet_02": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_FrontBumper_01":{
-"keys":[
+"Tuscan_FrontBumper_01": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_FrontBumper_02":{
-"keys":[
+"Tuscan_FrontBumper_02": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_FrontBumper_03":{
-"keys":[
+"Tuscan_FrontBumper_03": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_FrontBumper_04":{
-"keys":[
+"Tuscan_FrontBumper_04": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_RearBumper_01":{
-"keys":[
+"Tuscan_RearBumper_01": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_RearBumper_02":{
-"keys":[
+"Tuscan_RearBumper_02": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_RearSpoiler_01":{
-"keys":[
+"Tuscan_RearSpoiler_01": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_RearSpoiler_02":{
-"keys":[
+"Tuscan_RearSpoiler_02": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_RearSpoiler_03":{
-"keys":[
+"Tuscan_RearSpoiler_03": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_RearSpoiler_04":{
-"keys":[
+"Tuscan_RearSpoiler_04": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_RearSpoiler_05":{
-"keys":[
+"Tuscan_RearSpoiler_05": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_RearSpoiler_06":{
-"keys":[
+"Tuscan_RearSpoiler_06": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_RearWindowLouvers_01":{
-"keys":[
+"Tuscan_RearWindowLouvers_01": {
+"keys": [
 "Tuscan"
 ]
 },
-"Tuscan_SideSkirt_01":{
-"keys":[
+"Tuscan_SideSkirt_01": {
+"keys": [
 "Tuscan"
 ]
 },
-"Vista_Bonnet_01":{
-"keys":[
+"V12_400HP": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"V6Sport_200HP": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"V6Sport_400HP": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Vani": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Vista": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Vista_Bonnet_01": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_Bonnet_02":{
-"keys":[
+"Vista_Bonnet_02": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_Bonnet_03":{
-"keys":[
+"Vista_Bonnet_03": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_Bonnet_04":{
-"keys":[
+"Vista_Bonnet_04": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_Fender_02":{
-"keys":[
+"Vista_Fender_02": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_Fender_03":{
-"keys":[
+"Vista_Fender_03": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_Fender_04":{
-"keys":[
+"Vista_Fender_04": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_FrontBumper_01":{
-"keys":[
+"Vista_FrontBumper_01": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_FrontBumper_02":{
-"keys":[
+"Vista_FrontBumper_02": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_FrontBumper_03":{
-"keys":[
+"Vista_FrontBumper_03": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_FrontBumper_04":{
-"keys":[
+"Vista_FrontBumper_04": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_RearBumper_01":{
-"keys":[
+"Vista_RearBumper_01": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_RearBumper_02":{
-"keys":[
+"Vista_RearBumper_02": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_RearBumper_03":{
-"keys":[
+"Vista_RearBumper_03": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_RearBumper_04":{
-"keys":[
+"Vista_RearBumper_04": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_RearWing_01":{
-"keys":[
+"Vista_RearWing_01": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_RearWing_02":{
-"keys":[
+"Vista_RearWing_02": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_RearWing_03":{
-"keys":[
+"Vista_RearWing_03": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_RearWing_04":{
-"keys":[
+"Vista_RearWing_04": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_SideSkirt_01":{
-"keys":[
+"Vista_SideSkirt_01": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_SideSkirt_02":{
-"keys":[
+"Vista_SideSkirt_02": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_SideSkirt_03":{
-"keys":[
+"Vista_SideSkirt_03": {
+"keys": [
 "Vista"
 ]
 },
-"Vista_SideSkirt_04":{
-"keys":[
+"Vista_SideSkirt_04": {
+"keys": [
 "Vista"
 ]
 },
-"Voltex_Bonnet_01":{
-"keys":[
+"Voltex": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Voltex_Bonnet_01": {
+"keys": [
 "Voltex"
 ]
 },
-"Voltex_Bumper_01":{
-"keys":[
+"Voltex_Bumper_01": {
+"keys": [
 "Voltex"
 ]
 },
-"Voltex_CargoBed_01":{
-"keys":[
+"Voltex_CargoBed_01": {
+"keys": [
 "Voltex"
 ]
 },
-"Winch_05":{
-"classes":[
+"Volture_F": {
+"types": [
+"Pickup",
+"SemiTrailer",
+"Small"
+]
+},
+"Volture_R": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Winch_05": {
+"classes": [
 "HeavyDuty",
 "MediumDuty"
 ],
-"types":[
+"types": [
 "Pickup",
 "SemiTractor",
 "Truck"
 ]
 },
-"Winch_Tow_04":{
-"classes":[
+"Winch_Tow_04": {
+"classes": [
 "HeavyDuty"
 ]
 },
-"Zero_RearBumper_01":{
-"keys":[
+"Zager": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Zero": {
+"types": [
+"Bike"
+]
+},
+"Zero_RearBumper_01": {
+"keys": [
 "Zero"
 ]
 },
-"Zero_RearBumper_02":{
-"keys":[
+"Zero_RearBumper_02": {
+"keys": [
 "Zero"
 ]
 },
-"Zino_Bonnet_01":{
-"keys":[
+"Zino": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Zino_Bonnet_01": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_Bonnet_02":{
-"keys":[
+"Zino_Bonnet_02": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_Fender_01":{
-"keys":[
+"Zino_Fender_01": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_Fender_02":{
-"keys":[
+"Zino_Fender_02": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_FrontBumper_01":{
-"keys":[
+"Zino_FrontBumper_01": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_FrontBumper_02":{
-"keys":[
+"Zino_FrontBumper_02": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_FrontBumper_03":{
-"keys":[
+"Zino_FrontBumper_03": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_Headlight_01":{
-"keys":[
+"Zino_GT": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Zino_Headlight_01": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_Headlight_02":{
-"keys":[
+"Zino_Headlight_02": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_Headlight_03":{
-"keys":[
+"Zino_Headlight_03": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_Louvers_01":{
-"keys":[
+"Zino_Louvers_01": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_RearSpoiler_01":{
-"keys":[
+"Zino_RearSpoiler_01": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_RearSpoiler_02":{
-"keys":[
+"Zino_RearSpoiler_02": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_RearSpoiler_03":{
-"keys":[
+"Zino_RearSpoiler_03": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_SideSkirt_01":{
-"keys":[
+"Zino_SideSkirt_01": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_SideSkirt_02":{
-"keys":[
+"Zino_SideSkirt_02": {
+"keys": [
 "Zino"
 ]
 },
-"Zino_Trunk_01":{
-"keys":[
+"Zino_Trunk_01": {
+"keys": [
 "Zino"
 ]
 },
-"Zydro_Bonnet_01":{
-"keys":[
+"Zydro": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Zydro_Bonnet_01": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_Bonnet_02":{
-"keys":[
+"Zydro_Bonnet_02": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_Bonnet_03":{
-"keys":[
+"Zydro_Bonnet_03": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_Fender_01":{
-"keys":[
+"Zydro_Fender_01": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_Fender_02":{
-"keys":[
+"Zydro_Fender_02": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_Fender_03":{
-"keys":[
+"Zydro_Fender_03": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_FrontBumper_01":{
-"keys":[
+"Zydro_FrontBumper_01": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_FrontBumper_02":{
-"keys":[
+"Zydro_FrontBumper_02": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_FrontBumper_03":{
-"keys":[
+"Zydro_FrontBumper_03": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_Louvers_01":{
-"keys":[
+"Zydro_GT": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Zydro_Louvers_01": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_RearBumper_01":{
-"keys":[
+"Zydro_RearBumper_01": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_RearBumper_02":{
-"keys":[
+"Zydro_RearBumper_02": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_RearBumper_03":{
-"keys":[
+"Zydro_RearBumper_03": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_RearSpoiler_01":{
-"keys":[
+"Zydro_RearSpoiler_01": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_RearWing_01":{
-"keys":[
+"Zydro_RearWing_01": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_RearWing_02":{
-"keys":[
+"Zydro_RearWing_02": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_SideSkirt_01":{
-"keys":[
+"Zydro_SideSkirt_01": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_SideSkirt_02":{
-"keys":[
+"Zydro_SideSkirt_02": {
+"keys": [
 "Zydro"
 ]
 },
-"Zydro_SideSkirt_03":{
-"keys":[
+"Zydro_SideSkirt_03": {
+"keys": [
 "Zydro"
 ]
 },
-"_Deprecated_Dory_Wrecker_Inventory_L":{
-"keys":[
+"_Deprecated_Dory_Wrecker_Inventory_L": {
+"keys": [
 "Dory_Wrecker"
 ]
 },
-"_Deprecated_Dory_Wrecker_Inventory_R":{
-"keys":[
+"_Deprecated_Dory_Wrecker_Inventory_R": {
+"keys": [
 "Dory_Wrecker"
 ]
 }
