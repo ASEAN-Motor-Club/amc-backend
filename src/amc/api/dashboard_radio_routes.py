@@ -1,27 +1,47 @@
-"""Dashboard AMC Radio endpoints (stubbed in Wave 0).
+"""Dashboard AMC Radio endpoints (cross-host bridge to amc-peripheral radio API).
 
 Endpoints: EP-77, EP-110..EP-113.
 """
 
 from __future__ import annotations
 
+import logging
+import time
+from typing import Any
+
+import aiohttp
+from django.conf import settings
+from django.utils import timezone
 from ninja import Router, Schema
 
 from amc.api.dashboard_deps import (
     ErrorResponse,
-    NotImplementedResponse,
+    is_player_admin,
     require_admin,
     require_member,
+    resolve_character,
 )
+from amc.api.dashboard_write_support import check_rate_limit, record_audit
+from amc.models import SongRequestLog
 from amc_backend.dashboard_auth import DashboardJWTBearer
+
+logger = logging.getLogger(__name__)
 
 dashboard_radio_router = Router(tags=["dashboard-radio"])
 
-_STUB_RESPONSES = {
-    403: ErrorResponse,
-    404: ErrorResponse,
-    501: NotImplementedResponse,
-}
+RADIO_STATUS_TIMEOUT_S = 3.0
+RADIO_ACTION_TIMEOUT_S = 20.0
+RADIO_STATUS_CACHE_TTL_S = 5.0
+MAX_QUERY_LENGTH = 200
+MAX_RECENT_FALLBACK = 20
+
+# Cache keyed by resolved base_url -> (payload, monotonic_ts)
+_radio_status_cache: dict[str, tuple[dict[str, Any], float]] = {}
+
+
+def clear_radio_cache() -> None:
+    """Clear the in-process radio status cache (used on mutations and in tests)."""
+    _radio_status_cache.clear()
 
 
 class RadioRequestIn(Schema):
@@ -31,78 +51,573 @@ class RadioRequestIn(Schema):
 
 class RadioVoteRequest(Schema):
     character_guid: str | None = None
-    vote: str = "up"
+    vote: str = "like"
+
+
+class NowPlayingOut(Schema):
+    playing: bool = False
+    song_title: str | None = None
+    folder: str | None = None
+    requester: str | None = None
+    like_count: int = 0
+
+
+class RadioRecentRequestOut(Schema):
+    id: int | None = None
+    song_title: str
+    song_url: str | None = None
+    requester_name: str | None = None
+    requested_at: str | None = None
+
+
+class RadioTopLikedOut(Schema):
+    song_title: str
+    song_url: str | None = None
+    like_count: int = 0
 
 
 class RadioStateResponse(Schema):
-    now_playing: dict | None = None
-    queue: list[dict] = []
+    online: bool = False
+    now_playing: NowPlayingOut | None = None
+    listeners: int = 0
+    recent_requests: list[RadioRecentRequestOut] = []
+    top_liked: list[RadioTopLikedOut] = []
 
 
-class ActionStatusResponse(Schema):
+class RadioRequestResponse(Schema):
+    status: str
+    title: str | None = None
+
+
+class RadioVoteResponse(Schema):
+    status: str
+    song_title: str | None = None
+    vote: str
+    like_count: int = 0
+
+
+class RadioSkipResponse(Schema):
     status: str
 
 
-@dashboard_radio_router.post(
-    "/radio/request",
-    response={200: ActionStatusResponse, **_STUB_RESPONSES},
-    auth=DashboardJWTBearer(),
-    summary="Submit an AMC Radio song request (EP-77, stub)",
-)
-async def radio_request(request, payload: RadioRequestIn | None = None):
-    _, error = require_member(getattr(request, "auth", None))
-    if error:
-        return 403, {"error": error}
-    return 501, {"error": "not_implemented", "endpoint": "EP-77"}
+def _radio_config() -> tuple[str, str]:
+    base_url = (getattr(settings, "RADIO_API_URL", "") or "").strip().rstrip("/")
+    token = (getattr(settings, "RADIO_INTERNAL_TOKEN", "") or "").strip()
+    return base_url, token
+
+
+async def _call_radio_api(
+    method: str,
+    path: str,
+    *,
+    json_body: dict[str, Any] | None = None,
+    timeout_s: float = RADIO_ACTION_TIMEOUT_S,
+) -> tuple[int, dict[str, Any]] | None:
+    """Call the amc-peripheral internal radio API; return None on transport error."""
+    base_url, token = _radio_config()
+    if not base_url:
+        return None
+    headers = {"X-Internal-Token": token} if token else {}
+    try:
+        async with aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=timeout_s)
+        ) as session:
+            async with session.request(
+                method,
+                f"{base_url}{path}",
+                headers=headers,
+                json=json_body,
+            ) as resp:
+                data = await resp.json(content_type=None)
+                if not isinstance(data, dict):
+                    data = {}
+                return resp.status, data
+    except Exception:
+        logger.warning("AMC Radio upstream request failed: %s %s", method, path, exc_info=True)
+        return None
+
+
+async def _recent_song_request_logs(limit: int = MAX_RECENT_FALLBACK) -> list[dict[str, Any]]:
+    """Build fallback recent request entries from Django's SongRequestLog."""
+    rows: list[dict[str, Any]] = []
+    qs = (
+        SongRequestLog.objects.select_related("character")
+        .order_by("-timestamp")[:limit]
+    )
+    async for row in qs:
+        rows.append(
+            {
+                "id": row.pk,
+                "song_title": row.song,
+                "song_url": None,
+                "requester_name": row.character.name if row.character_id else "Unknown",
+                "requested_at": row.timestamp.isoformat(),
+            }
+        )
+    return rows
+
+
+def _is_throttle_error(status: int, error_msg: str) -> bool:
+    if status == 429:
+        return True
+    lowered = error_msg.lower()
+    return any(
+        needle in lowered
+        for needle in ("too many songs", "busy right now", "throttl", "rate limit")
+    )
 
 
 @dashboard_radio_router.get(
     "/radio",
-    response={200: RadioStateResponse, **_STUB_RESPONSES},
+    response={200: RadioStateResponse, 403: ErrorResponse},
     auth=DashboardJWTBearer(),
-    summary="Current AMC Radio track, queue, and listener state (EP-110, stub)",
+    summary="Current AMC Radio track, queue, and listener state (EP-110)",
 )
 async def get_radio(request):
     _, error = require_member(getattr(request, "auth", None))
     if error:
         return 403, {"error": error}
-    return 501, {"error": "not_implemented", "endpoint": "EP-110"}
+
+    base_url, _ = _radio_config()
+    now_mono = time.monotonic()
+    if base_url:
+        cached = _radio_status_cache.get(base_url)
+        if cached is not None and (now_mono - cached[1]) < RADIO_STATUS_CACHE_TTL_S:
+            return 200, cached[0]
+
+        upstream = await _call_radio_api(
+            "GET", "/api/internal/status", timeout_s=RADIO_STATUS_TIMEOUT_S
+        )
+        if upstream is not None and upstream[0] == 200:
+            data = upstream[1]
+            raw_np = data.get("now_playing")
+            now_playing = (
+                {
+                    "playing": bool(raw_np.get("playing", False)),
+                    "song_title": raw_np.get("song_title"),
+                    "folder": raw_np.get("folder"),
+                    "requester": raw_np.get("requester"),
+                    "like_count": int(raw_np.get("like_count") or 0),
+                }
+                if isinstance(raw_np, dict)
+                else None
+            )
+            payload = {
+                "online": True,
+                "now_playing": now_playing,
+                "listeners": int(data.get("listeners") or 0),
+                "recent_requests": list(data.get("recent_requests") or []),
+                "top_liked": list(data.get("top_liked") or []),
+            }
+            _radio_status_cache[base_url] = (payload, now_mono)
+            return 200, payload
+
+    fallback_requests = await _recent_song_request_logs()
+    return 200, {
+        "online": False,
+        "now_playing": None,
+        "listeners": 0,
+        "recent_requests": fallback_requests,
+        "top_liked": [],
+    }
+
+
+@dashboard_radio_router.post(
+    "/radio/request",
+    response={
+        200: RadioRequestResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        429: ErrorResponse,
+        502: ErrorResponse,
+    },
+    auth=DashboardJWTBearer(),
+    summary="Submit an AMC Radio song request (EP-77)",
+)
+async def radio_request(request, payload: RadioRequestIn | None = None):
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "not_member"}
+    player = user.player
+    assert player is not None
+
+    raw_guid = (
+        payload.character_guid.strip()
+        if payload and payload.character_guid is not None
+        else None
+    )
+    character = await resolve_character(player, raw_guid)
+    if character is None or (raw_guid is not None and not raw_guid):
+        return 403, {"error": "invalid_character"}
+
+    query = (payload.query if payload else "").strip()
+    if not query or len(query) > MAX_QUERY_LENGTH:
+        await record_audit(
+            player,
+            character,
+            "radio_request",
+            target_kind="radio",
+            outcome="invalid_query",
+            request=request,
+        )
+        return 400, {"error": "invalid_query"}
+
+    if await check_rate_limit("radio_request", player.pk, 3, 60):
+        await record_audit(
+            player,
+            character,
+            "radio_request",
+            target_kind="radio",
+            target_id=query[:128],
+            outcome="rate_limited",
+            detail={"query": query},
+            request=request,
+        )
+        return 429, {"error": "rate_limited"}
+
+    await SongRequestLog.objects.acreate(
+        timestamp=timezone.now(),
+        character=character,
+        song=query,
+    )
+
+    base_url, _ = _radio_config()
+    if not base_url:
+        await record_audit(
+            player,
+            character,
+            "radio_request",
+            target_kind="radio",
+            target_id=query[:128],
+            outcome="recorded",
+            detail={"query": query},
+            request=request,
+        )
+        return 200, {"status": "recorded", "title": query}
+
+    upstream = await _call_radio_api(
+        "POST",
+        "/api/internal/queue",
+        json_body={
+            "query": query,
+            "requester": character.name,
+            "discord_id": str(player.discord_user_id or player.unique_id),
+            "bypass_throttling": is_player_admin(player),
+        },
+        timeout_s=RADIO_ACTION_TIMEOUT_S,
+    )
+    if upstream is None:
+        await record_audit(
+            player,
+            character,
+            "radio_request",
+            target_kind="radio",
+            target_id=query[:128],
+            outcome="error",
+            detail={"query": query, "error": "radio_unavailable"},
+            request=request,
+        )
+        return 502, {"error": "radio_unavailable"}
+
+    status_code, data = upstream
+    if status_code == 200:
+        title = str(data.get("title") or query)
+        clear_radio_cache()
+        await record_audit(
+            player,
+            character,
+            "radio_request",
+            target_kind="radio",
+            target_id=title[:128],
+            outcome="ok",
+            detail={"query": query, "title": title},
+            request=request,
+        )
+        return 200, {"status": "queued", "title": title}
+
+    if status_code in (400, 429):
+        err_msg = str(data.get("error") or "request_rejected")
+        mapped_status = 429 if _is_throttle_error(status_code, err_msg) else 400
+        await record_audit(
+            player,
+            character,
+            "radio_request",
+            target_kind="radio",
+            target_id=query[:128],
+            outcome="rate_limited" if mapped_status == 429 else "rejected",
+            detail={"query": query, "error": err_msg},
+            request=request,
+        )
+        return mapped_status, {"error": err_msg}
+
+    await record_audit(
+        player,
+        character,
+        "radio_request",
+        target_kind="radio",
+        target_id=query[:128],
+        outcome="error",
+        detail={"query": query, "upstream_status": status_code},
+        request=request,
+    )
+    return 502, {"error": "radio_unavailable"}
 
 
 @dashboard_radio_router.post(
     "/radio/vote",
-    response={200: ActionStatusResponse, **_STUB_RESPONSES},
+    response={
+        200: RadioVoteResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+    },
     auth=DashboardJWTBearer(),
-    summary="Vote on the current AMC Radio track (EP-111, stub)",
+    summary="Vote on the current AMC Radio track (EP-111)",
 )
 async def radio_vote(request, payload: RadioVoteRequest | None = None):
-    _, error = require_member(getattr(request, "auth", None))
-    if error:
-        return 403, {"error": error}
-    return 501, {"error": "not_implemented", "endpoint": "EP-111"}
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "not_member"}
+    player = user.player
+    assert player is not None
+
+    raw_guid = payload.character_guid.strip() if payload and payload.character_guid else None
+    character = await resolve_character(player, raw_guid)
+    if raw_guid is not None and character is None:
+        return 403, {"error": "invalid_character"}
+
+    vote = (payload.vote if payload else "").strip().lower()
+    if vote not in ("like", "dislike"):
+        await record_audit(
+            player,
+            character,
+            "radio_vote",
+            target_kind="radio",
+            outcome="invalid_vote",
+            request=request,
+        )
+        return 400, {"error": "invalid_vote"}
+
+    base_url, _ = _radio_config()
+    if not base_url:
+        await record_audit(
+            player,
+            character,
+            f"radio_vote_{vote}",
+            target_kind="radio",
+            outcome="radio_unavailable",
+            detail={"vote": vote},
+            request=request,
+        )
+        return 503, {"error": "radio_unavailable"}
+
+    upstream = await _call_radio_api(
+        "POST",
+        f"/api/internal/{vote}",
+        json_body={"discord_id": str(player.discord_user_id or player.unique_id)},
+        timeout_s=RADIO_STATUS_TIMEOUT_S + 2.0,
+    )
+    if upstream is None:
+        await record_audit(
+            player,
+            character,
+            f"radio_vote_{vote}",
+            target_kind="radio",
+            outcome="error",
+            detail={"vote": vote},
+            request=request,
+        )
+        return 502, {"error": "radio_unavailable"}
+
+    status_code, data = upstream
+    if status_code == 200:
+        song_title = data.get("song_title")
+        like_count = data.get("like_count")
+        clear_radio_cache()
+        await record_audit(
+            player,
+            character,
+            f"radio_vote_{vote}",
+            target_kind="radio",
+            target_id=str(song_title or "")[:128],
+            outcome="ok",
+            detail={"vote": vote, "song_title": song_title},
+            request=request,
+        )
+        return 200, {
+            "status": "ok",
+            "vote": vote,
+            "song_title": song_title,
+            "like_count": int(like_count) if like_count is not None else None,
+        }
+
+    if status_code == 400:
+        err_msg = str(data.get("error") or "vote_failed")
+        await record_audit(
+            player,
+            character,
+            f"radio_vote_{vote}",
+            target_kind="radio",
+            outcome="rejected",
+            detail={"vote": vote, "error": err_msg},
+            request=request,
+        )
+        return 400, {"error": err_msg}
+
+    await record_audit(
+        player,
+        character,
+        f"radio_vote_{vote}",
+        target_kind="radio",
+        outcome="error",
+        detail={"vote": vote, "status_code": status_code},
+        request=request,
+    )
+    return 502, {"error": "radio_unavailable"}
 
 
 @dashboard_radio_router.post(
     "/radio/skip",
-    response={200: ActionStatusResponse, **_STUB_RESPONSES},
+    response={
+        200: RadioSkipResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+    },
     auth=DashboardJWTBearer(),
-    summary="Admin skip current AMC Radio track (EP-112, stub)",
+    summary="Admin skip current AMC Radio track (EP-112)",
 )
 async def radio_skip(request):
-    _, err = require_admin(getattr(request, "auth", None))
-    if err:
+    user, err = require_admin(getattr(request, "auth", None))
+    if err or user is None:
         return err
-    return 501, {"error": "not_implemented", "endpoint": "EP-112"}
+    player = user.player
+    assert player is not None
+    character = await resolve_character(player, None)
+
+    base_url, _ = _radio_config()
+    if not base_url:
+        await record_audit(
+            player,
+            character,
+            "radio_skip",
+            target_kind="radio",
+            outcome="radio_unavailable",
+            request=request,
+        )
+        return 503, {"error": "radio_unavailable"}
+
+    upstream = await _call_radio_api(
+        "POST", "/api/internal/skip", timeout_s=RADIO_STATUS_TIMEOUT_S + 2.0
+    )
+    if upstream is None or upstream[0] != 200:
+        await record_audit(
+            player,
+            character,
+            "radio_skip",
+            target_kind="radio",
+            outcome="error",
+            request=request,
+        )
+        return 502, {"error": "radio_unavailable"}
+
+    clear_radio_cache()
+    await record_audit(
+        player,
+        character,
+        "radio_skip",
+        target_kind="radio",
+        outcome="ok",
+        request=request,
+    )
+    return 200, {"status": "skipped"}
 
 
 @dashboard_radio_router.post(
     "/radio/queue-trending",
-    response={200: ActionStatusResponse, **_STUB_RESPONSES},
+    response={
+        200: RadioRequestResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+    },
     auth=DashboardJWTBearer(),
-    summary="Admin queue trending tracks on AMC Radio (EP-113, stub)",
+    summary="Admin queue trending tracks on AMC Radio (EP-113)",
 )
 async def radio_queue_trending(request):
-    _, err = require_admin(getattr(request, "auth", None))
-    if err:
+    user, err = require_admin(getattr(request, "auth", None))
+    if err or user is None:
         return err
-    return 501, {"error": "not_implemented", "endpoint": "EP-113"}
+    player = user.player
+    assert player is not None
+    character = await resolve_character(player, None)
+
+    base_url, _ = _radio_config()
+    if not base_url:
+        await record_audit(
+            player,
+            character,
+            "radio_queue_trending",
+            target_kind="radio",
+            outcome="radio_unavailable",
+            request=request,
+        )
+        return 503, {"error": "radio_unavailable"}
+
+    upstream = await _call_radio_api(
+        "POST", "/api/internal/queue-trending", timeout_s=RADIO_ACTION_TIMEOUT_S
+    )
+    if upstream is None:
+        await record_audit(
+            player,
+            character,
+            "radio_queue_trending",
+            target_kind="radio",
+            outcome="error",
+            request=request,
+        )
+        return 502, {"error": "radio_unavailable"}
+
+    status_code, data = upstream
+    if status_code == 200:
+        title = data.get("title")
+        clear_radio_cache()
+        await record_audit(
+            player,
+            character,
+            "radio_queue_trending",
+            target_kind="radio",
+            target_id=str(title or "")[:128],
+            outcome="ok",
+            detail={"title": title},
+            request=request,
+        )
+        return 200, {"status": "queued", "title": title}
+
+    if status_code == 400:
+        err_msg = str(data.get("error") or "queue_trending_failed")
+        await record_audit(
+            player,
+            character,
+            "radio_queue_trending",
+            target_kind="radio",
+            outcome="rejected",
+            detail={"error": err_msg},
+            request=request,
+        )
+        return 400, {"error": err_msg}
+
+    await record_audit(
+        player,
+        character,
+        "radio_queue_trending",
+        target_kind="radio",
+        outcome="error",
+        detail={"status_code": status_code},
+        request=request,
+    )
+    return 502, {"error": "radio_unavailable"}

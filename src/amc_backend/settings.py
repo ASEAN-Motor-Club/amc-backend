@@ -623,3 +623,7 @@ HOUSING_MARKET_PLAYER_FACTOR_MAX = float(os.environ.get("HOUSING_MARKET_PLAYER_F
 HOUSING_MARKET_RENT_HEALTH_MIN = float(os.environ.get("HOUSING_MARKET_RENT_HEALTH_MIN", "0.5"))
 HOUSING_MARKET_RENT_HEALTH_MAX = float(os.environ.get("HOUSING_MARKET_RENT_HEALTH_MAX", "1.5"))
 HOUSING_MARKET_CACHE_SECONDS = int(os.environ.get("HOUSING_MARKET_CACHE_SECONDS", "3600"))
+
+# AMC Radio internal bridge (amc-peripheral radio API over Tailscale)
+RADIO_API_URL = os.environ.get("RADIO_API_URL", "")
+RADIO_INTERNAL_TOKEN = os.environ.get("RADIO_INTERNAL_TOKEN", "")

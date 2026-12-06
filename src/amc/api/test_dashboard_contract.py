@@ -66,28 +66,13 @@ STUB_ENDPOINTS: list[tuple[Any, str, str, str, str]] = [
     (dashboard_power_routes.dashboard_power_router, "get", "/power/setup", "EP-44", "member"),
     (dashboard_power_routes.dashboard_power_router, "get", "/power/recommend", "EP-45", "member"),
     (dashboard_power_routes.dashboard_power_router, "get", "/power/version", "EP-46", "member"),
-    # dashboard_rescue_routes (9)
-    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/character/police-duty", "EP-63", "member"),
-    (dashboard_rescue_routes.dashboard_rescue_router, "get", "/rescue/board", "EP-69", "member"),
-    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/rescue", "EP-70", "member"),
-    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/rescue/1/respond", "EP-71", "member"),
-    (dashboard_rescue_routes.dashboard_rescue_router, "get", "/police", "EP-74", "police_or_admin"),
-    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/character/rp-mode", "EP-62", "member"),
-    (dashboard_rescue_routes.dashboard_rescue_router, "get", "/assistance/status", "EP-114", "member"),
-    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/assistance/refuel", "EP-115", "member"),
-    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/assistance/repair", "EP-116", "member"),
     # dashboard_social_routes (3)
     (dashboard_social_routes.dashboard_social_router, "get", "/criminals", "EP-41", "member"),
     (dashboard_social_routes.dashboard_social_router, "post", "/social/thank", "EP-72", "member"),
     (dashboard_social_routes.dashboard_social_router, "get", "/social/thanks", "EP-73", "member"),
     # dashboard_travel_routes (1)
     (dashboard_travel_routes.dashboard_travel_router, "post", "/teleport", "EP-75", "member"),
-    # dashboard_events_routes (7)
-    (dashboard_events_routes.dashboard_events_router, "get", "/events", "EP-79", "member"),
-    (dashboard_events_routes.dashboard_events_router, "get", "/events/1", "EP-80", "member"),
-    (dashboard_events_routes.dashboard_events_router, "get", "/events/1/results", "EP-81", "member"),
-    (dashboard_events_routes.dashboard_events_router, "post", "/events/1/legality", "EP-82", "event_staff"),
-    (dashboard_events_routes.dashboard_events_router, "get", "/events/1/standings", "EP-102", "member"),
+    # dashboard_events_routes (2 remaining stubs: control + stream)
     (dashboard_events_routes.dashboard_events_router, "post", "/events/1/control/setup", "EP-103", "event_staff"),
     (dashboard_events_routes.dashboard_events_router, "get", "/stream", "EP-104", "member"),
     # dashboard_settings_routes (6)
@@ -97,26 +82,6 @@ STUB_ENDPOINTS: list[tuple[Any, str, str, str, str]] = [
     (dashboard_settings_routes.dashboard_settings_router, "get", "/deliveries/summary", "EP-19", "member"),
     (dashboard_settings_routes.dashboard_settings_router, "post", "/character/rename", "EP-60", "member"),
     (dashboard_settings_routes.dashboard_settings_router, "get", "/player", "EP-76", "member"),
-    # dashboard_money_routes (8)
-    (dashboard_money_routes.dashboard_money_router, "get", "/loans", "EP-10", "member"),
-    (dashboard_money_routes.dashboard_money_router, "post", "/bank/preview", "EP-50", "member"),
-    (dashboard_money_routes.dashboard_money_router, "post", "/bank/donate", "EP-52", "member"),
-    (dashboard_money_routes.dashboard_money_router, "post", "/bank/loan", "EP-53", "member"),
-    (dashboard_money_routes.dashboard_money_router, "post", "/bank/burn", "EP-54", "member"),
-    (dashboard_money_routes.dashboard_money_router, "patch", "/character/saving-rate", "EP-55", "member"),
-    (dashboard_money_routes.dashboard_money_router, "patch", "/character/repayment-rate", "EP-56", "member"),
-    (dashboard_money_routes.dashboard_money_router, "post", "/vouchers/redeem", "EP-58", "member"),
-    # dashboard_gov_routes (4)
-    (dashboard_gov_routes.dashboard_gov_router, "post", "/character/ubi", "EP-57", "member"),
-    (dashboard_gov_routes.dashboard_gov_router, "post", "/gov/activate", "EP-59", "member"),
-    (dashboard_gov_routes.dashboard_gov_router, "get", "/gov/overview", "EP-108", "member"),
-    (dashboard_gov_routes.dashboard_gov_router, "get", "/gov/treasury", "EP-109", "member"),
-    # dashboard_radio_routes (5)
-    (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/request", "EP-77", "member"),
-    (dashboard_radio_routes.dashboard_radio_router, "get", "/radio", "EP-110", "member"),
-    (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/vote", "EP-111", "member"),
-    (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/skip", "EP-112", "admin"),
-    (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/queue-trending", "EP-113", "admin"),
     # dashboard_admin_routes (17)
     (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/summary", "EP-85", "admin"),
     (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players", "EP-86", "admin"),
@@ -198,6 +163,42 @@ async def _call(client: TestAsyncClient, method: str, path: str, headers: dict |
 IMPLEMENTED_ENDPOINTS: list[tuple[Any, str, str]] = [
     (dashboard_settings_routes.dashboard_settings_router, "get", "/settings"),
     (dashboard_settings_routes.dashboard_settings_router, "patch", "/settings/language"),
+    # Wave 1A Money
+    (dashboard_money_routes.dashboard_money_router, "get", "/loans"),
+    (dashboard_money_routes.dashboard_money_router, "post", "/bank/preview"),
+    (dashboard_money_routes.dashboard_money_router, "post", "/bank/donate"),
+    (dashboard_money_routes.dashboard_money_router, "post", "/bank/loan"),
+    (dashboard_money_routes.dashboard_money_router, "post", "/bank/burn"),
+    (dashboard_money_routes.dashboard_money_router, "patch", "/character/saving-rate"),
+    (dashboard_money_routes.dashboard_money_router, "patch", "/character/repayment-rate"),
+    (dashboard_money_routes.dashboard_money_router, "post", "/vouchers/redeem"),
+    # Wave 1B Gov / UBI / Treasury
+    (dashboard_gov_routes.dashboard_gov_router, "post", "/character/ubi"),
+    (dashboard_gov_routes.dashboard_gov_router, "post", "/gov/activate"),
+    (dashboard_gov_routes.dashboard_gov_router, "get", "/gov/overview"),
+    (dashboard_gov_routes.dashboard_gov_router, "get", "/gov/treasury"),
+    # Wave 1C Events
+    (dashboard_events_routes.dashboard_events_router, "get", "/events"),
+    (dashboard_events_routes.dashboard_events_router, "get", "/events/{event_id}"),
+    (dashboard_events_routes.dashboard_events_router, "get", "/events/{event_id}/results"),
+    (dashboard_events_routes.dashboard_events_router, "post", "/events/{event_id}/legality"),
+    (dashboard_events_routes.dashboard_events_router, "get", "/events/{event_id}/standings"),
+    # Wave 1D Radio
+    (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/request"),
+    (dashboard_radio_routes.dashboard_radio_router, "get", "/radio"),
+    (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/vote"),
+    (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/skip"),
+    (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/queue-trending"),
+    # Wave 1E Road Assistance & Police
+    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/character/police-duty"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "get", "/rescue/board"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/rescue"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/rescue/{rescue_id}/respond"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "get", "/police"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/character/rp-mode"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "get", "/assistance/status"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/assistance/refuel"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/assistance/repair"),
 ]
 
 

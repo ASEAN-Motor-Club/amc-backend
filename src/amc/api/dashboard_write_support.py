@@ -17,12 +17,14 @@ import hmac
 import json
 import logging
 import time
+import uuid
 from typing import Any
 
 import aiohttp
 import redis.asyncio as aioredis
 from asgiref.sync import sync_to_async
 from django.conf import settings
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -258,6 +260,18 @@ async def complete_idempotency(
     row.response_body = stored_body
 
 
+async def release_idempotency(row: DashboardIdempotencyKey | None) -> None:
+    """Delete an incomplete (``response_code=0``) idempotency claim on unexpected errors."""
+    if row is None:
+        return
+    try:
+        await DashboardIdempotencyKey.objects.filter(
+            pk=row.pk, response_code=0
+        ).adelete()
+    except Exception:
+        logger.warning("Failed releasing idempotency claim pk=%s", row.pk, exc_info=True)
+
+
 def _confirm_signature(encoded_payload: str) -> str:
     secret = settings.SECRET_KEY
     if not secret:
@@ -284,10 +298,50 @@ def sign_confirm_token(
         "a": str(action),
         "n": int(amount),
         "exp": time.time() + ttl_s,
+        "jti": uuid.uuid4().hex[:16],
     }
     raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     encoded = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
     return f"{encoded}.{_confirm_signature(encoded)}"
+
+
+def _decode_confirm_token(
+    token: str | None,
+    player_id: int,
+    character_guid: str | None,
+    action: str,
+    amount: int,
+) -> dict[str, Any] | None:
+    if not token or not isinstance(token, str) or "." not in token:
+        return None
+    encoded, sig = token.rsplit(".", 1)
+    if not encoded or not sig:
+        return None
+    try:
+        expected_sig = _confirm_signature(encoded)
+        if not hmac.compare_digest(sig, expected_sig):
+            return None
+        padded = encoded + "=" * (-len(encoded) % 4)
+        data = json.loads(
+            base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+        )
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    try:
+        if float(data["exp"]) < time.time():
+            return None
+        if not (
+            int(data["p"]) == int(player_id)
+            and str(data["g"]) == str(character_guid or "")
+            and str(data["a"]) == str(action)
+            and int(data["n"]) == int(amount)
+        ):
+            return None
+        return data
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def verify_confirm_token(
@@ -298,34 +352,29 @@ def verify_confirm_token(
     amount: int,
 ) -> bool:
     """Verify an HMAC-SHA256 confirmation token against expected context and expiry."""
-    if not token or not isinstance(token, str) or "." not in token:
+    return _decode_confirm_token(token, player_id, character_guid, action, amount) is not None
+
+
+async def consume_confirm_token(
+    token: str | None,
+    player_id: int,
+    character_guid: str | None,
+    action: str,
+    amount: int,
+) -> bool:
+    """Verify and atomically mark a single-use confirmation token as consumed."""
+    data = _decode_confirm_token(token, player_id, character_guid, action, amount)
+    if data is None:
         return False
-    encoded, sig = token.rsplit(".", 1)
-    if not encoded or not sig:
+    jti = str(data.get("jti") or "")
+    if not jti:
         return False
+    remaining = max(1, int(float(data["exp"]) - time.time()) + 10)
     try:
-        expected_sig = _confirm_signature(encoded)
-        if not hmac.compare_digest(sig, expected_sig):
-            return False
-        padded = encoded + "=" * (-len(encoded) % 4)
-        data = json.loads(
-            base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
-        )
+        return bool(await cache.aadd(f"dash:confirm:used:{jti}", 1, timeout=remaining))
     except Exception:
-        return False
-    if not isinstance(data, dict):
-        return False
-    try:
-        if float(data["exp"]) < time.time():
-            return False
-        return (
-            int(data["p"]) == int(player_id)
-            and str(data["g"]) == str(character_guid or "")
-            and str(data["a"]) == str(action)
-            and int(data["n"]) == int(amount)
-        )
-    except (KeyError, TypeError, ValueError):
-        return False
+        # Fallback if a cache backend lacks async aadd
+        return bool(cache.add(f"dash:confirm:used:{jti}", 1, timeout=remaining))
 
 
 async def check_rate_limit(
