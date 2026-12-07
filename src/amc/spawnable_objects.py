@@ -36,6 +36,22 @@ class SpawnableObject:
     asset_path: str
     description: str
     category: str
+    # Place at the caller's feet instead of at the camera hit point.
+    #
+    # Garage kit is placed where the admin is AIMING, which is what
+    # `/spawn_object` has always done. A drive-up interactable is different:
+    # `ViewLocation` rides with the camera, so it sits ~1 m above the ground
+    # even when the player looks straight ahead, and a pump placed there
+    # visibly floats. Aliases with this flag take the caller's own position
+    # and drop Z by PAWN_GROUND_OFFSET_UNITS, the correction
+    # `/spawn_fuel_pump` already applies.
+    at_pawn: bool = False
+
+
+# The AI pawn's Location is its capsule centre, ~1 m above the ground, and the
+# prop's own origin sits at its base — so a pump placed at Location.Z floats by
+# about this much. Same value `/spawn_fuel_pump` subtracts.
+PAWN_GROUND_OFFSET_UNITS: Final[float] = 90.0
 
 
 GarageProps: Final[str] = "/Game/Models/PolygonStreetRacer/Meshes/Props"
@@ -46,6 +62,15 @@ CAT_PARTS: Final[str] = "Car parts & fluids"
 CAT_STRUCTURE: Final[str] = "Garage structure"
 CAT_SHELVING: Final[str] = "Shelving"
 CAT_INTERACTIVE: Final[str] = "Interactive"
+
+#: Vanilla water dispenser: MTFuelPump with a single Water slot and the same
+#: GasStation_FuelPump drive-up interaction a fuel pump uses. It renders the
+#: hydrant mesh, so it is the only refill point a fire engine's tank accepts.
+#: Also the asset behind the admin `/spawn_hydrant` command, so both paths
+#: point at one string.
+WATER_PUMP_ASSET_PATH: Final[str] = (
+    "/Game/Objects/Fire/WaterPump_01.WaterPump_01_C"
+)
 
 SPAWNABLE_OBJECT_CATEGORIES: Final[list[str]] = [
     CAT_EQUIPMENT,
@@ -296,6 +321,23 @@ SPAWNABLE_OBJECTS: Final[dict[str, SpawnableObject]] = {
             "/Game/Objects/Fuel/FuelPump_01A.FuelPump_01A_C",
             "Fuel pump (interactive BP)",
             CAT_INTERACTIVE,
+        ),
+        # Vanilla water pump: hydrant + pump housing meshes with a single
+        # MTFuelPump slot (FuelType=Water) and a GasStation_FuelPump
+        # interactable, i.e. the drive-up refill point a fire engine fills at.
+        SpawnableObject(
+            "water_pump",
+            WATER_PUMP_ASSET_PATH,
+            "Water pump / fire hydrant (refills fire engine water)",
+            CAT_INTERACTIVE,
+            at_pawn=True,
+        ),
+        SpawnableObject(
+            "hydrant",
+            WATER_PUMP_ASSET_PATH,
+            "Water pump / fire hydrant (short alias of water_pump)",
+            CAT_INTERACTIVE,
+            at_pawn=True,
         ),
         SpawnableObject(
             "ev_charger",
