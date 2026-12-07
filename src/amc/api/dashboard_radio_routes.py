@@ -91,6 +91,70 @@ class RadioUserRequestsResponse(Schema):
     requests: list[RadioUserRequestOut] = []
 
 
+class RadioPlaylistSummaryOut(Schema):
+    id: int
+    discord_id: str | None = None
+    name: str
+    song_count: int = 0
+    created_at: str | None = None
+
+
+class RadioPlaylistsListResponse(Schema):
+    online: bool = False
+    my_playlists: list[RadioPlaylistSummaryOut] = []
+    community_playlists: list[RadioPlaylistSummaryOut] = []
+    play_cap: int = 10
+
+
+class RadioPlaylistSongOut(Schema):
+    id: int
+    playlist_id: int
+    song_query: str
+    song_title: str
+    position: int
+    added_at: str | None = None
+
+
+class RadioPlaylistDetailResponse(Schema):
+    playlist: RadioPlaylistSummaryOut
+    songs: list[RadioPlaylistSongOut] = []
+    is_owner: bool = False
+    play_cap: int = 10
+
+
+class RadioPlaylistNameIn(Schema):
+    name: str = ""
+
+
+class RadioPlaylistSongIn(Schema):
+    query: str = ""
+    title: str | None = None
+
+
+class RadioPlaylistReorderIn(Schema):
+    song_id: int
+    direction: str = "up"
+
+
+class RadioPlaylistPlayIn(Schema):
+    character_guid: str | None = None
+
+
+class RadioPlaylistPlayResponse(Schema):
+    ok: bool = True
+    playlist: str
+    total: int
+    queued: int
+
+
+class RadioPlaylistMutationResponse(Schema):
+    ok: bool = True
+    playlist: RadioPlaylistSummaryOut | None = None
+    song: RadioPlaylistSongOut | None = None
+    songs: list[RadioPlaylistSongOut] | None = None
+    removed: int | None = None
+
+
 class RadioQueuedSongOut(Schema):
     position: int = 1
     song_title: str
@@ -730,3 +794,337 @@ async def radio_queue_trending(request):
         request=request,
     )
     return 502, {"error": "radio_unavailable"}
+
+
+def _player_discord_id(player: Any) -> str:
+    return str(player.discord_user_id or player.unique_id)
+
+
+async def _forward_playlist_call(
+    method: str,
+    path: str,
+    *,
+    params: dict[str, str] | None = None,
+    json_body: dict[str, Any] | None = None,
+) -> tuple[int, dict[str, Any]]:
+    base_url, _ = _radio_config()
+    if not base_url:
+        return 503, {"error": "radio_unavailable"}
+    upstream = await _call_radio_api(
+        method,
+        path,
+        params=params,
+        json_body=json_body,
+        timeout_s=RADIO_STATUS_TIMEOUT_S + 2.0,
+    )
+    if upstream is None:
+        return 502, {"error": "radio_unavailable"}
+    status_code, data = upstream
+    if status_code in (200, 201):
+        return status_code, data
+    if status_code in (400, 403, 404, 409):
+        return status_code, {"error": str(data.get("error") or "playlist_error")}
+    return 502, {"error": "radio_unavailable"}
+
+
+@dashboard_radio_router.get(
+    "/radio/playlists",
+    response={200: RadioPlaylistsListResponse, 403: ErrorResponse},
+    auth=DashboardJWTBearer(),
+    summary="List player's playlists and community playlists on AMC Radio",
+)
+async def get_radio_playlists(request):
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "forbidden"}
+    discord_id = _player_discord_id(user.player)
+    status_code, data = await _forward_playlist_call(
+        "GET",
+        "/api/internal/playlists/list",
+        params={"discord_id": discord_id},
+    )
+    if status_code == 200:
+        return 200, {
+            "online": True,
+            "my_playlists": list(data.get("my_playlists") or []),
+            "community_playlists": list(data.get("community_playlists") or []),
+            "play_cap": int(data.get("play_cap") or 10),
+        }
+    return 200, {
+        "online": False,
+        "my_playlists": [],
+        "community_playlists": [],
+        "play_cap": 10,
+    }
+
+
+@dashboard_radio_router.get(
+    "/radio/playlists/{playlist_id}",
+    response={
+        200: RadioPlaylistDetailResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+    },
+    auth=DashboardJWTBearer(),
+    summary="Get a playlist and its ordered tracks",
+)
+async def get_radio_playlist_detail(request, playlist_id: int):
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "forbidden"}
+    discord_id = _player_discord_id(user.player)
+    return await _forward_playlist_call(
+        "GET",
+        f"/api/internal/playlists/{playlist_id}",
+        params={"discord_id": discord_id},
+    )
+
+
+@dashboard_radio_router.post(
+    "/radio/playlists",
+    response={
+        201: RadioPlaylistMutationResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        409: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+    },
+    auth=DashboardJWTBearer(),
+    summary="Create a new AMC Radio playlist",
+)
+async def create_radio_playlist(request, payload: RadioPlaylistNameIn | None = None):
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "forbidden"}
+    name = (payload.name if payload else "").strip()
+    if not name or len(name) > 80:
+        return 400, {"error": "invalid_name"}
+    return await _forward_playlist_call(
+        "POST",
+        "/api/internal/playlists",
+        json_body={"discord_id": _player_discord_id(user.player), "name": name},
+    )
+
+
+@dashboard_radio_router.patch(
+    "/radio/playlists/{playlist_id}",
+    response={
+        200: RadioPlaylistMutationResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+    },
+    auth=DashboardJWTBearer(),
+    summary="Rename an owned AMC Radio playlist",
+)
+async def rename_radio_playlist(
+    request, playlist_id: int, payload: RadioPlaylistNameIn | None = None
+):
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "forbidden"}
+    name = (payload.name if payload else "").strip()
+    if not name or len(name) > 80:
+        return 400, {"error": "invalid_name"}
+    return await _forward_playlist_call(
+        "PATCH",
+        f"/api/internal/playlists/{playlist_id}",
+        json_body={"discord_id": _player_discord_id(user.player), "name": name},
+    )
+
+
+@dashboard_radio_router.delete(
+    "/radio/playlists/{playlist_id}",
+    response={
+        200: RadioPlaylistMutationResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+    },
+    auth=DashboardJWTBearer(),
+    summary="Delete an owned AMC Radio playlist",
+)
+async def delete_radio_playlist(request, playlist_id: int):
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "forbidden"}
+    return await _forward_playlist_call(
+        "DELETE",
+        f"/api/internal/playlists/{playlist_id}",
+        json_body={"discord_id": _player_discord_id(user.player)},
+    )
+
+
+@dashboard_radio_router.post(
+    "/radio/playlists/{playlist_id}/songs",
+    response={
+        201: RadioPlaylistMutationResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+    },
+    auth=DashboardJWTBearer(),
+    summary="Add a song to an owned AMC Radio playlist",
+)
+async def add_radio_playlist_song(
+    request, playlist_id: int, payload: RadioPlaylistSongIn | None = None
+):
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "forbidden"}
+    query = (payload.query if payload else "").strip()
+    title = (payload.title if payload and payload.title else query).strip()
+    if not query or len(query) > MAX_QUERY_LENGTH:
+        return 400, {"error": "invalid_query"}
+    return await _forward_playlist_call(
+        "POST",
+        f"/api/internal/playlists/{playlist_id}/songs",
+        json_body={
+            "discord_id": _player_discord_id(user.player),
+            "query": query,
+            "title": title[:MAX_QUERY_LENGTH],
+        },
+    )
+
+
+@dashboard_radio_router.delete(
+    "/radio/playlists/{playlist_id}/songs/{song_id}",
+    response={
+        200: RadioPlaylistMutationResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+    },
+    auth=DashboardJWTBearer(),
+    summary="Remove a song from an owned AMC Radio playlist",
+)
+async def remove_radio_playlist_song(request, playlist_id: int, song_id: int):
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "forbidden"}
+    return await _forward_playlist_call(
+        "DELETE",
+        f"/api/internal/playlists/{playlist_id}/songs/{song_id}",
+        json_body={"discord_id": _player_discord_id(user.player)},
+    )
+
+
+@dashboard_radio_router.post(
+    "/radio/playlists/{playlist_id}/reorder",
+    response={
+        200: RadioPlaylistMutationResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+    },
+    auth=DashboardJWTBearer(),
+    summary="Reorder a song up or down in an owned AMC Radio playlist",
+)
+async def reorder_radio_playlist_song(
+    request, playlist_id: int, payload: RadioPlaylistReorderIn | None = None
+):
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "forbidden"}
+    if payload is None or payload.direction.strip().lower() not in ("up", "down"):
+        return 400, {"error": "invalid_reorder_params"}
+    return await _forward_playlist_call(
+        "POST",
+        f"/api/internal/playlists/{playlist_id}/reorder",
+        json_body={
+            "discord_id": _player_discord_id(user.player),
+            "song_id": payload.song_id,
+            "direction": payload.direction.strip().lower(),
+        },
+    )
+
+
+@dashboard_radio_router.post(
+    "/radio/playlists/{playlist_id}/clear",
+    response={
+        200: RadioPlaylistMutationResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+    },
+    auth=DashboardJWTBearer(),
+    summary="Clear all songs from an owned AMC Radio playlist",
+)
+async def clear_radio_playlist(request, playlist_id: int):
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "forbidden"}
+    return await _forward_playlist_call(
+        "POST",
+        f"/api/internal/playlists/{playlist_id}/clear",
+        json_body={"discord_id": _player_discord_id(user.player)},
+    )
+
+
+@dashboard_radio_router.post(
+    "/radio/playlists/{playlist_id}/play",
+    response={
+        200: RadioPlaylistPlayResponse,
+        400: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        429: ErrorResponse,
+        502: ErrorResponse,
+        503: ErrorResponse,
+    },
+    auth=DashboardJWTBearer(),
+    summary="Queue tracks from an AMC Radio playlist",
+)
+async def play_radio_playlist(
+    request, playlist_id: int, payload: RadioPlaylistPlayIn | None = None
+):
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "forbidden"}
+    player = user.player
+    assert player is not None
+    character = await resolve_character(player, payload.character_guid if payload else None)
+    if character is None:
+        return 404, {"error": "character_not_found"}
+
+    if await check_rate_limit("radio_playlist_play", player.pk, 3, 60):
+        return 429, {"error": "rate_limited"}
+
+    status_code, data = await _forward_playlist_call(
+        "POST",
+        f"/api/internal/playlists/{playlist_id}/play",
+        json_body={
+            "requester": character.name,
+            "discord_id": _player_discord_id(player),
+        },
+    )
+    if status_code == 200:
+        clear_radio_cache()
+        await record_audit(
+            player,
+            character,
+            "radio_playlist_play",
+            target_kind="radio",
+            target_id=str(playlist_id),
+            outcome="ok",
+            detail={"playlist": data.get("playlist"), "queued": data.get("queued")},
+            request=request,
+        )
+    return status_code, data

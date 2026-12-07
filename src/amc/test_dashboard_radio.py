@@ -56,6 +56,19 @@ class FakeRadioApp:
         app.router.add_post("/api/internal/dislike", self._dislike)
         app.router.add_post("/api/internal/skip", self._skip)
         app.router.add_post("/api/internal/queue-trending", self._trending)
+        app.router.add_get("/api/internal/playlists/list", self._playlists_list)
+        app.router.add_get("/api/internal/playlists/{playlist_id}", self._playlist_detail)
+        app.router.add_post("/api/internal/playlists", self._playlist_create)
+        app.router.add_patch("/api/internal/playlists/{playlist_id}", self._playlist_rename)
+        app.router.add_delete("/api/internal/playlists/{playlist_id}", self._playlist_delete)
+        app.router.add_post("/api/internal/playlists/{playlist_id}/songs", self._playlist_add_song)
+        app.router.add_delete(
+            "/api/internal/playlists/{playlist_id}/songs/{song_id}",
+            self._playlist_remove_song,
+        )
+        app.router.add_post("/api/internal/playlists/{playlist_id}/reorder", self._playlist_reorder)
+        app.router.add_post("/api/internal/playlists/{playlist_id}/clear", self._playlist_clear)
+        app.router.add_post("/api/internal/playlists/{playlist_id}/play", self._playlist_play)
         self._runner = web.AppRunner(app)
         await self._runner.setup()
         site = web.TCPSite(self._runner, "127.0.0.1", 0)
@@ -159,6 +172,127 @@ class FakeRadioApp:
             return web.json_response({"error": "unauthorized"}, status=401)
         self.trending_calls += 1
         return web.json_response({"ok": True, "title": "Nightcall - Kavinsky"})
+
+    async def _playlists_list(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        return web.json_response({
+            "my_playlists": [
+                {
+                    "id": 1,
+                    "discord_id": request.query.get("discord_id"),
+                    "name": "night drive",
+                    "song_count": 2,
+                    "created_at": "2026-12-07T08:00:00+00:00",
+                }
+            ],
+            "community_playlists": [
+                {
+                    "id": 2,
+                    "discord_id": "999999",
+                    "name": "touge classics",
+                    "song_count": 5,
+                    "created_at": "2026-12-06T08:00:00+00:00",
+                }
+            ],
+            "play_cap": 10,
+        })
+
+    async def _playlist_detail(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        pid = int(request.match_info["playlist_id"])
+        return web.json_response({
+            "playlist": {
+                "id": pid,
+                "discord_id": request.query.get("discord_id"),
+                "name": "night drive",
+                "song_count": 1,
+                "created_at": "2026-12-07T08:00:00+00:00",
+            },
+            "songs": [
+                {
+                    "id": 11,
+                    "playlist_id": pid,
+                    "song_query": "Nightcall",
+                    "song_title": "Kavinsky - Nightcall",
+                    "position": 1,
+                    "added_at": "2026-12-07T08:05:00+00:00",
+                }
+            ],
+            "is_owner": True,
+            "play_cap": 10,
+        })
+
+    async def _playlist_create(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        body = await request.json()
+        return web.json_response(
+            {
+                "ok": True,
+                "playlist": {
+                    "id": 3,
+                    "discord_id": body["discord_id"],
+                    "name": body["name"].lower(),
+                    "song_count": 0,
+                },
+            },
+            status=201,
+        )
+
+    async def _playlist_rename(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        body = await request.json()
+        return web.json_response({
+            "ok": True,
+            "playlist": {
+                "id": int(request.match_info["playlist_id"]),
+                "discord_id": body["discord_id"],
+                "name": body["name"].lower(),
+                "song_count": 1,
+            },
+        })
+
+    async def _playlist_delete(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        return web.json_response({"ok": True})
+
+    async def _playlist_add_song(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        body = await request.json()
+        pid = int(request.match_info["playlist_id"])
+        song = {
+            "id": 12,
+            "playlist_id": pid,
+            "song_query": body["query"],
+            "song_title": body["title"],
+            "position": 2,
+        }
+        return web.json_response({"ok": True, "song": song, "songs": [song]}, status=201)
+
+    async def _playlist_remove_song(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        return web.json_response({"ok": True, "songs": []})
+
+    async def _playlist_reorder(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        return web.json_response({"ok": True, "songs": []})
+
+    async def _playlist_clear(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        return web.json_response({"ok": True, "removed": 1, "songs": []})
+
+    async def _playlist_play(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        return web.json_response({"ok": True, "playlist": "night drive", "total": 2, "queued": 2})
 
 
 @asynccontextmanager
@@ -649,4 +783,59 @@ async def test_get_my_radio_requests_upstream_and_player_scoped_fallback():
             await SongRequestLog.objects.filter(character__player=player).adelete()
         if other is not None:
             await SongRequestLog.objects.filter(character__player=other).adelete()
+        await fixtures.cleanup()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_radio_playlists_crud_and_play():
+    fixtures = DashboardFixtures()
+    player = None
+    try:
+        player = await fixtures.make_member(character_names=["Takumi"])
+        headers = _headers(signed_token(player, member=True))
+
+        async with fake_radio():
+            with _client() as client:
+                list_resp = await cast(Any, client.get("/radio/playlists", headers=headers))
+                assert list_resp.status_code == 200
+                list_body = list_resp.json()
+                assert list_body["online"] is True
+                assert len(list_body["my_playlists"]) == 1
+                assert len(list_body["community_playlists"]) == 1
+
+                detail_resp = await cast(Any, client.get("/radio/playlists/1", headers=headers))
+                assert detail_resp.status_code == 200
+                assert detail_resp.json()["songs"][0]["song_title"] == "Kavinsky - Nightcall"
+
+                create_resp = await cast(
+                    Any,
+                    client.post("/radio/playlists", headers=headers, json={"name": "Drift Mix"}),
+                )
+                assert create_resp.status_code == 201
+                assert create_resp.json()["playlist"]["name"] == "drift mix"
+
+                add_resp = await cast(
+                    Any,
+                    client.post(
+                        "/radio/playlists/1/songs",
+                        headers=headers,
+                        json={"query": "Deja Vu", "title": "Initial D - Deja Vu"},
+                    ),
+                )
+                assert add_resp.status_code == 201
+                assert add_resp.json()["song"]["song_title"] == "Initial D - Deja Vu"
+
+                play_resp = await cast(
+                    Any,
+                    client.post("/radio/playlists/1/play", headers=headers, json={}),
+                )
+                assert play_resp.status_code == 200
+                assert play_resp.json() == {
+                    "ok": True,
+                    "playlist": "night drive",
+                    "total": 2,
+                    "queued": 2,
+                }
+    finally:
         await fixtures.cleanup()
