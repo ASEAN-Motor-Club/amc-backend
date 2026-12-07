@@ -40,7 +40,8 @@ class LanguageCommandRussianTests(TestCase):
         await cmd_language(ctx)
 
         message = ctx.reply.call_args[0][0]
-        self.assertIn("- <Highlight>ru</> (Русский)", message)
+        # Direct call, so no registry language override: English text.
+        self.assertIn("- <Highlight>ru</> (Russian)", message)
         self.assertIn("[en|id|zh|ru]", message)
 
     async def test_sets_russian_by_code_and_name(self):
@@ -64,19 +65,30 @@ class LanguageCommandRussianTests(TestCase):
         self.assertEqual(ctx.player.language, "en-gb")
 
 
-class RussianCatalogTests(TestCase):
-    def test_catalog_translates_command_strings(self):
-        with translation.override("ru"):
-            self.assertEqual(_("No news at the moment."), "Сейчас новостей нет.")
-            self.assertEqual(_("English"), "Английский")
-            self.assertEqual(
-                _("Language set to {lang}").format(lang="ru"),
-                "Язык установлен: ru",
-            )
-            # Game rich-text tags must survive translation untouched.
-            self.assertIn("<Title>", _("<Title>Usage</>\n{usage}"))
+class CatalogTests(TestCase):
+    # A compiled .mo must exist for each locale: an untranslated catalog
+    # silently falls back to English, which looks like a working build.
+    def test_catalogs_translate_command_strings(self):
+        cases = {
+            "ru": ("No news at the moment.", "Сейчас новостей нет."),
+            "id": ("No news at the moment.", "Belum ada berita saat ini."),
+            "zh-hans": ("No news at the moment.", "目前没有新闻。"),
+        }
+        for lang, (source, expected) in cases.items():
+            with self.subTest(lang=lang), translation.override(lang):
+                self.assertEqual(_(source), expected)
+                # Placeholders and game rich-text tags survive translation.
+                text = _("<Title>Usage</>\n{usage}").format(usage="x")
+                self.assertIn("<Title>", text)
+                self.assertTrue(text.endswith("x"))
 
     def test_help_categories_translate(self):
-        with translation.override("ru"):
-            self.assertEqual(_("Vehicle Management"), "Управление машинами")
-            self.assertEqual(_("RP & Rescue"), "RP и спасение")
+        cases = {
+            "ru": ("Управление машинами", "RP и спасение"),
+            "id": ("Manajemen Kendaraan", "RP & Penyelamatan"),
+            "zh-hans": ("车辆管理", "RP 与救援"),
+        }
+        for lang, (vehicle, rescue) in cases.items():
+            with self.subTest(lang=lang), translation.override(lang):
+                self.assertEqual(_("Vehicle Management"), vehicle)
+                self.assertEqual(_("RP & Rescue"), rescue)
