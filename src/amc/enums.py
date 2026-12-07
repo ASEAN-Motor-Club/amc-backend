@@ -1437,4 +1437,26 @@ class VehiclePartSlot(enum.Enum):
     Attachment18 = 235
     Attachment19 = 236
     AttachmentMax = 237
-    EMTVehiclePartSlot_MAX = 238
+    # 0.7.20 grew the tail past AttachmentMax. Verified against live parts on
+    # prod/staging: horns report slot 238, the Duro gooseneck reports 239, and
+    # the reverse beeper reports 240. The old table ended at the MAX sentinel
+    # (238), so 239/240 raised ValueError and surfaced to players as the
+    # "<n> is not a valid VehiclePartSlot" error dialog.
+    Horn = 238
+    TrailerHitch_02 = 239
+    BackupBeeper = 240
+    EMTVehiclePartSlot_MAX = 241
+
+
+def slot_display_name(slot_value) -> str:
+    """Human-readable name for a vehicle part slot value.
+
+    Never raises: a slot the enum does not know (a newer game build, a modded
+    slot) degrades to "Slot <n>" instead of taking down the whole command.
+    Commands format part lists for players, so a stale enum member must not
+    turn into an error dialog.
+    """
+    try:
+        return VehiclePartSlot(int(slot_value)).name
+    except (ValueError, TypeError):
+        return f"Slot {slot_value}"
