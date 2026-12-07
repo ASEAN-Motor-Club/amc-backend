@@ -363,7 +363,7 @@ NAMER_LLM_MODEL = os.environ.get("NAMER_LLM_MODEL", "openai/gpt-5.6-luna")
 # Empty/absent OPENAI_API_KEY_OPENROUTER disables translation; the feed still
 # renders the original messages.
 CHAT_TRANSLATION_MODEL = os.environ.get(
-    "CHAT_TRANSLATION_MODEL", "openai/gpt-5.6-luna"
+    "CHAT_TRANSLATION_MODEL", "google/gemma-4-31b-it"
 )
 # Confidence threshold above which a high-confidence LLM rename auto-applies.
 NAMER_AUTO_CONFIDENCE_THRESHOLD = float(
