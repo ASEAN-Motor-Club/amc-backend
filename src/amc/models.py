@@ -359,6 +359,17 @@ class Character(models.Model):
     # Cached from CharacterLocation — updated by monitor_locations
     last_location = models.PointField(srid=0, dim=3, null=True, blank=True)
     last_vehicle_key = models.CharField(max_length=100, null=True, blank=True)
+    # /display cap: how many vehicles this character may keep as permanent
+    # world displays. Default 1; raise per character in the admin to allow
+    # more (livery artists, event showcases).
+    max_display_vehicles = models.PositiveIntegerField(
+        default=1,
+        help_text=(
+            "Maximum number of vehicles this character may keep marked as "
+            "permanent world displays via /display. Raise per character to "
+            "allow more; 0 blocks /display entirely."
+        ),
+    )
     last_online = models.DateTimeField(null=True, blank=True)
     # Legacy per-character login reward columns, retained for rollback safety.
     # Live streak state is account-level on Player (see above); these are no

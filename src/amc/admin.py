@@ -356,7 +356,14 @@ class PlayerStatusLogInlineAdmin(admin.TabularInline):
 
 @admin.register(Character)
 class CharacterAdmin(admin.ModelAdmin):
-    list_display = ["name", "player__unique_id", "last_login", "total_session_time", "respect"]
+    list_display = [
+        "name",
+        "player__unique_id",
+        "last_login",
+        "total_session_time",
+        "respect",
+        "max_display_vehicles",
+    ]
     list_select_related = ["player"]
     search_fields = ["player__unique_id", "player__discord_user_id", "name", "guid"]
     list_filter = ["crossover_warning_sent_at"]
