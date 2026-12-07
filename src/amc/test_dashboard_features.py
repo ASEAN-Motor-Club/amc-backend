@@ -596,6 +596,70 @@ class DashboardFeatureTests(TestCase):
         )
         return await self._get("/jobs", player)
 
+    def test_jobs_active_includes_active_workers_and_contributors(self):
+        """GET /jobs returns both active_workers in transit and cumulative contributors."""
+        asyncio.run(self._jobs_workers_and_contributors_body())
+
+    async def _jobs_workers_and_contributors_body(self):
+        from amc.models import DeliveryActivityLog
+
+        player_a = await self._member()
+        char_a = await Character.objects.aget(player=player_a, name="Alpha")
+        player_b = await self._member()
+        char_b = await Character.objects.aget(player=player_b, name="Alpha")
+        char_b.name = "Beta"
+        await char_b.asave(update_fields=["name"])
+
+        now = timezone.now()
+        job = await self.fixtures.add_job(
+            name="Crude Oil Delivery",
+            quantity_requested=100,
+            quantity_fulfilled=15,
+            expired_at=now + timedelta(days=1),
+        )
+        await self.fixtures.add_delivery(
+            timestamp=now - timedelta(minutes=20),
+            character=char_a,
+            cargo_key=CargoKey.SmallBox,
+            quantity=10,
+            payment=1000,
+            subsidy=0,
+            job=job,
+        )
+        await self.fixtures.add_delivery(
+            timestamp=now - timedelta(minutes=10),
+            character=char_b,
+            cargo_key=CargoKey.SmallBox,
+            quantity=5,
+            payment=500,
+            subsidy=0,
+            job=job,
+        )
+        log = await DeliveryActivityLog.objects.acreate(
+            timestamp=now - timedelta(minutes=2),
+            kind="accepted",
+            player=player_b,
+            character=char_b,
+            delivery_id=987654,
+            job=job,
+        )
+        try:
+            response = await self._get("/jobs", player_a)
+            self.assertEqual(response.status_code, 200)
+            active = {row["id"]: row for row in response.json()["active"]}
+            row = active[job.id]
+            self.assertEqual(row["active_workers"], ["Beta"])
+            self.assertEqual(row["in_transit_count"], 1)
+            self.assertEqual(
+                row["contributors"],
+                [
+                    {"character_name": "Alpha", "quantity": 10},
+                    {"character_name": "Beta", "quantity": 5},
+                ],
+            )
+        finally:
+            await DeliveryActivityLog.objects.filter(pk=log.pk).adelete()
+
     def test_jobs_history_two_players_share_one_job(self):
         """JOB-U-03 + JOB-I-01: each member sees only their own contributions."""
         mine, theirs = asyncio.run(self._jobs_history_body())
