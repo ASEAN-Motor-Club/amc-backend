@@ -2,7 +2,7 @@ from amc.command_framework import registry, CommandContext
 from amc.models import VehicleDecal
 from amc.mod_server import get_decal, set_decal
 from django.db.models import Q
-from django.utils.translation import gettext_lazy
+from django.utils.translation import gettext as _, gettext_lazy
 
 
 @registry.register(
@@ -16,12 +16,16 @@ async def cmd_decals(ctx: CommandContext):
             async for decal in qs
         ]
     )
-    await ctx.reply(f"""<Title>Your Decals</>
--<Highlight>/apply_decal [name_or_hash]</> to apply an decal
--<Highlight>/save_decal [name_or_hash]</> while in a vehicle to save its decal
-
-<Bold>Your decals:</>
-{decals}""")
+    await ctx.reply(
+        _(
+            "<Title>Your Decals</>\n"
+            "-<Highlight>/apply_decal [name_or_hash]</> to apply a decal\n"
+            "-<Highlight>/save_decal [name_or_hash]</> while in a vehicle to save its decal\n"
+            "\n"
+            "<Bold>Your decals:</>\n"
+            "{decals}"
+        ).format(decals=decals)
+    )
 
 
 @registry.register(
@@ -47,11 +51,15 @@ async def cmd_save_decal(ctx: CommandContext, decal_name: str):
         hash=hash_val,
         vehicle_key=vehicle_key,
     )
-    await ctx.reply(f"""<Title>Decal Saved!</>
-{decal.name} has been saved.
-ID: <Event>{hash_val[:8]}</>
-Apply with: <Highlight>/apply_decal {decal.name}</>
-See all: <Highlight>/decals</>""")
+    await ctx.reply(
+        _(
+            "<Title>Decal Saved!</>\n"
+            "{name} has been saved.\n"
+            "ID: <Event>{decal_id}</>\n"
+            "Apply with: <Highlight>/apply_decal {name}</>\n"
+            "See all: <Highlight>/decals</>"
+        ).format(name=decal.name, decal_id=hash_val[:8])
+    )
 
 
 @registry.register(
@@ -68,6 +76,8 @@ async def cmd_apply_decal(ctx: CommandContext, decal_name: str):
         decals = "\n".join(
             [f"#{d.hash} - {d.name} ({d.vehicle_key})" async for d in qs]
         )
-        await ctx.reply(f"<Title>Decal not found</>\n\n{decals}")
+        await ctx.reply(
+            _("<Title>Decal not found</>\n\n{decals}").format(decals=decals)
+        )
         return
     await set_decal(ctx.http_client_mod, str(ctx.player.unique_id), decal.config)

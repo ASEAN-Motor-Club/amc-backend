@@ -242,7 +242,11 @@ async def cmd_tp_vehicle(ctx: CommandContext):
     else:
         response = await enter_last_vehicle(ctx.http_client_mod, ctx.character.guid)
         if "error" in response:
-            await ctx.reply(_("Could not enter vehicle: ") + response["error"])
+            await ctx.reply(
+                _("Could not enter vehicle: {error}").format(
+                    error=response["error"]
+                )
+            )
 
 
 @registry.register(
@@ -745,6 +749,12 @@ async def cmd_tp2marker(ctx: CommandContext, verification_code: str = ""):
         return
 
     await ctx.announce(
-        f"{ctx.character.name} teleported {km:.1f} km to their map marker "
-        f"({'on foot' if is_on_foot else 'by vehicle'}) for {cost:,}"
+        _(
+            "{name} teleported {km:.1f} km to their map marker ({mode}) for {cost:,}"
+        ).format(
+            name=ctx.character.name,
+            km=km,
+            mode=_("on foot") if is_on_foot else _("by vehicle"),
+            cost=cost,
+        )
     )

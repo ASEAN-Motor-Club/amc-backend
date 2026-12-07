@@ -333,7 +333,7 @@ async def cmd_remove_garage(ctx: CommandContext):
         return garage.config.get("Location")
 
     await _remove_nearby_tagged(
-        ctx, Garage.objects.all(), garage_loc, noun="Garage"
+        ctx, Garage.objects.all(), garage_loc, noun=_("Garage")
     )
 
 
@@ -393,7 +393,7 @@ async def cmd_remove_fuel_pump(ctx: CommandContext):
         ctx,
         WorldObject.objects.filter(asset_path=FUEL_PUMP_ASSET_PATH),
         pump_loc,
-        noun="Fuel Pump",
+        noun=_("Fuel Pump"),
     )
 
 
@@ -661,7 +661,9 @@ async def cmd_bill(ctx: CommandContext, target_player_name: str):
         )
     )
     await ctx.announce(
-        f"{target_character.name} has been billed {amount:,} for public service."
+        _("{name} has been billed {amount:,} for public service.").format(
+            name=target_character.name, amount=amount
+        )
     )
 
 
@@ -1297,7 +1299,9 @@ async def cmd_force_rename(ctx: CommandContext, target_player_name: str, new_nam
         ).format(new=clean_name, old=target_player_name)
     )
     await ctx.announce(
-        f"{ctx.character.name} force-renamed {target_player_name} to {clean_name}."
+        _("{admin} force-renamed {player} to {name}.").format(
+            admin=ctx.character.name, player=target_player_name, name=clean_name
+        )
     )
 
 
@@ -1349,7 +1353,9 @@ async def cmd_clear_forced_name(ctx: CommandContext, target_player_name: str):
         )
     )
     await ctx.announce(
-        f"{ctx.character.name} removed the forced name on {target_player_name}."
+        _("{admin} removed the forced name on {player}.").format(
+            admin=ctx.character.name, player=target_player_name
+        )
     )
 
 
@@ -1473,7 +1479,7 @@ async def cmd_noteleport(ctx: CommandContext, target_player_name: str):
         FULL_BLOCKS if target_character.no_teleport else None,
     )
 
-    state = "locked" if target_character.no_teleport else "unlocked"
+    state = _("locked") if target_character.no_teleport else _("unlocked")
     await ctx.reply(
         _("<Title>No-Teleport {state}</>\n\n{name} is now teleport-{state}.").format(
             state=state, name=target_character.name
