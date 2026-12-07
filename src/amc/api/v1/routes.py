@@ -1,7 +1,9 @@
 from datetime import timedelta
 
 from asgiref.sync import sync_to_async
-from django.db.models import Sum
+from django.core.cache import cache
+from django.db.models import Avg, BigIntegerField, Max, Sum
+from django.db.models.expressions import RawSQL
 from django.utils import timezone
 from ninja import Router
 from ninja.errors import HttpError
@@ -450,11 +452,16 @@ server_router = Router()
 @server_router.get("/status/", response={200: ServerStatusSchema, 204: None})
 async def server_status(request):
     """Current server status (latest sample)."""
+    cache_key = "server_status_latest"
+    cached = await cache.aget(cache_key)
+    if cached is not None:
+        return cached
+
     status = await ServerStatus.objects.order_by("-timestamp").afirst()
     if not status:
         return 204, None
 
-    return {
+    payload = {
         "timestamp": status.timestamp.isoformat(),
         "num_players": status.num_players,
         "fps": status.fps,
@@ -462,27 +469,71 @@ async def server_status(request):
         "fd_total": status.fd_total,
         "fd_max_num": status.fd_max_num,
     }
+    await cache.aset(cache_key, payload, timeout=5)
+    return payload
 
 
 @server_router.get("/status/history/", response=list[ServerStatusSchema])
 async def server_status_history(request, hours: int = 24, limit: int = 288):
     """Server status history (default last 24h, sampled at ~5min intervals = 288)."""
-    cutoff = timezone.now() - timedelta(hours=hours)
-    statuses = ServerStatus.objects.filter(timestamp__gte=cutoff).order_by(
-        "-timestamp"
-    )[:limit]
+    hours = max(1, min(hours, 168))
+    limit = max(1, min(limit, 288))
+    cache_key = f"server_status_history:{hours}:{limit}"
+    cached = await cache.aget(cache_key)
+    if cached is not None:
+        return cached
 
-    return [
-        {
-            "timestamp": s.timestamp.isoformat(),
-            "num_players": s.num_players,
-            "fps": s.fps,
-            "used_memory": s.used_memory,
-            "fd_total": s.fd_total,
-            "fd_max_num": s.fd_max_num,
-        }
-        async for s in statuses
-    ]
+    cutoff = timezone.now() - timedelta(hours=hours)
+    qs = ServerStatus.objects.filter(timestamp__gte=cutoff)
+    has_more = await qs.order_by()[limit : limit + 1].aexists()
+
+    if not has_more:
+        statuses = qs.order_by("-timestamp")[:limit]
+        result = [
+            {
+                "timestamp": s.timestamp.isoformat(),
+                "num_players": s.num_players,
+                "fps": s.fps,
+                "used_memory": s.used_memory,
+                "fd_total": s.fd_total,
+                "fd_max_num": s.fd_max_num,
+            }
+            async for s in statuses
+        ]
+    else:
+        bucket_s = max(60, (hours * 3600) // limit)
+        bucket_expr = RawSQL(
+            "FLOOR(EXTRACT(EPOCH FROM timestamp) / %s)::bigint",
+            (bucket_s,),
+            output_field=BigIntegerField(),
+        )
+        rows = (
+            qs.annotate(bucket=bucket_expr)
+            .values("bucket")
+            .annotate(
+                max_ts=Max("timestamp"),
+                avg_players=Avg("num_players"),
+                avg_fps=Avg("fps"),
+                avg_memory=Avg("used_memory"),
+                max_fd_total=Max("fd_total"),
+                max_fd_max_num=Max("fd_max_num"),
+            )
+            .order_by("-bucket")[:limit]
+        )
+        result = [
+            {
+                "timestamp": row["max_ts"].isoformat(),
+                "num_players": int(round(row["avg_players"])),
+                "fps": int(round(row["avg_fps"])),
+                "used_memory": int(round(row["avg_memory"])),
+                "fd_total": row["max_fd_total"],
+                "fd_max_num": row["max_fd_max_num"],
+            }
+            async for row in rows
+        ]
+
+    await cache.aset(cache_key, result, timeout=30)
+    return result
 
 
 police_router = Router()

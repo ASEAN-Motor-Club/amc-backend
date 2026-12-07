@@ -3094,6 +3094,11 @@ class ServerStatus(models.Model):
         help_text="Highest FD number across motortown processes (FD_SETSIZE limit = 1024)",
     )
 
+    class Meta:
+        indexes = [
+            models.Index(fields=["-timestamp"], name="amc_serverstatus_ts_desc_idx"),
+        ]
+
 
 @final
 class VehicleDecal(models.Model):

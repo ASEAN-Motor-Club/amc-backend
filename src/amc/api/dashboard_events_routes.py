@@ -832,7 +832,11 @@ async def _load_runs_for_scheduled_event(se: ScheduledEvent) -> list[GameEvent]:
     auth=DashboardJWTBearer(),
     summary="List live, upcoming, past events, and championships (EP-79)",
 )
-async def list_events(request, character_guid: str | None = Query(None)):
+async def list_events(
+    request,
+    character_guid: str | None = Query(None),
+    live_only: bool = Query(False),
+):
     user, error = require_member(getattr(request, "auth", None))
     if error or user is None:
         return 403, {"error": error or "not_member"}
@@ -912,6 +916,16 @@ async def list_events(request, character_guid: str | None = Query(None)):
                 ],
             }
         )
+
+    if live_only:
+        return 200, {
+            "live": live,
+            "upcoming": [],
+            "active_scheduled": [],
+            "past_scheduled": [],
+            "past": [],
+            "championships": [],
+        }
 
     upcoming_qs = (
         ScheduledEvent.objects.filter(start_time__gt=now)
