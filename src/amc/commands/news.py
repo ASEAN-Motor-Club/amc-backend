@@ -1,7 +1,7 @@
 import asyncio
 
 from django.utils import timezone
-from django.utils.translation import gettext_lazy
+from django.utils.translation import gettext as _, gettext_lazy
 from amc.command_framework import registry, CommandContext
 from amc.models import NewsItem
 from amc.mod_server import show_popup
@@ -116,7 +116,7 @@ def format_news_popup(news_items, events=(), now=None):
 async def cmd_news(ctx: CommandContext):
     news_items = await NewsItem.aget_active()
     if not news_items:
-        await ctx.reply("No news at the moment.")
+        await ctx.reply(_("No news at the moment."))
         return
     asyncio.create_task(
         show_popup(

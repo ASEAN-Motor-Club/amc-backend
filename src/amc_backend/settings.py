@@ -249,6 +249,7 @@ LANGUAGES = [
     ("en-gb", _("English")),
     ("id", _("Indonesian")),
     ("zh-hans", _("Simplified Chinese")),
+    ("ru", _("Russian")),
 ]
 
 LANGUAGE_CODE = "en-gb"

@@ -4,6 +4,7 @@ from typing import Optional
 
 from django.core.cache import cache
 from django.db.models import Exists, OuterRef
+from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
 from amc.command_framework import CommandContext, registry
@@ -53,7 +54,7 @@ async def cmd_staggered_start(ctx: CommandContext, delay: int | None = None):
 
     if not active_event:
         await ctx.reply(
-            "You are not in an active event. Join it from the Events tab first."
+            _("You are not in an active event. Join it from the Events tab first.")
         )
         return
     await staggered_start(
@@ -90,7 +91,7 @@ async def cmd_auto_grid(ctx: CommandContext, event_id: str | None = None):
 
     if not active_event:
         await ctx.reply(
-            "You are not in an active event. Join it from the Events tab first."
+            _("You are not in an active event. Join it from the Events tab first.")
         )
         return
 
@@ -111,8 +112,9 @@ async def cmd_auto_grid(ctx: CommandContext, event_id: str | None = None):
         await ctx.reply(str(e))
         return
     await ctx.reply(
-        f"[GRID] {placed} of {ranked} classified finishers from "
-        f"#{previous.id} are in this event."
+        _("[GRID] {placed} of {ranked} classified finishers from #{event_id} are in this event.").format(
+            placed=placed, ranked=ranked, event_id=previous.id
+        )
     )
 
 
@@ -133,17 +135,20 @@ async def resolve_grid_order(event_id: str, character=None):
             wanted_id = int(str(event_id).lstrip("#"))
         except ValueError:
             raise ValueError(
-                f"Event id must be a number (e.g. /auto_grid 225), "
-                f"not {event_id!r}"
+                _("Event id must be a number (e.g. /auto_grid 225), not {value}").format(
+                    value=event_id
+                )
             ) from None
         previous = await GameEvent.objects.select_related("race_setup").filter(
             pk=wanted_id
         ).afirst()
         if previous is None:
-            raise ValueError(f"No event #{wanted_id}")
+            raise ValueError(_("No event #{id}").format(id=wanted_id))
         if previous.state != 3:
             # Only a finished event has a final classification to grid by.
-            raise ValueError(f"Event #{wanted_id} is not finished yet")
+            raise ValueError(
+                _("Event #{id} is not finished yet").format(id=wanted_id)
+            )
     rows = [
         row
         async for row in GameEventCharacter.objects.filter(
@@ -154,8 +159,10 @@ async def resolve_grid_order(event_id: str, character=None):
     ]
     if not rows:
         raise ValueError(
-            f"Event #{previous.id} has no classified finishers "
-            f"(every entry was disqualified or did not finish)"
+            _(
+                "Event #{id} has no classified finishers "
+                "(every entry was disqualified or did not finish)"
+            ).format(id=previous.id)
         )
     return [row.character.player.unique_id for row in rows], previous, len(rows)
 
@@ -191,7 +198,7 @@ async def cmd_results(ctx: CommandContext):
         .afirst()
     )
     if not active_event:
-        await ctx.reply("No active events")
+        await ctx.reply(_("No active events"))
         return
     await show_scheduled_event_results_popup(
         ctx.http_client_mod,
@@ -228,23 +235,24 @@ async def cmd_setup_event(ctx: CommandContext, event_id: Optional[int] = None):
                 .afirst()
             )
             if scheduled_event is None:
-                await ctx.reply("No active events right now.")
+                await ctx.reply(_("No active events right now."))
                 return
 
         event_setup = await setup_event(
             ctx.timestamp, ctx.player.unique_id, scheduled_event, ctx.http_client_mod
         )
         if not event_setup:
-            await ctx.reply("There does not seem to be an active event.")
+            await ctx.reply(_("There does not seem to be an active event."))
         else:
             # A silent success reads as "nothing happened" in game: the event
             # only shows up in the Events tab. Name it and say how to get in.
             await ctx.reply(
-                f"Event is up: {scheduled_event.name}. "
-                "Open the Events tab and join it to race."
+                _(
+                    "Event is up: {name}. Open the Events tab and join it to race."
+                ).format(name=scheduled_event.name)
             )
     except Exception as e:
-        await ctx.reply(f"Failed to setup event: {e}")
+        await ctx.reply(_("Failed to setup event: {error}").format(error=e))
         raise e
 
     await BotInvocationLog.objects.acreate(
@@ -270,16 +278,25 @@ async def cmd_events_list(ctx: CommandContext):
     async for event in qs.order_by("start_time"):
         start_txt = format_in_local_tz(event.start_time)
         end_txt = format_in_local_tz(event.end_time)
-        events.append(f"""<Title>{event.name}</>
-Use <Highlight>/setup_event</> to start it
-<Secondary>{start_txt} - {end_txt}</>
-{event.description_in_game or event.description}""")
+        events.append(
+            _(
+                "<Title>{name}</>\n"
+                "Use <Highlight>/setup_event</> to start it\n"
+                "<Secondary>{start} - {end}</>\n"
+                "{description}"
+            ).format(
+                name=event.name,
+                start=start_txt,
+                end=end_txt,
+                description=event.description_in_game or event.description,
+            )
+        )
 
     if not events:
-        await ctx.reply("No active events right now.")
+        await ctx.reply(_("No active events right now."))
         return
 
-    await ctx.reply(f"[EVENTS]\n\n{'\n\n'.join(events)}")
+    await ctx.reply(_("[EVENTS]\n\n{events}").format(events="\n\n".join(events)))
 
 
 @registry.register(
@@ -374,15 +391,17 @@ def _repair_result_message(status, payload) -> str:
         repaired = parts.get("repaired") or 0
         damaged = parts.get("damaged") or 0
         failed = parts.get("failed") or 0
-        message = f"Repaired {repaired} of {damaged} damaged parts."
+        message = _("Repaired {repaired} of {damaged} damaged parts.").format(
+            repaired=repaired, damaged=damaged
+        )
         if failed:
-            message += f" ({failed} part writes failed)"
+            message += _(" ({failed} part writes failed)").format(failed=failed)
         return message
     if status == 409:
-        return "No repair: you are not in a usable vehicle."
+        return _("No repair: you are not in a usable vehicle.")
     if status == 404:
-        return "No repair: the repair service is not available on this server."
-    return f"No repair: request failed (status {status})."
+        return _("No repair: the repair service is not available on this server.")
+    return _("No repair: request failed (status {status}).").format(status=status)
 
 
 async def _repair_after_countdown(ctx: CommandContext, event_guid: str, lock_key: str):
@@ -397,13 +416,17 @@ async def _repair_after_countdown(ctx: CommandContext, event_guid: str, lock_key
         start = _player_location(player_data)
         if start is None:
             await _say_repair(
-                ctx.http_client_mod, player_id, "Repair cancelled — position unknown."
+                ctx.http_client_mod,
+                player_id,
+                _("Repair cancelled — position unknown."),
             )
             return
 
         for remaining in range(REPAIR_COUNTDOWN_SECONDS, 0, -1):
             await _say_repair(
-                ctx.http_client_mod, player_id, f"Repair in {remaining}..."
+                ctx.http_client_mod,
+                player_id,
+                _("Repair in {remaining}...").format(remaining=remaining),
             )
             await asyncio.sleep(REPAIR_COUNTDOWN_TICK_SECONDS)
 
@@ -416,7 +439,7 @@ async def _repair_after_countdown(ctx: CommandContext, event_guid: str, lock_key
                 await _say_repair(
                     ctx.http_client_mod,
                     player_id,
-                    "Repair cancelled — you left the event.",
+                    _("Repair cancelled — you left the event."),
                 )
                 return
             current = _player_location(player_data)
@@ -424,14 +447,14 @@ async def _repair_after_countdown(ctx: CommandContext, event_guid: str, lock_key
                 await _say_repair(
                     ctx.http_client_mod,
                     player_id,
-                    "Repair cancelled — position unknown.",
+                    _("Repair cancelled — position unknown."),
                 )
                 return
             if _moved_units(start, current) > REPAIR_MOVE_TOLERANCE_UNITS:
                 await _say_repair(
                     ctx.http_client_mod,
                     player_id,
-                    "Repair cancelled — you moved.",
+                    _("Repair cancelled — you moved."),
                 )
                 return
 
@@ -443,7 +466,7 @@ async def _repair_after_countdown(ctx: CommandContext, event_guid: str, lock_key
         print(f"/repair failed for {player_id}: {exc}")
         try:
             await _say_repair(
-                ctx.http_client_mod, player_id, "Repair failed — try again."
+                ctx.http_client_mod, player_id, _("Repair failed — try again.")
             )
         except Exception:  # noqa: BLE001, S110 — best-effort notice
             pass
@@ -464,16 +487,16 @@ async def cmd_repair(ctx: CommandContext):
         event_guid = await _live_event_for_player(ctx)
     except Exception as exc:  # noqa: BLE001 — mod/transport failure, degrade to a reply
         print(f"/repair eligibility check failed: {exc}")
-        await ctx.reply("Repair: the service is unavailable right now.")
+        await ctx.reply(_("Repair: the service is unavailable right now."))
         return
 
     if event_guid is None:
-        await ctx.reply("Repair: you must be in an active event to repair.")
+        await ctx.reply(_("Repair: you must be in an active event to repair."))
         return
 
     lock_key = f"repair_countdown:{ctx.player.unique_id}"
     if not cache.add(lock_key, event_guid, timeout=REPAIR_COUNTDOWN_SECONDS + 30):
-        await ctx.reply("Repair: a countdown is already running.")
+        await ctx.reply(_("Repair: a countdown is already running."))
         return
 
     asyncio.create_task(_repair_after_countdown(ctx, event_guid, lock_key))
@@ -511,20 +534,23 @@ async def cmd_race_legality(ctx: CommandContext):
 
     if not event:
         await ctx.reply(
-            "<Title>No event</>\nYou are not inside an active event."
+            _("<Title>No event</>\nYou are not inside an active event.")
         )
         return
 
     if not is_admin and event.owner_id != ctx.character.id:
         await ctx.reply(
-            "<Title>Not your event</>\nOnly the event owner can change its legality."
+            _(
+                "<Title>Not your event</>\nOnly the event owner can change its legality."
+            )
         )
         return
 
     event.race_legality = "illegal" if event.race_legality != "illegal" else "legal"
     await event.asave(update_fields=["race_legality"])
-    label = "ILLEGAL" if event.race_legality == "illegal" else "LEGAL"
+    label = _("ILLEGAL") if event.race_legality == "illegal" else _("LEGAL")
     await ctx.reply(
-        f"<Title>Race legality updated</>\n"
-        f"{event.name} is now <Highlight>{label}</>."
+        _("<Title>Race legality updated</>\n{name} is now <Highlight>{label}</>.").format(
+            name=event.name, label=label
+        )
     )

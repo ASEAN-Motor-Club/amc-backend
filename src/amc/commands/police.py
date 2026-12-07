@@ -179,7 +179,9 @@ async def cmd_police(ctx: CommandContext, verification_code: str = ""):
                 pass
 
         await activate_police(ctx.character, ctx.http_client_mod)
-        await ctx.announce(f"{ctx.character.name} is now on police duty!")
+        await ctx.announce(
+            _("{name} is now on police duty!").format(name=ctx.character.name)
+        )
 
 
 # Proximity gate: the caller must be within this many game units of the
@@ -394,7 +396,9 @@ async def cmd_setwanted(ctx: CommandContext, target_player_name: str):
         )
     )
     await ctx.announce(
-        f"{target_character.name} has been marked as wanted by {ctx.character.name}!"
+        _("{name} has been marked as wanted by {officer}!").format(
+            name=target_character.name, officer=ctx.character.name
+        )
     )
 
 

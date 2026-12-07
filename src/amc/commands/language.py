@@ -18,19 +18,21 @@ async def cmd_language(ctx: CommandContext, lang: str = ""):
         "zh-hans": "zh-hans",
         "cn": "zh-hans",
         "chinese": "zh-hans",
+        "ru": "ru",
+        "russian": "ru",
     }
 
     if not lang:
         await ctx.reply(
             _(
-                "<Title>Language Settings</>\nAvailable languages:\n- <Highlight>en</> (English)\n- <Highlight>id</> (Indonesian)\n- <Highlight>zh</> (Simplified Chinese)\n\nUsage: /language [en|id|zh]"
+                "<Title>Language Settings</>\nAvailable languages:\n- <Highlight>en</> (English)\n- <Highlight>id</> (Indonesian)\n- <Highlight>zh</> (Simplified Chinese)\n- <Highlight>ru</> (Russian)\n\nUsage: /language [en|id|zh|ru]"
             )
         )
         return
 
     lang_code = languages.get(lang.lower())
     if not lang_code:
-        await ctx.reply(_("Invalid language code. Use 'en', 'id', or 'zh'."))
+        await ctx.reply(_("Invalid language code. Use 'en', 'id', 'zh', or 'ru'."))
         return
 
     ctx.player.language = lang_code
