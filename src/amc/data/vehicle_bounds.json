@@ -1,0 +1,24 @@
+{
+  "_meta": {
+    "units": "centimetres, actor-local, relative to the actor origin at yaw 0",
+    "min_z": "signed height of the box bottom below the origin; -min_z is the lift a spawn needs",
+    "source": "estimated per vehicle_type — conservative (never smaller than the real box) until measured",
+    "regenerate": "measure from the live server (GetComponentsBoundingBox on a spawned actor) per game version"
+  },
+  "_fallback": {
+    "default": {"min_z": -95.0, "max_z": 260.0, "half_length": 400.0, "half_width": 140.0, "source": "current-game-behaviour"},
+    "Small": {"min_z": -80.0, "max_z": 160.0, "half_length": 220.0, "half_width": 95.0, "source": "estimated"},
+    "Pickup": {"min_z": -90.0, "max_z": 200.0, "half_length": 280.0, "half_width": 105.0, "source": "estimated"},
+    "Truck": {"min_z": -110.0, "max_z": 280.0, "half_length": 380.0, "half_width": 130.0, "source": "estimated"},
+    "SemiTractor": {"min_z": -110.0, "max_z": 300.0, "half_length": 350.0, "half_width": 130.0, "source": "estimated"},
+    "SemiTrailer": {"min_z": -120.0, "max_z": 330.0, "half_length": 700.0, "half_width": 130.0, "source": "estimated"},
+    "SmallTrailer": {"min_z": -95.0, "max_z": 180.0, "half_length": 300.0, "half_width": 110.0, "source": "estimated"},
+    "Bus": {"min_z": -110.0, "max_z": 320.0, "half_length": 550.0, "half_width": 130.0, "source": "estimated"},
+    "Motorhome": {"min_z": -110.0, "max_z": 300.0, "half_length": 450.0, "half_width": 130.0, "source": "estimated"},
+    "HeavyMachinery": {"min_z": -120.0, "max_z": 350.0, "half_length": 400.0, "half_width": 180.0, "source": "estimated"},
+    "Racecar": {"min_z": -60.0, "max_z": 130.0, "half_length": 230.0, "half_width": 100.0, "source": "estimated"},
+    "Kart": {"min_z": -45.0, "max_z": 100.0, "half_length": 100.0, "half_width": 70.0, "source": "estimated"},
+    "Bike": {"min_z": -55.0, "max_z": 120.0, "half_length": 110.0, "half_width": 45.0, "source": "estimated"}
+  },
+  "vehicles": {}
+}

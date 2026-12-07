@@ -841,6 +841,7 @@ async def spawn_vehicle(
     driver_guid=None,
     tag="amc",
     extra_data={},
+    placement=None,
 ):
     await _write_limiter.acquire()
     try:
@@ -870,6 +871,10 @@ async def spawn_vehicle(
         data["decal"] = decal
     if parts:
         data["parts"] = parts
+    if placement:
+        # "explicit" tells the mod to spawn at Location/Rotation as sent instead
+        # of stamping the driver pawn's own transform over them.
+        data["placement"] = placement
 
     async with session.post("/vehicles/spawn", json=data) as resp:
         if resp.status == 503:
