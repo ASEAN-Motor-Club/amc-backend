@@ -35,8 +35,10 @@ from amc.api.dashboard_deps import resolve_character
 from amc.api.dashboard_routes import _require_member
 from amc.api.player_positions_common import get_players_mod
 from amc.chat_translation import (
+    DISCORD_SYNCED_TARGETS,
     ChatTargetOrOff,
     cache_precomputed_translations,
+    load_cached_for_text,
     resolve_chat_target,
     resolve_target,
     translate_texts,
@@ -115,6 +117,41 @@ class ChatIngestTranslationOut(Schema):
     ok: bool = True
     cached_count: int = 0
     discord_saved: bool = False
+
+
+class CachedTranslationsOut(Schema):
+    translations: dict[str, str] = {}
+
+
+_translation_waiters: dict[str, set[asyncio.Event]] = {}
+
+
+def _text_hash(text: str) -> str:
+    return hashlib.sha256(text.strip().encode("utf-8")).hexdigest()
+
+
+def _notify_translation_ready(text: str) -> None:
+    src_hash = _text_hash(text)
+    waiters = _translation_waiters.get(src_hash)
+    if not waiters:
+        return
+    for ev in list(waiters):
+        ev.set()
+
+
+async def _wait_for_translation(text: str, timeout_s: float = 1.5) -> None:
+    src_hash = _text_hash(text)
+    ev = asyncio.Event()
+    waiters = _translation_waiters.setdefault(src_hash, set())
+    waiters.add(ev)
+    try:
+        await asyncio.wait_for(ev.wait(), timeout=timeout_s)
+    except asyncio.TimeoutError:
+        pass
+    finally:
+        waiters.discard(ev)
+        if not waiters:
+            _translation_waiters.pop(src_hash, None)
 
 
 class ChatHistoryResponse(Schema):
@@ -383,6 +420,18 @@ def _verify_internal_token(request) -> bool:
     return bool(provided) and hmac.compare_digest(provided, expected)
 
 
+@dashboard_chat_router.get(
+    "/chat/cached-translations",
+    response={200: CachedTranslationsOut, 401: ErrorResponse},
+    summary="Read pre-cached translations for a line (internal bot bridge)",
+)
+async def get_cached_translations(request, text: str = Query("")):
+    if not _verify_internal_token(request):
+        return 401, {"error": "unauthorized"}
+    cleaned = _normalise_text(text)
+    return 200, {"translations": await load_cached_for_text(cleaned)}
+
+
 @dashboard_chat_router.post(
     "/chat/ingest-translation",
     response={200: ChatIngestTranslationOut, 401: ErrorResponse},
@@ -401,6 +450,7 @@ async def ingest_chat_translation(request, payload: ChatIngestTranslationIn):
         source_language=payload.source_language,
         model=payload.model,
     )
+    _notify_translation_ready(cleaned_text)
 
     discord_saved = False
     dm = payload.discord_message
@@ -580,10 +630,23 @@ async def chat_stream(request, target: str | None = Query(None)):
                     translations = {}
                 else:
                     try:
-                        translations = await asyncio.wait_for(
-                            translate_texts([text], effective_target),
-                            timeout=_STREAM_TTL_S,
+                        translations = await translate_texts(
+                            [text], effective_target, cached_only=True
                         )
+                        if (
+                            text.strip() not in translations
+                            and effective_target in DISCORD_SYNCED_TARGETS
+                            and event.get("source") != "discord"
+                        ):
+                            await _wait_for_translation(text, timeout_s=1.5)
+                            translations = await translate_texts(
+                                [text], effective_target, cached_only=True
+                            )
+                        if text.strip() not in translations:
+                            translations = await asyncio.wait_for(
+                                translate_texts([text], effective_target),
+                                timeout=_STREAM_TTL_S,
+                            )
                     except Exception:
                         logger.warning(
                             "Chat stream translation failed; sending raw text",

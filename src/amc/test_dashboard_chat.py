@@ -420,7 +420,7 @@ class DashboardChatTests(TestCase):
         id_chunks, id_mock = asyncio.run(run_stream("id"))
         id_payload = json.loads(id_chunks[0][len("data: ") :].strip())
         self.assertEqual(id_payload["translated_text"], "Halo dunia")
-        id_mock.assert_awaited_once_with(["Hello world"], "id")
+        id_mock.assert_awaited_once_with(["Hello world"], "id", cached_only=True)
 
     def test_chat_history_cached_only_skips_llm_and_reports_pending(self):
         async def run():
@@ -565,6 +565,18 @@ class DashboardChatTests(TestCase):
             self.assertEqual(msgs[1]["source"], "discord")
             self.assertEqual(msgs[1]["character_name"], "DiscordDriver")
             self.assertEqual(msgs[1]["translated_text"], "I am delivering now")
+
+            # Check /chat/cached-translations returns pre-populated cache (including ru)
+            with override_settings(RADIO_INTERNAL_TOKEN="bridge-secret"):
+                cached_resp = await client.get(
+                    "/chat/cached-translations?text=Butuh+bensin",
+                    headers={"X-Internal-Token": "bridge-secret"},
+                )
+                self.assertEqual(cached_resp.status_code, 200)
+                self.assertEqual(
+                    cached_resp.json()["translations"],
+                    {"en": "Need fuel", "zh-hans": "需要燃料"},
+                )
 
             await DiscordChatMessage.objects.filter(discord_message_id=9876543210).adelete()
 

@@ -25,14 +25,15 @@ from openai import AsyncOpenAI
 
 logger = logging.getLogger(__name__)
 
-TARGET_CODES = ("en", "id", "zh-hans", "ms", "th", "vi", "tl", "ja", "ko")
-ChatTarget = Literal["en", "id", "zh-hans", "ms", "th", "vi", "tl", "ja", "ko"]
+TARGET_CODES = ("en", "id", "zh-hans", "ms", "th", "vi", "tl", "ja", "ko", "ru")
+ChatTarget = Literal["en", "id", "zh-hans", "ms", "th", "vi", "tl", "ja", "ko", "ru"]
 ChatTargetOrOff = Literal[
-    "en", "id", "zh-hans", "ms", "th", "vi", "tl", "ja", "ko", "off"
+    "en", "id", "zh-hans", "ms", "th", "vi", "tl", "ja", "ko", "ru", "off"
 ]
+DISCORD_SYNCED_TARGETS = frozenset({"en", "id", "zh-hans", "th", "vi", "ja", "ru"})
 
 # The dashboard's language selector (/language) uses en/id/zh-hans from here;
-# live chat target selection supports all 9 languages below.
+# live chat target selection supports all 10 languages below.
 LANGUAGE_LABELS: dict[str, str] = {
     "en": "English",
     "id": "Indonesian",
@@ -43,6 +44,7 @@ LANGUAGE_LABELS: dict[str, str] = {
     "tl": "Tagalog",
     "ja": "Japanese",
     "ko": "Korean",
+    "ru": "Russian",
 }
 
 # Player.language stores a locale ("en-gb"); map it to a translation target.
@@ -94,6 +96,9 @@ _TARGET_ALIASES: dict[str, str] = {
     "ko-kr": "ko",
     "kr": "ko",
     "korean": "ko",
+    "ru": "ru",
+    "ru-ru": "ru",
+    "russian": "ru",
 }
 
 _MAX_BATCH = 15
@@ -112,6 +117,7 @@ _budget_cache: tuple[float, int] | None = None
 _warned_on: str = ""
 
 _client: AsyncOpenAI | None = None
+_inflight: dict[tuple[str, str], asyncio.Future[Translation | None]] = {}
 
 
 @dataclass(frozen=True)
@@ -302,67 +308,113 @@ async def translate_texts(
 
     missing = [text for text in unique if hashes[text] not in cached]
     if missing:
-        spent = await outbound_translations_today()
-        remaining = DAILY_TRANSLATION_CAP - spent
-        if remaining <= 0:
-            logger.warning(
-                "Daily chat translation cap reached (%s); serving originals", spent
-            )
-            return result
-        _maybe_warn_budget(spent)
-        # Process newest-first (tail of chronological feed) in concurrent chunks
-        # so visible recent messages are never skipped or starved by budget cap.
-        to_translate = list(reversed(missing))[:remaining]
-        chunks = [
-            to_translate[i : i + _MAX_BATCH]
-            for i in range(0, len(to_translate), _MAX_BATCH)
-        ]
-        chunk_results = await asyncio.gather(
-            *(_call_llm(chunk, target) for chunk in chunks)
-        )
-        to_create = []
-        for chunk, parsed in zip(chunks, chunk_results):
-            for index, text in enumerate(chunk, start=1):
-                lang, translated_text = parsed.get(index, ("", ""))
-                if not translated_text:
-                    continue
-                source_language = lang or ""
-                is_translated = source_language != target
-                result[text] = Translation(
-                    text=translated_text,
-                    source_language=source_language,
-                    translated=is_translated,
-                )
-                to_create.append(
-                    ChatTranslationRow(
-                        source_hash=hashes[text],
-                        source_language=source_language,
-                        language=target,
-                        text=translated_text,
-                        model=settings.CHAT_TRANSLATION_MODEL,
-                    )
-                )
-        if to_create:
-            from amc.models import ChatTranslation
+        loop = asyncio.get_running_loop()
+        wait_pairs: list[tuple[str, asyncio.Future[Translation | None]]] = []
+        to_fetch: list[str] = []
+        created_futures: dict[tuple[str, str], asyncio.Future[Translation | None]] = {}
+        for text in missing:
+            key = (hashes[text], target)
+            existing_fut = _inflight.get(key)
+            if existing_fut is not None and not existing_fut.done():
+                wait_pairs.append((text, existing_fut))
+            else:
+                fut: asyncio.Future[Translation | None] = loop.create_future()
+                _inflight[key] = fut
+                created_futures[key] = fut
+                to_fetch.append(text)
 
-            _note_translation_spend(spent + len(to_create))
-            try:
-                await ChatTranslation.objects.abulk_create(
-                    [
-                        ChatTranslation(
-                            source_hash=row.source_hash,
-                            source_language=row.source_language,
-                            language=row.language,
-                            text=row.text,
-                            model=row.model,
-                        )
-                        for row in to_create
-                    ],
-                    ignore_conflicts=True,
-                )
-            except Exception:
-                logger.warning("Could not cache chat translations", exc_info=True)
+        try:
+            if to_fetch:
+                spent = await outbound_translations_today()
+                remaining = DAILY_TRANSLATION_CAP - spent
+                if remaining <= 0:
+                    logger.warning(
+                        "Daily chat translation cap reached (%s); serving originals", spent
+                    )
+                else:
+                    _maybe_warn_budget(spent)
+                    # Process newest-first (tail of chronological feed) in concurrent chunks
+                    # so visible recent messages are never skipped or starved by budget cap.
+                    to_translate = list(reversed(to_fetch))[:remaining]
+                    chunks = [
+                        to_translate[i : i + _MAX_BATCH]
+                        for i in range(0, len(to_translate), _MAX_BATCH)
+                    ]
+                    chunk_results = await asyncio.gather(
+                        *(_call_llm(chunk, target) for chunk in chunks)
+                    )
+                    to_create = []
+                    for chunk, parsed in zip(chunks, chunk_results):
+                        for index, text in enumerate(chunk, start=1):
+                            lang, translated_text = parsed.get(index, ("", ""))
+                            if not translated_text:
+                                continue
+                            source_language = lang or ""
+                            is_translated = source_language != target
+                            result[text] = Translation(
+                                text=translated_text,
+                                source_language=source_language,
+                                translated=is_translated,
+                            )
+                            to_create.append(
+                                ChatTranslationRow(
+                                    source_hash=hashes[text],
+                                    source_language=source_language,
+                                    language=target,
+                                    text=translated_text,
+                                    model=settings.CHAT_TRANSLATION_MODEL,
+                                )
+                            )
+                    if to_create:
+                        from amc.models import ChatTranslation
+
+                        _note_translation_spend(spent + len(to_create))
+                        try:
+                            await ChatTranslation.objects.abulk_create(
+                                [
+                                    ChatTranslation(
+                                        source_hash=row.source_hash,
+                                        source_language=row.source_language,
+                                        language=row.language,
+                                        text=row.text,
+                                        model=row.model,
+                                    )
+                                    for row in to_create
+                                ],
+                                ignore_conflicts=True,
+                            )
+                        except Exception:
+                            logger.warning("Could not cache chat translations", exc_info=True)
+        finally:
+            for (src_hash, lang), fut in created_futures.items():
+                if _inflight.get((src_hash, lang)) is fut:
+                    _inflight.pop((src_hash, lang), None)
+                if not fut.done():
+                    src_text = by_hash.get(src_hash, "")
+                    fut.set_result(result.get(src_text))
+
+        if wait_pairs:
+            awaited = await asyncio.gather(
+                *(fut for _, fut in wait_pairs), return_exceptions=True
+            )
+            for (text, _), tr in zip(wait_pairs, awaited):
+                if isinstance(tr, Translation):
+                    result[text] = tr
     return result
+
+
+async def load_cached_for_text(text: str) -> dict[str, str]:
+    """Return all cached ``language -> text`` translations for a source line."""
+    cleaned = text.strip()
+    if not cleaned:
+        return {}
+    from amc.models import ChatTranslation
+
+    src_hash = _source_hash(cleaned)
+    out: dict[str, str] = {}
+    async for row in ChatTranslation.objects.filter(source_hash=src_hash):
+        out[row.language] = row.text
+    return out
 
 
 @dataclass(frozen=True)
