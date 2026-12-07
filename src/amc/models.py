@@ -1870,6 +1870,19 @@ class ChatTranslation(models.Model):
 
 
 @final
+class DiscordChatMessage(models.Model):
+    """Public message originating in one of Discord's translation channels."""
+
+    discord_message_id = models.BigIntegerField(unique=True)
+    channel_id = models.BigIntegerField(db_index=True)
+    source_language = models.CharField(max_length=16, blank=True, default="")
+    author_name = models.CharField(max_length=128)
+    discord_user_id = models.BigIntegerField(null=True, blank=True)
+    text = models.TextField()
+    timestamp = models.DateTimeField(db_index=True)
+
+
+@final
 class PlayerRestockDepotLog(models.Model):
     timestamp = models.DateTimeField()
     character = models.ForeignKey(

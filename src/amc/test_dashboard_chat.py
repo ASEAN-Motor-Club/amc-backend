@@ -471,3 +471,101 @@ class DashboardChatTests(TestCase):
             self.assertFalse(off_resp.json()["has_pending_translations"])
 
         asyncio.run(run())
+
+    def test_ingest_translation_caches_and_merges_discord_channel_messages(self):
+        from amc.api.dashboard_chat_routes import dashboard_chat_router
+        from amc.models import DiscordChatMessage
+        from django.test import override_settings
+        from ninja.testing import TestAsyncClient
+
+        async def run():
+            player = await self.fixtures.make_member(character_names=["GameChatter"])
+            character = await player.characters.afirst()
+            assert character is not None
+            token = signed_token(player, member=True)
+
+            t1 = timezone.now() - timedelta(minutes=2)
+            t2 = timezone.now() - timedelta(minutes=1)
+            await PlayerChatLog.objects.acreate(
+                character=character,
+                timestamp=t1,
+                text="Butuh bensin",
+                category=0,
+            )
+            self._hashes.add(_hash("Butuh bensin"))
+            self._hashes.add(_hash("Saya kirim sekarang"))
+
+            client = TestAsyncClient(dashboard_chat_router)
+            with override_settings(RADIO_INTERNAL_TOKEN="bridge-secret"):
+                # Missing/wrong token fails closed
+                unauth = await client.post(
+                    "/chat/ingest-translation",
+                    json={"text": "Butuh bensin", "translations": {"en": "Need fuel"}},
+                )
+                self.assertEqual(unauth.status_code, 401)
+
+                # Ingest game-chat translations from Discord TranslationCog
+                res1 = await client.post(
+                    "/chat/ingest-translation",
+                    headers={"X-Internal-Token": "bridge-secret"},
+                    json={
+                        "text": "Butuh bensin",
+                        "source_language": "id",
+                        "model": "google/gemma-4-31b-it",
+                        "translations": {
+                            "en": "Need fuel",
+                            "zh-hans": "需要燃料",
+                        },
+                    },
+                )
+                self.assertEqual(res1.status_code, 200)
+                self.assertEqual(res1.json()["cached_count"], 2)
+                self.assertFalse(res1.json()["discord_saved"])
+
+                # Ingest message posted directly in Discord's Indonesian channel
+                with patch("amc.api.dashboard_chat_routes.emit_bot_event", new=AsyncMock()) as emit_mock:
+                    res2 = await client.post(
+                        "/chat/ingest-translation",
+                        headers={"X-Internal-Token": "bridge-secret"},
+                        json={
+                            "text": "Saya kirim sekarang",
+                            "source_language": "indonesian",
+                            "model": "google/gemma-4-31b-it",
+                            "translations": {
+                                "en": "I am delivering now",
+                                "id": "Saya kirim sekarang",
+                            },
+                            "discord_message": {
+                                "discord_message_id": 9876543210,
+                                "channel_id": 1346744118130245682,
+                                "author_name": "DiscordDriver",
+                                "discord_user_id": 11223344,
+                                "timestamp": t2.isoformat(),
+                            },
+                        },
+                    )
+                    self.assertEqual(res2.status_code, 200)
+                    self.assertTrue(res2.json()["discord_saved"])
+                    emit_mock.assert_awaited_once()
+                    emitted = emit_mock.await_args.args[0]
+                    self.assertEqual(emitted["source"], "discord")
+                    self.assertEqual(emitted["player_name"], "DiscordDriver")
+
+            # Reading /chat?target=en&cached_only=true hits pre-populated cache with 0 LLM calls
+            with patch("amc.chat_translation._call_llm", new=AsyncMock()) as llm:
+                resp = await self._get_async("/chat?limit=50&target=en&cached_only=true", token)
+            llm.assert_not_awaited()
+            self.assertEqual(resp.status_code, 200)
+            body = resp.json()
+            self.assertFalse(body["has_pending_translations"])
+            msgs = body["messages"]
+            self.assertEqual(len(msgs), 2)
+            self.assertEqual(msgs[0]["source"], "game")
+            self.assertEqual(msgs[0]["translated_text"], "Need fuel")
+            self.assertEqual(msgs[1]["source"], "discord")
+            self.assertEqual(msgs[1]["character_name"], "DiscordDriver")
+            self.assertEqual(msgs[1]["translated_text"], "I am delivering now")
+
+            await DiscordChatMessage.objects.filter(discord_message_id=9876543210).adelete()
+
+        asyncio.run(run())

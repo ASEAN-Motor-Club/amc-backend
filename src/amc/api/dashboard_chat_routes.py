@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import json
 import logging
 import math
@@ -29,12 +30,13 @@ from django.http import JsonResponse, StreamingHttpResponse
 from django.utils import timezone as dj_timezone
 from ninja import Query, Router, Schema
 
-from amc.api.bot_events import BOT_EVENTS_CHANNEL, _get_redis_url
+from amc.api.bot_events import BOT_EVENTS_CHANNEL, _get_redis_url, emit_bot_event
 from amc.api.dashboard_deps import resolve_character
 from amc.api.dashboard_routes import _require_member
 from amc.api.player_positions_common import get_players_mod
 from amc.chat_translation import (
     ChatTargetOrOff,
+    cache_precomputed_translations,
     resolve_chat_target,
     resolve_target,
     translate_texts,
@@ -90,6 +92,29 @@ class ChatMessageOut(Schema):
     text: str
     translated_text: str | None = None
     detected_language: str | None = None
+    source: str = "game"
+
+
+class DiscordChatMessageIn(Schema):
+    discord_message_id: int
+    channel_id: int
+    author_name: str
+    discord_user_id: int | None = None
+    timestamp: datetime | None = None
+
+
+class ChatIngestTranslationIn(Schema):
+    text: str
+    translations: dict[str, str] = {}
+    source_language: str = ""
+    model: str = ""
+    discord_message: DiscordChatMessageIn | None = None
+
+
+class ChatIngestTranslationOut(Schema):
+    ok: bool = True
+    cached_count: int = 0
+    discord_saved: bool = False
 
 
 class ChatHistoryResponse(Schema):
@@ -350,11 +375,83 @@ def _effective_read_target(player, target: str | None) -> str:
     return resolve_target(player.language)
 
 
+def _verify_internal_token(request) -> bool:
+    expected = (getattr(settings, "RADIO_INTERNAL_TOKEN", "") or "").strip()
+    if not expected:
+        return False
+    provided = (request.headers.get("X-Internal-Token") or "").strip()
+    return bool(provided) and hmac.compare_digest(provided, expected)
+
+
+@dashboard_chat_router.post(
+    "/chat/ingest-translation",
+    response={200: ChatIngestTranslationOut, 401: ErrorResponse},
+    summary="Ingest Discord TranslationCog translations and language-channel messages",
+)
+async def ingest_chat_translation(request, payload: ChatIngestTranslationIn):
+    if not _verify_internal_token(request):
+        return 401, {"error": "unauthorized"}
+
+    from amc.models import DiscordChatMessage
+
+    cleaned_text = _normalise_text(payload.text)
+    cached_count = await cache_precomputed_translations(
+        cleaned_text,
+        payload.translations,
+        source_language=payload.source_language,
+        model=payload.model,
+    )
+
+    discord_saved = False
+    dm = payload.discord_message
+    if dm is not None and _is_public_chat(cleaned_text):
+        ts = dm.timestamp or datetime.now(timezone.utc)
+        author = _normalise_text(dm.author_name)[:128] or "Discord User"
+        norm_source_lang = (
+            resolve_chat_target(payload.source_language)
+            if payload.source_language and payload.source_language.strip()
+            else ""
+        )
+        if norm_source_lang == "off":
+            norm_source_lang = ""
+        _, created = await DiscordChatMessage.objects.aget_or_create(
+            discord_message_id=dm.discord_message_id,
+            defaults={
+                "channel_id": dm.channel_id,
+                "source_language": norm_source_lang[:16],
+                "author_name": author,
+                "discord_user_id": dm.discord_user_id,
+                "text": cleaned_text,
+                "timestamp": ts,
+            },
+        )
+        discord_saved = created
+        if created:
+            await emit_bot_event(
+                {
+                    "type": "chat_message",
+                    "source": "discord",
+                    "source_language": norm_source_lang or None,
+                    "timestamp": ts.isoformat(),
+                    "player_name": author,
+                    "discord_id": str(dm.discord_user_id) if dm.discord_user_id else None,
+                    "message": cleaned_text,
+                    "is_bot_command": False,
+                }
+            )
+
+    return 200, {
+        "ok": True,
+        "cached_count": cached_count,
+        "discord_saved": discord_saved,
+    }
+
+
 @dashboard_chat_router.get(
     "/chat",
     response={200: ChatHistoryResponse, 403: ErrorResponse},
     auth=DashboardJWTBearer(),
-    summary="Recent public in-game chat, translated for the viewer",
+    summary="Recent public in-game and Discord translation-channel chat",
 )
 async def chat_history(
     request,
@@ -368,39 +465,62 @@ async def chat_history(
     player = user.player
     assert player is not None
 
-    from amc.models import PlayerChatLog
+    from amc.models import DiscordChatMessage, PlayerChatLog
 
     effective_target = _effective_read_target(player, target)
-    rows = [
-        row
+    game_rows = [
+        (
+            row.timestamp,
+            row.id,
+            row.character.name if row.character else "Unknown",
+            row.text,
+            "game",
+        )
         async for row in PlayerChatLog.objects.filter(category=0)
         .select_related("character")
         .order_by("-timestamp", "-id")[: limit * 2]
+        if _is_public_chat(row.text)
     ]
-    rows = [row for row in rows if _is_public_chat(row.text)][:limit]
-    rows.reverse()
+    discord_rows = [
+        (
+            row.timestamp,
+            row.id,
+            row.author_name,
+            row.text,
+            "discord",
+        )
+        async for row in DiscordChatMessage.objects.order_by("-timestamp", "-id")[: limit * 2]
+        if _is_public_chat(row.text)
+    ]
+    combined = sorted(
+        [*game_rows, *discord_rows],
+        key=lambda item: (item[0], item[1]),
+        reverse=True,
+    )[:limit]
+    combined.reverse()
 
     translations = (
         {}
         if effective_target == "off"
         else await translate_texts(
-            [row.text for row in rows], effective_target, cached_only=cached_only
+            [item[3] for item in combined], effective_target, cached_only=cached_only
         )
     )
     has_pending = bool(
         cached_only
         and effective_target != "off"
-        and any(row.text.strip() and row.text.strip() not in translations for row in rows)
+        and any(item[3].strip() and item[3].strip() not in translations for item in combined)
     )
     messages = [
         {
-            "id": row.id,
-            "timestamp": row.timestamp,
-            "character_name": row.character.name if row.character else "Unknown",
-            "text": row.text,
-            **_translated_fields(row.text, translations),
+            "id": item[1],
+            "timestamp": item[0],
+            "character_name": item[2],
+            "text": item[3],
+            "source": item[4],
+            **_translated_fields(item[3], translations),
         }
-        for row in rows
+        for item in combined
     ]
     return {
         "messages": messages,
@@ -476,6 +596,7 @@ async def chat_stream(request, target: str | None = Query(None)):
                     or datetime.now(timezone.utc).isoformat(),
                     "character_name": event.get("player_name") or "Unknown",
                     "text": text,
+                    "source": event.get("source") or "game",
                     **_translated_fields(text, translations),
                 }
                 yield f"data: {json.dumps(payload)}\n\n"

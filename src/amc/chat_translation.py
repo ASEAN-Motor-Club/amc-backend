@@ -374,3 +374,58 @@ class ChatTranslationRow:
     language: str
     text: str
     model: str
+
+
+async def cache_precomputed_translations(
+    text: str,
+    translations: dict[str, str],
+    *,
+    source_language: str = "",
+    model: str = "",
+) -> int:
+    """Persist pre-computed translations (e.g. from Discord TranslationCog) into ChatTranslation."""
+    cleaned = text.strip()
+    if not cleaned or not translations:
+        return 0
+
+    from amc.models import ChatTranslation
+
+    src_hash = _source_hash(cleaned)
+    norm_source = (
+        resolve_chat_target(source_language)
+        if source_language and source_language.strip()
+        else ""
+    )
+    if norm_source == "off":
+        norm_source = ""
+
+    rows: list[ChatTranslation] = []
+    seen_langs: set[str] = set()
+    for raw_lang, raw_translated in translations.items():
+        if not isinstance(raw_translated, str) or not raw_translated.strip():
+            continue
+        target_lang = resolve_chat_target(raw_lang)
+        if target_lang == "off" or target_lang in seen_langs:
+            continue
+        seen_langs.add(target_lang)
+        rows.append(
+            ChatTranslation(
+                source_hash=src_hash,
+                source_language=norm_source[:16],
+                language=target_lang,
+                text=raw_translated.strip(),
+                model=(model or "")[:64],
+            )
+        )
+
+    if not rows:
+        return 0
+
+    try:
+        created = await ChatTranslation.objects.abulk_create(
+            rows, ignore_conflicts=True
+        )
+        return len(created)
+    except Exception:
+        logger.warning("Could not store precomputed chat translations", exc_info=True)
+        return 0
