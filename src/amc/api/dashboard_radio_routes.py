@@ -11,6 +11,7 @@ from typing import Any
 
 import aiohttp
 from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
 from ninja import Router, Schema
 
@@ -22,7 +23,7 @@ from amc.api.dashboard_deps import (
     resolve_character,
 )
 from amc.api.dashboard_write_support import check_rate_limit, record_audit
-from amc.models import SongRequestLog
+from amc.models import Player, SongRequestLog
 from amc_backend.dashboard_auth import DashboardJWTBearer
 
 logger = logging.getLogger(__name__)
@@ -94,6 +95,7 @@ class RadioUserRequestsResponse(Schema):
 class RadioPlaylistSummaryOut(Schema):
     id: int
     discord_id: str | None = None
+    author_name: str | None = None
     name: str
     song_count: int = 0
     created_at: str | None = None
@@ -800,6 +802,44 @@ def _player_discord_id(player: Any) -> str:
     return str(player.discord_user_id or player.unique_id)
 
 
+async def _attach_playlist_authors(
+    playlists: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Resolve `author_name` from Player (discord_name or first character name)."""
+    raw_ids: set[int] = set()
+    for item in playlists:
+        raw = str(item.get("discord_id") or "").strip()
+        if raw.isdigit():
+            raw_ids.add(int(raw))
+    if not raw_ids:
+        return playlists
+
+    name_by_id: dict[str, str] = {}
+    qs = Player.objects.filter(
+        Q(discord_user_id__in=raw_ids) | Q(unique_id__in=raw_ids)
+    ).prefetch_related("characters")
+    async for player in qs:
+        display = (player.discord_name or "").strip()
+        if not display:
+            first_char = next(iter(player.characters.all()), None)
+            if first_char is not None:
+                display = (first_char.name or "").strip()
+        if not display:
+            continue
+        if player.discord_user_id is not None:
+            name_by_id[str(player.discord_user_id)] = display
+        name_by_id.setdefault(str(player.unique_id), display)
+
+    return [
+        {
+            **item,
+            "author_name": name_by_id.get(str(item.get("discord_id") or "").strip())
+            or item.get("author_name"),
+        }
+        for item in playlists
+    ]
+
+
 async def _forward_playlist_call(
     method: str,
     path: str,
@@ -844,10 +884,14 @@ async def get_radio_playlists(request):
         params={"discord_id": discord_id},
     )
     if status_code == 200:
+        my_playlists = await _attach_playlist_authors(list(data.get("my_playlists") or []))
+        community_playlists = await _attach_playlist_authors(
+            list(data.get("community_playlists") or [])
+        )
         return 200, {
             "online": True,
-            "my_playlists": list(data.get("my_playlists") or []),
-            "community_playlists": list(data.get("community_playlists") or []),
+            "my_playlists": my_playlists,
+            "community_playlists": community_playlists,
             "play_cap": int(data.get("play_cap") or 10),
         }
     return 200, {
@@ -876,11 +920,15 @@ async def get_radio_playlist_detail(request, playlist_id: int):
     if error or user is None:
         return 403, {"error": error or "forbidden"}
     discord_id = _player_discord_id(user.player)
-    return await _forward_playlist_call(
+    status_code, data = await _forward_playlist_call(
         "GET",
         f"/api/internal/playlists/{playlist_id}",
         params={"discord_id": discord_id},
     )
+    if status_code == 200 and isinstance(data.get("playlist"), dict):
+        enriched = await _attach_playlist_authors([data["playlist"]])
+        data = {**data, "playlist": enriched[0]}
+    return status_code, data
 
 
 @dashboard_radio_router.post(
