@@ -129,6 +129,7 @@ IMPLEMENTED_ENDPOINTS: list[tuple[Any, str, str]] = [
     (dashboard_gov_routes.dashboard_gov_router, "get", "/gov/treasury"),
     # Wave 1C Events
     (dashboard_events_routes.dashboard_events_router, "get", "/events"),
+    (dashboard_events_routes.dashboard_events_router, "get", "/events/scheduled/{scheduled_event_id}"),
     (dashboard_events_routes.dashboard_events_router, "get", "/events/{event_id}"),
     (dashboard_events_routes.dashboard_events_router, "get", "/events/{event_id}/results"),
     (dashboard_events_routes.dashboard_events_router, "post", "/events/{event_id}/legality"),
