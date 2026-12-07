@@ -696,6 +696,11 @@ async def deliveries(
 # --- Jobs -----------------------------------------------------------------
 
 
+class JobContributorOut(Schema):
+    character_name: str
+    quantity: int
+
+
 class ActiveJobOut(Schema):
     id: int
     name: str | None = None
@@ -715,6 +720,7 @@ class ActiveJobOut(Schema):
     escrowed_amount: int = 0
     active_workers: list[str] = []
     in_transit_count: int = 0
+    contributors: list[JobContributorOut] = []
 
 
 class HistoryJobOut(Schema):
@@ -855,8 +861,29 @@ async def jobs(request, character_guid: str | None = Query(None)):
                 "in_transit_count": (
                     len(worker_entry["deliveries"]) if worker_entry else 0
                 ),
+                "contributors": [],
             }
         )
+
+    if active:
+        contrib_by_job: dict[int, list[dict[str, object]]] = {}
+        async for row in (
+            Delivery.objects.filter(
+                job_id__in=[item["id"] for item in active],
+                character__isnull=False,
+            )
+            .values("job_id", "character__name")
+            .annotate(quantity=Sum("quantity"))
+            .order_by("job_id", "-quantity", "character__name")
+        ):
+            contrib_by_job.setdefault(row["job_id"], []).append(
+                {
+                    "character_name": row["character__name"],
+                    "quantity": int(row["quantity"] or 0),
+                }
+            )
+        for item in active:
+            item["contributors"] = contrib_by_job.get(item["id"], [])
 
     # Read-only treasury balance & posting config for multiplier banner.
     treasury_raw = (
