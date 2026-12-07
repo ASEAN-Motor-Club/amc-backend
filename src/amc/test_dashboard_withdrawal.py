@@ -575,7 +575,7 @@ class WithdrawalTests(TestCase):
         asyncio.run(body())
 
     def test_daily_cap_is_429(self):
-        """Completed withdrawals in the UTC day count toward the daily cap."""
+        """Completed withdrawals in the Bangkok day count toward the daily cap."""
 
         async def body():
             player, character, token = await self._setup()
@@ -589,7 +589,8 @@ class WithdrawalTests(TestCase):
                 http_status=200,
                 response={"status": "completed"},
             )
-            stack, register, _transfer = self._mocks()
+            roster = [{"UniqueID": player.unique_id, "CharacterGuid": character.guid}]
+            stack, register, _transfer = self._mocks(roster=roster)
             with stack:
                 response = await self._post(
                     token, character.guid, 200_000, self._key("cap")
@@ -801,6 +802,62 @@ class WithdrawalTests(TestCase):
             self.assertEqual(response.status_code, 400)
             self.assertEqual(response.json(), {"error": "idempotency_key_required"})
             register.assert_not_awaited()
+
+        asyncio.run(body())
+
+    def test_legacy_unprefixed_replay_increments_replay_count(self):
+        """A legacy unprefixed row still increments replay_count by PK."""
+
+        async def body():
+            player, character, token = await self._setup()
+            raw_key = self._key("legacy")
+            stored_response = {
+                "character_id": character.pk,
+                "character_name": character.name,
+                "character_guid": character.guid,
+                "amount": 100,
+                "balance_after": 900,
+                "journal_id": JOURNAL_ID,
+                "status": "completed",
+            }
+            legacy = await DashboardWithdrawal.objects.acreate(
+                idempotency_key=raw_key,
+                player=player,
+                character=character,
+                character_guid=character.guid,
+                amount=100,
+                status=DashboardWithdrawal.Status.COMPLETED,
+                http_status=200,
+                response=stored_response,
+            )
+            stack, register, transfer = self._mocks()
+            with stack:
+                replay = await self._post(token, character.guid, 100, raw_key)
+            self.assertEqual(replay.status_code, 200)
+            self.assertEqual(replay.json(), stored_response)
+            register.assert_not_awaited()
+            transfer.assert_not_awaited()
+            await legacy.arefresh_from_db()
+            self.assertEqual(legacy.replay_count, 1)
+
+        asyncio.run(body())
+
+    def test_steam_verified_member_can_withdraw(self):
+        """Steam login with verified=True satisfies require_member even when JWT member=False."""
+
+        async def body():
+            player, character, _token = await self._setup()
+            self.assertTrue(player.verified)
+            steam_token = signed_token(player, provider="steam", member=False)
+            roster = [{"UniqueID": player.unique_id, "CharacterGuid": character.guid}]
+            stack, register, transfer = self._mocks(roster=roster)
+            with stack:
+                response = await self._post(
+                    steam_token, character.guid, 100, self._key("steam-ok")
+                )
+            self.assertEqual(response.status_code, 200)
+            register.assert_awaited_once()
+            transfer.assert_awaited_once()
 
         asyncio.run(body())
 

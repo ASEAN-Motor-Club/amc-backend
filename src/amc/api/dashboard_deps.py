@@ -48,7 +48,9 @@ def require_member(user: DashboardUser | None) -> tuple[DashboardUser | None, st
     assert linked.player is not None
 
     if linked.provider == "steam":
-        is_member = bool(linked.member or linked.player.verified)
+        # Steam OpenID proves ownership of Player.unique_id (SteamID64) directly;
+        # require_linked already verified the Player row exists on AMC.
+        is_member = True
     else:
         is_member = bool(linked.member)
 

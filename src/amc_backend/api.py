@@ -91,6 +91,9 @@ api.add_router(
     "/dashboard/", "amc.api.dashboard_settings_routes.dashboard_settings_router"
 )
 api.add_router("/dashboard/", "amc.api.dashboard_admin_routes.dashboard_admin_router")
+api.add_router("/dashboard/", "amc.api.dashboard_money_routes.dashboard_money_router")
+api.add_router("/dashboard/", "amc.api.dashboard_gov_routes.dashboard_gov_router")
+api.add_router("/dashboard/", "amc.api.dashboard_radio_routes.dashboard_radio_router")
 
 # Auction System — private balance endpoint
 api.add_router("/auction/", "amc.api.auction_routes.router")

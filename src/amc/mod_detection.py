@@ -24,7 +24,7 @@ import sqlite3
 from collections import defaultdict
 from pathlib import Path
 
-from amc.enums import VehiclePartSlot
+from amc.enums import VehiclePartSlot, slot_display_name
 
 log = logging.getLogger(__name__)
 
@@ -243,11 +243,8 @@ def get_final_drive_ratios() -> dict[str, float]:
 
 
 def _slot_name(slot_value: int) -> str:
-    """Get human-readable slot name from slot enum value."""
-    try:
-        return VehiclePartSlot(slot_value).name
-    except ValueError:
-        return f"Unknown({slot_value})"
+    """Get human-readable slot name; never raises for unknown slots."""
+    return slot_display_name(slot_value)
 
 
 # --- Known client-mod part registry (second detection layer) -----------------

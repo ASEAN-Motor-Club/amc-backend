@@ -78,6 +78,7 @@ from amc.models import (
     VehicleDealership,
     ShortcutZone,
 )
+from amc.game_server import game_api_request
 from amc.utils import lowercase_first_char_in_keys
 from amc.heightmap import terrain_z_cm
 from amc.save_file import (
@@ -198,27 +199,34 @@ async def list_subsidies(request):
 
 @app_router.get("/active_events", response=dict)
 def list_active_events(request):
+    cache_key = "api_active_events"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
     events = []
     # Use DATA_PATH for /srv/www content
     event_infos_path = os.path.join(DATA_PATH, "event_infos")
     if not os.path.exists(event_infos_path):
-        return {"active_events": []}
+        result = {"active_events": []}
+        cache.set(cache_key, result, timeout=5)
+        return result
 
-    for filename in os.listdir(event_infos_path):
-        filepath = os.path.join(event_infos_path, filename)
-        if not os.path.isfile(filepath):
-            continue
-        file_modified_time = datetime.fromtimestamp(os.path.getmtime(filepath))
-        if file_modified_time < datetime.now() - timedelta(seconds=30):
-            continue
+    cutoff_ts = (datetime.now() - timedelta(seconds=30)).timestamp()
+    with os.scandir(event_infos_path) as entries:
+        for entry in entries:
+            if not entry.is_file():
+                continue
+            if entry.stat().st_mtime < cutoff_ts:
+                continue
 
-        with open(filepath) as f:
-            event = json.load(f)
-        events.append(event["event"])
+            with open(entry.path) as f:
+                event = json.load(f)
+            events.append(event["event"])
 
-    return {
-        "active_events": events,
-    }
+    result = {"active_events": events}
+    cache.set(cache_key, result, timeout=5)
+    return result
 
 
 def load_jsonl(file_path):
@@ -284,11 +292,12 @@ async def get_players(
     session, cache_key: str = "online_players_list", cache_ttl: int = 1
 ):
     cached_data = cache.get(cache_key)
-    if cached_data:
+    if cached_data is not None:
         return cached_data
 
-    async with session.get("/player/list", params={"password": ""}) as resp:
-        players = list((await resp.json()).get("data", {}).values())
+    data = await game_api_request(session, "/player/list")
+    raw = (data or {}).get("data") or {}
+    players = [p for p in raw.values() if p is not None] if isinstance(raw, dict) else []
     cache.set(cache_key, players, timeout=cache_ttl)
     return players
 

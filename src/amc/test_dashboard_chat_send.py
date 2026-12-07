@@ -162,6 +162,85 @@ async def test_preview_honours_requested_language():
 
 @pytest.mark.asyncio
 @pytest.mark.django_db
+async def test_preview_off_bypasses_llm():
+    fixtures = DashboardFixtures()
+    harness = _Harness(fixtures)
+    try:
+        player, _ = await _seed(harness)
+        token = signed_token(player, member=True)
+        with patch.object(MODULE, "translate_texts", harness.translate):
+            response = await harness.client.post(
+                "/chat/preview",
+                json={"text": "  halo   dunia ", "language": "off"},
+                headers=_headers(token),
+            )
+        assert response.status_code == 200
+        assert response.json() == {
+            "text": "halo dunia",
+            "translated_text": "halo dunia",
+            "target": "off",
+            "translated": False,
+        }
+        harness.translate.assert_not_awaited()
+    finally:
+        await _cleanup(fixtures, harness.hashes)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+@pytest.mark.parametrize("lang", ["ms", "th", "vi", "tl", "ja", "ko"])
+async def test_preview_accepts_expanded_language_targets(lang):
+    fixtures = DashboardFixtures()
+    harness = _Harness(fixtures)
+    try:
+        player, _ = await _seed(harness)
+        token = signed_token(player, member=True)
+
+        async def fake_translate(texts, target):
+            assert target == lang
+            return {
+                text: Translation(
+                    text=f"{lang}:{text}", source_language="en", translated=True
+                )
+                for text in texts
+            }
+
+        harness.translate.side_effect = fake_translate
+        with patch.object(MODULE, "translate_texts", harness.translate):
+            response = await harness.client.post(
+                "/chat/preview",
+                json={"text": "hello", "language": lang},
+                headers=_headers(token),
+            )
+        assert response.status_code == 200
+        assert response.json()["target"] == lang
+        assert response.json()["translated_text"] == f"{lang}:hello"
+    finally:
+        await _cleanup(fixtures, harness.hashes)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_preview_rejects_invalid_language_target():
+    fixtures = DashboardFixtures()
+    harness = _Harness(fixtures)
+    try:
+        player, _ = await _seed(harness)
+        token = signed_token(player, member=True)
+        with patch.object(MODULE, "translate_texts", harness.translate):
+            response = await harness.client.post(
+                "/chat/preview",
+                json={"text": "hello", "language": "klingon"},
+                headers=_headers(token),
+            )
+        assert response.status_code == 422
+        harness.translate.assert_not_awaited()
+    finally:
+        await _cleanup(fixtures, harness.hashes)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
 async def test_preview_rejects_blank_slash_and_overlong_text():
     fixtures = DashboardFixtures()
     harness = _Harness(fixtures)
@@ -406,6 +485,7 @@ async def test_online_character_sends_the_translated_text_through_the_controller
         data = response.json()
         assert data["delivered_as"] == "player"
         assert data["translated"] is True
+        assert data["target_language"] == "en"
         assert data["roster_stale"] is False
         assert data["message"]["text"] == "minna konnichiwa"
         assert data["message"]["translated_text"] == "Hello everyone"
@@ -688,6 +768,223 @@ async def test_same_key_different_body_is_an_idempotency_conflict():
                 "/chat",
                 json={"text": "second draft", "client_id": "c-2"},
                 headers=_headers(token, "shared-key"),
+            )
+        assert first.status_code == 200
+        assert conflict.status_code == 409
+        assert conflict.json()["error"] == "idempotency_conflict"
+        harness.send.assert_awaited_once()
+    finally:
+        await _cleanup(fixtures, harness.hashes)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_concurrent_same_key_claims_before_deliver_and_delivers_once():
+    """Two simultaneous POSTs with one key serialize; only one reaches _deliver."""
+    fixtures = DashboardFixtures()
+    harness = _Harness(fixtures)
+    try:
+        player, character = await _seed(harness)
+        token = signed_token(player, member=True)
+
+        async def fake_translate(texts, target):
+            return {
+                text: Translation(text=text, source_language="en", translated=False)
+                for text in texts
+            }
+
+        harness.translate.side_effect = fake_translate
+        roster = AsyncMock(
+            return_value=[
+                {"UniqueID": player.unique_id, "CharacterGuid": character.guid}
+            ]
+        )
+
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def slow_send(*args, **kwargs):
+            entered.set()
+            await release.wait()
+
+        harness.send.side_effect = slow_send
+        body = {"text": "race me", "client_id": "race-1"}
+        with harness.patcher(roster):
+            first_task = asyncio.create_task(
+                harness.client.post(
+                    "/chat", json=body, headers=_headers(token, "race-key")
+                )
+            )
+            await asyncio.wait_for(entered.wait(), timeout=2.0)
+            second = await harness.client.post(
+                "/chat", json=body, headers=_headers(token, "race-key")
+            )
+            release.set()
+            first = await first_task
+
+        assert first.status_code == 200
+        assert second.status_code == 409
+        assert second.json() == {"error": "chat_in_progress"}
+        harness.send.assert_awaited_once()
+        assert await DashboardChatSend.objects.filter(player=player).acount() == 1
+    finally:
+        await _cleanup(fixtures, harness.hashes)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_failed_delivery_releases_pending_key_for_retry():
+    """A 503 delivery error deletes the pending row so the same key can retry."""
+    fixtures = DashboardFixtures()
+    harness = _Harness(fixtures)
+    try:
+        player, _ = await _seed(harness)
+        token = signed_token(player, member=True)
+
+        async def fake_translate(texts, target):
+            return {
+                text: Translation(text=text, source_language="en", translated=False)
+                for text in texts
+            }
+
+        harness.translate.side_effect = fake_translate
+        harness.announce.side_effect = [RuntimeError("down"), None]
+        body = {"text": "retry after 503", "client_id": "retry-503"}
+        with harness.patcher(AsyncMock(return_value=[])):
+            failed = await harness.client.post(
+                "/chat", json=body, headers=_headers(token, "key-503")
+            )
+            retried = await harness.client.post(
+                "/chat", json=body, headers=_headers(token, "key-503")
+            )
+        assert failed.status_code == 503
+        assert retried.status_code == 200
+        assert harness.announce.await_count == 2
+    finally:
+        await _cleanup(fixtures, harness.hashes)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_send_with_target_language_translates_to_requested_target():
+    fixtures = DashboardFixtures()
+    harness = _Harness(fixtures)
+    try:
+        player, character = await _seed(harness)
+        token = signed_token(player, member=True)
+
+        async def fake_translate(texts, target):
+            assert target == "id"
+            return {
+                text: Translation(
+                    text="Halo semuanya", source_language="en", translated=True
+                )
+                for text in texts
+            }
+
+        harness.translate.side_effect = fake_translate
+        roster = AsyncMock(
+            return_value=[
+                {"UniqueID": player.unique_id, "CharacterGuid": character.guid}
+            ]
+        )
+        with harness.patcher(roster):
+            response = await harness.client.post(
+                "/chat",
+                json={
+                    "text": "hello everyone",
+                    "client_id": "send-id",
+                    "target_language": "id",
+                },
+                headers=_headers(token),
+            )
+        assert response.status_code == 200, response.json()
+        data = response.json()
+        assert data["translated"] is True
+        assert data["target_language"] == "id"
+        assert data["message"]["translated_text"] == "Halo semuanya"
+        harness.send.assert_awaited_once()
+        assert harness.send.await_args.args[1] == "Halo semuanya"
+    finally:
+        await _cleanup(fixtures, harness.hashes)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_send_with_target_language_off_bypasses_translation():
+    fixtures = DashboardFixtures()
+    harness = _Harness(fixtures)
+    try:
+        player, character = await _seed(harness)
+        token = signed_token(player, member=True)
+
+        roster = AsyncMock(
+            return_value=[
+                {"UniqueID": player.unique_id, "CharacterGuid": character.guid}
+            ]
+        )
+        with harness.patcher(roster):
+            response = await harness.client.post(
+                "/chat",
+                json={
+                    "text": "halo semua",
+                    "client_id": "send-off",
+                    "target_language": "off",
+                },
+                headers=_headers(token),
+            )
+        assert response.status_code == 200, response.json()
+        data = response.json()
+        assert data["translated"] is False
+        assert data["target_language"] == "off"
+        assert data["message"]["text"] == "halo semua"
+        assert data["message"]["translated_text"] is None
+        harness.translate.assert_not_awaited()
+        harness.send.assert_awaited_once()
+        assert harness.send.await_args.args[1] == "halo semua"
+    finally:
+        await _cleanup(fixtures, harness.hashes)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_same_key_different_target_language_is_idempotency_conflict():
+    fixtures = DashboardFixtures()
+    harness = _Harness(fixtures)
+    try:
+        player, character = await _seed(harness)
+        token = signed_token(player, member=True)
+
+        async def fake_translate(texts, target):
+            return {
+                text: Translation(text=text, source_language="en", translated=False)
+                for text in texts
+            }
+
+        harness.translate.side_effect = fake_translate
+        roster = AsyncMock(
+            return_value=[
+                {"UniqueID": player.unique_id, "CharacterGuid": character.guid}
+            ]
+        )
+        with harness.patcher(roster):
+            first = await harness.client.post(
+                "/chat",
+                json={
+                    "text": "same text",
+                    "client_id": "c-tgt",
+                    "target_language": "en",
+                },
+                headers=_headers(token, "shared-target-key"),
+            )
+            conflict = await harness.client.post(
+                "/chat",
+                json={
+                    "text": "same text",
+                    "client_id": "c-tgt",
+                    "target_language": "id",
+                },
+                headers=_headers(token, "shared-target-key"),
             )
         assert first.status_code == 200
         assert conflict.status_code == 409

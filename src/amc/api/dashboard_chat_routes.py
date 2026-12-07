@@ -20,7 +20,6 @@ import re
 import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
-from typing import Literal
 
 import aiohttp
 import redis.asyncio as aioredis
@@ -34,7 +33,12 @@ from amc.api.bot_events import BOT_EVENTS_CHANNEL, _get_redis_url
 from amc.api.dashboard_deps import resolve_character
 from amc.api.dashboard_routes import _require_member
 from amc.api.player_positions_common import get_players_mod
-from amc.chat_translation import resolve_target, translate_texts
+from amc.chat_translation import (
+    ChatTargetOrOff,
+    resolve_chat_target,
+    resolve_target,
+    translate_texts,
+)
 from amc.game_server import announce
 from amc.models import DashboardChatSend, DashboardIdempotencyKey
 from amc.mod_server import send_message_as_player
@@ -91,6 +95,7 @@ class ChatMessageOut(Schema):
 class ChatHistoryResponse(Schema):
     messages: list[ChatMessageOut]
     target_language: str
+    has_pending_translations: bool = False
 
 
 class ErrorResponse(Schema):
@@ -106,7 +111,7 @@ class ChatPreviewRequest(Schema):
     text: str
     # Optional viewer-selected target; the player's stored locale is not used
     # here so the preview always shows what the composer is set to.
-    language: Literal["en", "id", "zh-hans"] | None = None
+    language: ChatTargetOrOff | None = None
 
 
 class ChatPreviewResponse(Schema):
@@ -121,12 +126,14 @@ class ChatSendRequest(Schema):
     # Client-generated submission id. Used as the idempotency key when the
     # request carries no Idempotency-Key header, so a retried POST delivers once.
     client_id: str
+    target_language: ChatTargetOrOff | None = None
 
 
 class ChatSendResponse(Schema):
     message: ChatMessageOut
     delivered_as: str
     translated: bool
+    target_language: str = "en"
     latency_ms: int
     # True when the live roster read failed, so the call fell back to announce
     # without knowing whether the character was online.
@@ -278,9 +285,19 @@ async def _deliver(
 # --- idempotency -------------------------------------------------------------
 
 
-def _body_hash(text: str, client_id: str, character_guid: str | None) -> str:
+def _body_hash(
+    text: str,
+    client_id: str,
+    character_guid: str | None,
+    target_language: str = "en",
+) -> str:
     raw = json.dumps(
-        {"text": text, "client_id": client_id, "character_guid": character_guid or ""},
+        {
+            "text": text,
+            "client_id": client_id,
+            "character_guid": character_guid or "",
+            "target_language": target_language,
+        },
         sort_keys=True,
         separators=(",", ":"),
     )
@@ -326,6 +343,13 @@ def _translated_fields(text: str, translations: dict) -> dict:
     }
 
 
+def _effective_read_target(player, target: str | None) -> str:
+    """Resolve explicit ?target= override (allowing ``off``) or fall back to player.language."""
+    if isinstance(target, str) and target.strip():
+        return resolve_chat_target(target)
+    return resolve_target(player.language)
+
+
 @dashboard_chat_router.get(
     "/chat",
     response={200: ChatHistoryResponse, 403: ErrorResponse},
@@ -333,7 +357,10 @@ def _translated_fields(text: str, translations: dict) -> dict:
     summary="Recent public in-game chat, translated for the viewer",
 )
 async def chat_history(
-    request, limit: int = Query(DEFAULT_HISTORY, ge=1, le=MAX_HISTORY)
+    request,
+    limit: int = Query(DEFAULT_HISTORY, ge=1, le=MAX_HISTORY),
+    target: str | None = Query(None),
+    cached_only: bool = Query(False),
 ):
     user, error = await _require_member(request)
     if error:
@@ -343,7 +370,7 @@ async def chat_history(
 
     from amc.models import PlayerChatLog
 
-    target = resolve_target(player.language)
+    effective_target = _effective_read_target(player, target)
     rows = [
         row
         async for row in PlayerChatLog.objects.filter(category=0)
@@ -353,7 +380,18 @@ async def chat_history(
     rows = [row for row in rows if _is_public_chat(row.text)][:limit]
     rows.reverse()
 
-    translations = await translate_texts([row.text for row in rows], target)
+    translations = (
+        {}
+        if effective_target == "off"
+        else await translate_texts(
+            [row.text for row in rows], effective_target, cached_only=cached_only
+        )
+    )
+    has_pending = bool(
+        cached_only
+        and effective_target != "off"
+        and any(row.text.strip() and row.text.strip() not in translations for row in rows)
+    )
     messages = [
         {
             "id": row.id,
@@ -364,7 +402,11 @@ async def chat_history(
         }
         for row in rows
     ]
-    return {"messages": messages, "target_language": target}
+    return {
+        "messages": messages,
+        "target_language": effective_target,
+        "has_pending_translations": has_pending,
+    }
 
 
 @dashboard_chat_router.get(
@@ -372,13 +414,13 @@ async def chat_history(
     auth=DashboardJWTBearer(),
     summary="Live public in-game chat stream (SSE)",
 )
-async def chat_stream(request):
+async def chat_stream(request, target: str | None = Query(None)):
     user, error = await _require_member(request)
     if error:
         return JsonResponse({"error": error}, status=403)
     player = user.player
     assert player is not None
-    target = resolve_target(player.language)
+    effective_target = _effective_read_target(player, target)
 
     async def event_stream():
         redis_client = aioredis.from_url(_get_redis_url())
@@ -414,9 +456,20 @@ async def chat_stream(request):
                 if not _is_public_chat(text):
                     continue
 
-                translations = await asyncio.wait_for(
-                    translate_texts([text], target), timeout=_STREAM_TTL_S
-                )
+                if effective_target == "off":
+                    translations = {}
+                else:
+                    try:
+                        translations = await asyncio.wait_for(
+                            translate_texts([text], effective_target),
+                            timeout=_STREAM_TTL_S,
+                        )
+                    except Exception:
+                        logger.warning(
+                            "Chat stream translation failed; sending raw text",
+                            exc_info=True,
+                        )
+                        translations = {}
                 payload = {
                     "id": None,
                     "timestamp": event.get("timestamp")
@@ -451,7 +504,7 @@ async def chat_stream(request):
     summary="Translate a draft line without sending it",
 )
 async def chat_preview(request, payload: ChatPreviewRequest):
-    """Preview what the English canonical line would look like. Never delivers."""
+    """Preview what the translated line would look like. Never delivers."""
     user, error = await _require_member(request)
     if error:
         return 403, {"error": error}
@@ -467,7 +520,14 @@ async def chat_preview(request, payload: ChatPreviewRequest):
     if invalid:
         return 422, {"error": invalid}
 
-    target = resolve_target(payload.language or "en")
+    target = resolve_chat_target(payload.language or "en")
+    if target == "off":
+        return {
+            "text": text,
+            "translated_text": text,
+            "target": "off",
+            "translated": False,
+        }
     translated_text, _source, translated = await _translate(text, target)
     return {
         "text": text,
@@ -525,62 +585,97 @@ async def chat_send(
     if len(key) > MAX_KEY_LENGTH:
         return 400, {"error": "invalid_idempotency_key"}
 
-    body_hash = _body_hash(payload.text, client_id, character.guid)
-    stored = await DashboardIdempotencyKey.objects.filter(
-        player=player, key=key
-    ).afirst()
-    if stored is not None:
-        if stored.request_hash and stored.request_hash != body_hash:
-            return 409, {"error": "idempotency_conflict"}
-        return stored.response_code, _decode_response(stored.response_body)
-
-    text = _normalise_text(payload.text)
-    invalid = _validate_text(text)
-    if invalid:
-        return (422 if invalid == "text_too_long" else 400), {"error": invalid}
-
-    # Byte-identical repeat from the same player inside the window: a double
-    # click or a retry that lost its idempotency key.
-    duplicate = await DashboardChatSend.objects.filter(
-        player=player,
-        original_text=text,
-        created_at__gte=dj_timezone.now() - timedelta(seconds=DUPLICATE_WINDOW_S),
-    ).aexists()
-    if duplicate:
-        return 409, {"error": "duplicate_message"}
-
-    if is_muted(player):
-        return 403, {"error": "muted"}
-
-    retry_after = await _send_retry_after(player)
-    if retry_after is not None:
-        return 429, {"error": "rate_limited", "retry_after_s": retry_after}
-
-    sent_text, source_language, translated = await _translate(text, "en")
-
-    mod_url = getattr(settings, "MOD_SERVER_API_URL", None)
-    game_url = getattr(settings, "GAME_SERVER_API_URL", None)
-    if not mod_url or not game_url:
-        logger.error("Chat send attempted with no Host API configured")
-        return 503, {"error": "chat_unavailable"}
-
+    target = resolve_chat_target(payload.target_language or "en")
+    body_hash = _body_hash(payload.text, client_id, character.guid, target)
     try:
-        async with (
-            aiohttp.ClientSession(
-                base_url=mod_url, timeout=_HOST_TIMEOUT
-            ) as mod_session,
-            aiohttp.ClientSession(
-                base_url=game_url, timeout=_HOST_TIMEOUT
-            ) as game_session,
-        ):
-            delivered_as, roster_stale = await _deliver(
-                mod_session, game_session, character, player, sent_text
-            )
-    except Exception:
-        # Translation failure never lands here (it degrades to untranslated);
-        # this is the Host API itself being down.
-        logger.exception("Dashboard chat delivery failed for %s", character.guid)
-        return 503, {"error": "chat_unavailable"}
+        pending = await DashboardIdempotencyKey.objects.acreate(
+            player=player,
+            key=key,
+            endpoint=CHAT_SEND_ENDPOINT,
+            request_hash=body_hash,
+            response_code=0,
+            response_body={},
+        )
+    except IntegrityError:
+        existing = await DashboardIdempotencyKey.objects.filter(
+            player=player, key=key
+        ).afirst()
+        if existing is None:
+            return 409, {"error": "chat_in_progress"}
+        if existing.request_hash and existing.request_hash != body_hash:
+            return 409, {"error": "idempotency_conflict"}
+        if existing.response_code == 0:
+            return 409, {"error": "chat_in_progress"}
+        return existing.response_code, _decode_response(existing.response_body)
+
+    async def _release_pending() -> None:
+        await DashboardIdempotencyKey.objects.filter(
+            pk=pending.pk, response_code=0
+        ).adelete()
+
+    delivered = False
+    try:
+        text = _normalise_text(payload.text)
+        invalid = _validate_text(text)
+        if invalid:
+            await _release_pending()
+            return (422 if invalid == "text_too_long" else 400), {"error": invalid}
+
+        # Byte-identical repeat from the same player inside the window: a double
+        # click or a retry that lost its idempotency key.
+        duplicate = await DashboardChatSend.objects.filter(
+            player=player,
+            original_text=text,
+            created_at__gte=dj_timezone.now() - timedelta(seconds=DUPLICATE_WINDOW_S),
+        ).aexists()
+        if duplicate:
+            await _release_pending()
+            return 409, {"error": "duplicate_message"}
+
+        if is_muted(player):
+            await _release_pending()
+            return 403, {"error": "muted"}
+
+        retry_after = await _send_retry_after(player)
+        if retry_after is not None:
+            await _release_pending()
+            return 429, {"error": "rate_limited", "retry_after_s": retry_after}
+
+        if target == "off":
+            sent_text, source_language, translated = text, "", False
+        else:
+            sent_text, source_language, translated = await _translate(text, target)
+
+        mod_url = getattr(settings, "MOD_SERVER_API_URL", None)
+        game_url = getattr(settings, "GAME_SERVER_API_URL", None)
+        if not mod_url or not game_url:
+            logger.error("Chat send attempted with no Host API configured")
+            await _release_pending()
+            return 503, {"error": "chat_unavailable"}
+
+        try:
+            async with (
+                aiohttp.ClientSession(
+                    base_url=mod_url, timeout=_HOST_TIMEOUT
+                ) as mod_session,
+                aiohttp.ClientSession(
+                    base_url=game_url, timeout=_HOST_TIMEOUT
+                ) as game_session,
+            ):
+                delivered_as, roster_stale = await _deliver(
+                    mod_session, game_session, character, player, sent_text
+                )
+                delivered = True
+        except Exception:
+            # Translation failure never lands here (it degrades to untranslated);
+            # this is the Host API itself being down.
+            logger.exception("Dashboard chat delivery failed for %s", character.guid)
+            await _release_pending()
+            return 503, {"error": "chat_unavailable"}
+    except BaseException:
+        if not delivered:
+            await _release_pending()
+        raise
 
     latency_ms = int((time.monotonic() - started) * 1000)
     audit = await DashboardChatSend.objects.acreate(
@@ -606,31 +701,16 @@ async def chat_send(
         },
         "delivered_as": str(delivered_as),
         "translated": translated,
+        "target_language": target,
         "latency_ms": latency_ms,
         "roster_stale": roster_stale,
     }
 
-    try:
-        await DashboardIdempotencyKey.objects.acreate(
-            player=player,
-            key=key,
-            endpoint=CHAT_SEND_ENDPOINT,
-            request_hash=body_hash,
-            response_code=200,
-            response_body=_encode_response(body),
-        )
-    except IntegrityError:
-        # A concurrent duplicate won the unique (player, key) race. The message
-        # was delivered by this call; keep the first stored result as the
-        # canonical answer for future replays.
-        existing = await DashboardIdempotencyKey.objects.filter(
-            player=player, key=key
-        ).afirst()
-        if (
-            existing is not None
-            and existing.request_hash
-            and existing.request_hash != body_hash
-        ):
-            return 409, {"error": "idempotency_conflict"}
+    await DashboardIdempotencyKey.objects.filter(
+        pk=pending.pk, response_code=0
+    ).aupdate(
+        response_code=200,
+        response_body=_encode_response(body),
+    )
 
     return 200, body

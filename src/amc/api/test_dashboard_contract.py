@@ -31,8 +31,11 @@ from ninja.testing import TestAsyncClient
 from amc.api import (
     dashboard_admin_routes,
     dashboard_events_routes,
+    dashboard_gov_routes,
+    dashboard_money_routes,
     dashboard_power_routes,
     dashboard_presence_routes,
+    dashboard_radio_routes,
     dashboard_rescue_routes,
     dashboard_routes,
     dashboard_settings_routes,
@@ -41,86 +44,13 @@ from amc.api import (
     dashboard_vehicles_routes,
 )
 from amc.api.dashboard_deps import compute_capabilities
-from amc.models import GameEvent, Player, PoliceSession
+from amc.models import GameEvent, PoliceSession
 from amc.test_dashboard_helpers import DashboardFixtures, signed_token
 
 # (router, method, concrete_path, endpoint_id, gate)
 # gate: "member" | "admin" | "police_or_admin" | "event_staff"
-STUB_ENDPOINTS: list[tuple[Any, str, str, str, str]] = [
-    # dashboard_vehicles_routes (10)
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles", "EP-15", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles/1", "EP-16", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles/1/parts", "EP-17", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/decals", "EP-18", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/rentals", "EP-47", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "post", "/vehicles/1/rental", "EP-64", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "post", "/vehicles/1/rent", "EP-65", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "post", "/vehicles/1/despawn", "EP-66", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "patch", "/vehicles/1", "EP-67", "member"),
-    (dashboard_vehicles_routes.dashboard_vehicles_router, "delete", "/decals/1", "EP-68", "member"),
-    # dashboard_power_routes (4)
-    (dashboard_power_routes.dashboard_power_router, "get", "/power/parts", "EP-43", "member"),
-    (dashboard_power_routes.dashboard_power_router, "get", "/power/setup", "EP-44", "member"),
-    (dashboard_power_routes.dashboard_power_router, "get", "/power/recommend", "EP-45", "member"),
-    (dashboard_power_routes.dashboard_power_router, "get", "/power/version", "EP-46", "member"),
-    # dashboard_rescue_routes (5)
-    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/character/police-duty", "EP-63", "member"),
-    (dashboard_rescue_routes.dashboard_rescue_router, "get", "/rescue/board", "EP-69", "member"),
-    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/rescue", "EP-70", "member"),
-    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/rescue/1/respond", "EP-71", "member"),
-    (dashboard_rescue_routes.dashboard_rescue_router, "get", "/police", "EP-74", "police_or_admin"),
-    # dashboard_social_routes (4)
-    (dashboard_social_routes.dashboard_social_router, "get", "/criminals", "EP-41", "member"),
-    (dashboard_social_routes.dashboard_social_router, "post", "/social/thank", "EP-72", "member"),
-    (dashboard_social_routes.dashboard_social_router, "get", "/social/thanks", "EP-73", "member"),
-    (dashboard_social_routes.dashboard_social_router, "post", "/radio/request", "EP-77", "member"),
-    # dashboard_travel_routes (1)
-    (dashboard_travel_routes.dashboard_travel_router, "post", "/teleport", "EP-75", "member"),
-    # dashboard_events_routes (7)
-    (dashboard_events_routes.dashboard_events_router, "get", "/events", "EP-79", "member"),
-    (dashboard_events_routes.dashboard_events_router, "get", "/events/1", "EP-80", "member"),
-    (dashboard_events_routes.dashboard_events_router, "get", "/events/1/results", "EP-81", "member"),
-    (dashboard_events_routes.dashboard_events_router, "post", "/events/1/legality", "EP-82", "event_staff"),
-    (dashboard_events_routes.dashboard_events_router, "get", "/events/1/standings", "EP-102", "member"),
-    (dashboard_events_routes.dashboard_events_router, "post", "/events/1/control/setup", "EP-103", "event_staff"),
-    (dashboard_events_routes.dashboard_events_router, "get", "/stream", "EP-104", "member"),
-    # dashboard_settings_routes (18)
-    (dashboard_settings_routes.dashboard_settings_router, "get", "/loans", "EP-10", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "get", "/sessions", "EP-12", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "get", "/character", "EP-13", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "get", "/character/location", "EP-14", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "get", "/deliveries/summary", "EP-19", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "post", "/bank/preview", "EP-50", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "post", "/bank/donate", "EP-52", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "post", "/bank/loan", "EP-53", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "post", "/bank/burn", "EP-54", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "patch", "/character/saving-rate", "EP-55", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "patch", "/character/repayment-rate", "EP-56", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "post", "/character/ubi", "EP-57", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "post", "/vouchers/redeem", "EP-58", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "post", "/gov/activate", "EP-59", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "post", "/character/rename", "EP-60", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "post", "/character/rp-mode", "EP-62", "member"),
-    (dashboard_settings_routes.dashboard_settings_router, "get", "/player", "EP-76", "member"),
-    # dashboard_admin_routes (17)
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/summary", "EP-85", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players", "EP-86", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players/1", "EP-87", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/mute", "EP-88", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/unmute", "EP-89", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players/1/cargo", "EP-90", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/teleport", "EP-91", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/force-rename", "EP-92", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/clear-name", "EP-93", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/noteleport", "EP-94", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/1/wanted", "EP-95", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/world", "EP-96", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/world/spawn", "EP-97", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/world/remove", "EP-98", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/economy", "EP-99", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "patch", "/admin/economy", "EP-100", "admin"),
-    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/audit", "EP-101", "admin"),
-]
+# All phase 00b stub endpoints are now implemented; keep list empty as an invariant.
+STUB_ENDPOINTS: list[tuple[Any, str, str, str, str]] = []
 
 _STUB_ROUTERS = [
     dashboard_vehicles_routes.dashboard_vehicles_router,
@@ -131,6 +61,9 @@ _STUB_ROUTERS = [
     dashboard_events_routes.dashboard_events_router,
     dashboard_settings_routes.dashboard_settings_router,
     dashboard_admin_routes.dashboard_admin_router,
+    dashboard_money_routes.dashboard_money_router,
+    dashboard_gov_routes.dashboard_gov_router,
+    dashboard_radio_routes.dashboard_radio_router,
 ]
 
 
@@ -144,6 +77,9 @@ _STUB_ROUTER_PATHS = [
     "amc.api.dashboard_events_routes.dashboard_events_router",
     "amc.api.dashboard_settings_routes.dashboard_settings_router",
     "amc.api.dashboard_admin_routes.dashboard_admin_router",
+    "amc.api.dashboard_money_routes.dashboard_money_router",
+    "amc.api.dashboard_gov_routes.dashboard_gov_router",
+    "amc.api.dashboard_radio_routes.dashboard_radio_router",
 ]
 
 API_MODULE_PATH = Path(__file__).resolve().parents[2] / "amc_backend" / "api.py"
@@ -177,6 +113,98 @@ async def _call(client: TestAsyncClient, method: str, path: str, headers: dict |
 IMPLEMENTED_ENDPOINTS: list[tuple[Any, str, str]] = [
     (dashboard_settings_routes.dashboard_settings_router, "get", "/settings"),
     (dashboard_settings_routes.dashboard_settings_router, "patch", "/settings/language"),
+    # Wave 1A Money
+    (dashboard_money_routes.dashboard_money_router, "get", "/loans"),
+    (dashboard_money_routes.dashboard_money_router, "post", "/bank/preview"),
+    (dashboard_money_routes.dashboard_money_router, "post", "/bank/donate"),
+    (dashboard_money_routes.dashboard_money_router, "post", "/bank/loan"),
+    (dashboard_money_routes.dashboard_money_router, "post", "/bank/burn"),
+    (dashboard_money_routes.dashboard_money_router, "patch", "/character/saving-rate"),
+    (dashboard_money_routes.dashboard_money_router, "patch", "/character/repayment-rate"),
+    (dashboard_money_routes.dashboard_money_router, "post", "/vouchers/redeem"),
+    # Wave 1B Gov / UBI / Treasury
+    (dashboard_gov_routes.dashboard_gov_router, "post", "/character/ubi"),
+    (dashboard_gov_routes.dashboard_gov_router, "post", "/gov/activate"),
+    (dashboard_gov_routes.dashboard_gov_router, "get", "/gov/overview"),
+    (dashboard_gov_routes.dashboard_gov_router, "get", "/gov/treasury"),
+    # Wave 1C Events
+    (dashboard_events_routes.dashboard_events_router, "get", "/events"),
+    (dashboard_events_routes.dashboard_events_router, "get", "/events/scheduled/{scheduled_event_id}"),
+    (dashboard_events_routes.dashboard_events_router, "get", "/events/{event_id}"),
+    (dashboard_events_routes.dashboard_events_router, "get", "/events/{event_id}/results"),
+    (dashboard_events_routes.dashboard_events_router, "post", "/events/{event_id}/legality"),
+    (dashboard_events_routes.dashboard_events_router, "get", "/events/{event_id}/standings"),
+    # Wave 1D Radio
+    (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/request"),
+    (dashboard_radio_routes.dashboard_radio_router, "get", "/radio"),
+    (dashboard_radio_routes.dashboard_radio_router, "get", "/radio/my-requests"),
+    (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/vote"),
+    (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/skip"),
+    (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/queue-trending"),
+    # Wave 1E Road Assistance & Police
+    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/character/police-duty"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "get", "/rescue/board"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/rescue"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/rescue/{rescue_id}/respond"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "get", "/police"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/character/rp-mode"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "get", "/assistance/status"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/assistance/refuel"),
+    (dashboard_rescue_routes.dashboard_rescue_router, "post", "/assistance/repair"),
+    # Wave 2A Garage (Vehicles, Catalog, Rentals, Decals)
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles/catalog"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles/{vehicle_id}"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/vehicles/{vehicle_id}/parts"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/decals"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "get", "/rentals"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "post", "/vehicles/{vehicle_id}/rental"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "post", "/vehicles/{vehicle_id}/rent"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "post", "/vehicles/{vehicle_id}/despawn"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "patch", "/vehicles/{vehicle_id}"),
+    (dashboard_vehicles_routes.dashboard_vehicles_router, "delete", "/decals/{decal_id}"),
+    # Wave 2B Power Calculator & Travel
+    (dashboard_power_routes.dashboard_power_router, "get", "/power/vehicles"),
+    (dashboard_power_routes.dashboard_power_router, "get", "/power/parts"),
+    (dashboard_power_routes.dashboard_power_router, "get", "/power/setup"),
+    (dashboard_power_routes.dashboard_power_router, "get", "/power/recommend"),
+    (dashboard_power_routes.dashboard_power_router, "get", "/power/version"),
+    (dashboard_travel_routes.dashboard_travel_router, "get", "/travel/points"),
+    (dashboard_travel_routes.dashboard_travel_router, "post", "/teleport"),
+    # Wave 2C Account & Character Settings
+    (dashboard_settings_routes.dashboard_settings_router, "get", "/sessions"),
+    (dashboard_settings_routes.dashboard_settings_router, "get", "/character"),
+    (dashboard_settings_routes.dashboard_settings_router, "get", "/character/location"),
+    (dashboard_settings_routes.dashboard_settings_router, "get", "/deliveries/summary"),
+    (dashboard_settings_routes.dashboard_settings_router, "post", "/character/rename"),
+    (dashboard_settings_routes.dashboard_settings_router, "get", "/player"),
+    # Wave 2D Community & Credits
+    (dashboard_social_routes.dashboard_social_router, "get", "/criminals"),
+    (dashboard_social_routes.dashboard_social_router, "post", "/social/thank"),
+    (dashboard_social_routes.dashboard_social_router, "get", "/social/thanks"),
+    (dashboard_social_routes.dashboard_social_router, "get", "/community"),
+    (dashboard_social_routes.dashboard_social_router, "get", "/credits"),
+    # Wave 3A Event Control & SSE Stream
+    (dashboard_events_routes.dashboard_events_router, "post", "/events/{event_id}/control/{action}"),
+    (dashboard_events_routes.dashboard_events_router, "get", "/stream"),
+    # Wave 3B Admin Operations Console (EP-85..EP-101)
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/summary"),
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players"),
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players/{target_id}"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/mute"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/unmute"),
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/players/{target_id}/cargo"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/teleport"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/force-rename"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/clear-name"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/noteleport"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/players/{target_id}/wanted"),
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/world"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/world/spawn"),
+    (dashboard_admin_routes.dashboard_admin_router, "post", "/admin/world/remove"),
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/economy"),
+    (dashboard_admin_routes.dashboard_admin_router, "patch", "/admin/economy"),
+    (dashboard_admin_routes.dashboard_admin_router, "get", "/admin/audit"),
 ]
 
 
@@ -215,72 +243,9 @@ def test_stub_routers_are_mounted_on_api():
         assert ("/dashboard/", dotted_path) in mounted, f"{dotted_path} not mounted in api.py"
 
 
-@pytest.mark.parametrize(
-    "router,method,path,endpoint_id,gate",
-    STUB_ENDPOINTS,
-    ids=[f"{ep}:{m.upper()}:{p}" for _, m, p, ep, _ in STUB_ENDPOINTS],
-)
-@pytest.mark.asyncio
-@pytest.mark.django_db
-async def test_stub_auth_and_501_contract(router, method, path, endpoint_id, gate):
-    """SEC-00b-1..3: 401 unauth -> 403 not_member -> 404 admin -> 501 authorised."""
-    fixtures = DashboardFixtures()
-    with _isolated_router(router) as client:
-        try:
-            # 1. No token -> 401 (never 501)
-            resp_unauth = await _call(client, method, path)
-            assert resp_unauth.status_code == 401
-
-            # 2. Linked non-member -> 403 not_member (never 501)
-            member_player = await fixtures.make_member(character_names=["MemberOne"])
-            non_member_token = signed_token(member_player, member=False)
-            resp_non_member = await _call(
-                client,
-                method,
-                path,
-                headers={"Authorization": f"Bearer {non_member_token}"},
-            )
-            assert resp_non_member.status_code == 403
-            assert resp_non_member.json() == {"error": "not_member"}
-
-            # 3. Authorised non-admin member
-            member_token = signed_token(member_player, member=True)
-            resp_member = await _call(
-                client,
-                method,
-                path,
-                headers={"Authorization": f"Bearer {member_token}"},
-            )
-            if gate == "admin":
-                assert resp_member.status_code == 404
-            elif gate in ("police_or_admin", "event_staff"):
-                assert resp_member.status_code == 403
-                assert resp_member.json() == {"error": "forbidden"}
-            else:
-                assert resp_member.status_code == 501
-                assert resp_member.json() == {
-                    "error": "not_implemented",
-                    "endpoint": endpoint_id,
-                }
-
-            # 4. Admin member satisfies all gates -> 501 not_implemented
-            if gate != "member":
-                await Player.objects.filter(pk=member_player.pk).aupdate(
-                    adminstrator=True
-                )
-                resp_admin = await _call(
-                    client,
-                    method,
-                    path,
-                    headers={"Authorization": f"Bearer {member_token}"},
-                )
-                assert resp_admin.status_code == 501
-                assert resp_admin.json() == {
-                    "error": "not_implemented",
-                    "endpoint": endpoint_id,
-                }
-        finally:
-            await fixtures.cleanup()
+def test_all_dashboard_endpoints_implemented():
+    """Ensure all phase 00b stub endpoints have been graduated to IMPLEMENTED_ENDPOINTS."""
+    assert STUB_ENDPOINTS == []
 
 
 @pytest.mark.asyncio

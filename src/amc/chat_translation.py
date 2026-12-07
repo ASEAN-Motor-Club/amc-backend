@@ -17,6 +17,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass
+from typing import Literal
 
 from django.conf import settings
 from django.utils import timezone
@@ -24,26 +25,78 @@ from openai import AsyncOpenAI
 
 logger = logging.getLogger(__name__)
 
-# The dashboard's language selector (/language) uses these codes.
+TARGET_CODES = ("en", "id", "zh-hans", "ms", "th", "vi", "tl", "ja", "ko")
+ChatTarget = Literal["en", "id", "zh-hans", "ms", "th", "vi", "tl", "ja", "ko"]
+ChatTargetOrOff = Literal[
+    "en", "id", "zh-hans", "ms", "th", "vi", "tl", "ja", "ko", "off"
+]
+
+# The dashboard's language selector (/language) uses en/id/zh-hans from here;
+# live chat target selection supports all 9 languages below.
 LANGUAGE_LABELS: dict[str, str] = {
     "en": "English",
     "id": "Indonesian",
     "zh-hans": "Simplified Chinese",
+    "ms": "Malay",
+    "th": "Thai",
+    "vi": "Vietnamese",
+    "tl": "Tagalog",
+    "ja": "Japanese",
+    "ko": "Korean",
 }
 
 # Player.language stores a locale ("en-gb"); map it to a translation target.
-_TARGET_ALIASES = {
+_TARGET_ALIASES: dict[str, str] = {
     "en": "en",
     "en-gb": "en",
     "en-us": "en",
+    "en-au": "en",
+    "en-ca": "en",
+    "english": "en",
     "id": "id",
     "id-id": "id",
+    "in": "id",
+    "indonesian": "id",
+    "indonesia": "id",
     "zh": "zh-hans",
     "zh-hans": "zh-hans",
     "zh-cn": "zh-hans",
+    "zh-sg": "zh-hans",
+    "zh-hant": "zh-hans",
+    "zh-tw": "zh-hans",
+    "zh-hk": "zh-hans",
+    "cn": "zh-hans",
+    "chinese": "zh-hans",
+    "ms": "ms",
+    "ms-my": "ms",
+    "ms-sg": "ms",
+    "ms-bn": "ms",
+    "malay": "ms",
+    "bahasa melayu": "ms",
+    "th": "th",
+    "th-th": "th",
+    "thai": "th",
+    "vi": "vi",
+    "vi-vn": "vi",
+    "vn": "vi",
+    "vietnamese": "vi",
+    "tl": "tl",
+    "tl-ph": "tl",
+    "fil": "tl",
+    "fil-ph": "tl",
+    "tagalog": "tl",
+    "filipino": "tl",
+    "ja": "ja",
+    "ja-jp": "ja",
+    "jp": "ja",
+    "japanese": "ja",
+    "ko": "ko",
+    "ko-kr": "ko",
+    "kr": "ko",
+    "korean": "ko",
 }
 
-_MAX_BATCH = 25
+_MAX_BATCH = 15
 _TIMEOUT_S = 15
 
 # Hard ceiling on LLM translation calls per UTC day, counted from the cache
@@ -68,9 +121,17 @@ class Translation:
     translated: bool
 
 
-def resolve_target(language: str | None) -> str:
+def resolve_target(language: str | None, *, allow_off: bool = False) -> str:
     """Map a player's stored locale to a supported translation target."""
-    return _TARGET_ALIASES.get((language or "").strip().lower(), "en")
+    normalized = (language or "").strip().lower().replace("_", "-")
+    if allow_off and normalized in ("off", "none"):
+        return "off"
+    return _TARGET_ALIASES.get(normalized, "en")
+
+
+def resolve_chat_target(language: str | None) -> str:
+    """Resolve an explicit chat translation target, allowing ``off`` / ``none``."""
+    return resolve_target(language, allow_off=True)
 
 
 def _source_hash(text: str) -> str:
@@ -215,12 +276,18 @@ async def _load_cached(hashes: list[str], target: str) -> dict[str, Translation]
     return cached
 
 
-async def translate_texts(texts: list[str], target: str) -> dict[str, Translation]:
+async def translate_texts(
+    texts: list[str], target: str, *, cached_only: bool = False
+) -> dict[str, Translation]:
     """Translate ``texts`` into ``target``; keyed by the original text.
 
     Only non-empty, unseen texts trigger an LLM call. The returned mapping may
     omit entries (LLM unavailable/failed); callers render the original then.
+    When ``target`` is ``"off"``, no lookup or LLM call is performed.
+    When ``cached_only`` is ``True``, only already-cached translations are returned.
     """
+    if not target or target == "off":
+        return {}
     unique = list(dict.fromkeys(text.strip() for text in texts if text.strip()))
     if not unique:
         return {}
@@ -230,38 +297,51 @@ async def translate_texts(texts: list[str], target: str) -> dict[str, Translatio
     result: dict[str, Translation] = {
         by_hash[h]: tr for h, tr in cached.items() if h in by_hash
     }
+    if cached_only:
+        return result
 
-    missing = [text for text in unique if hashes[text] not in cached][:_MAX_BATCH]
+    missing = [text for text in unique if hashes[text] not in cached]
     if missing:
         spent = await outbound_translations_today()
-        if spent >= DAILY_TRANSLATION_CAP:
+        remaining = DAILY_TRANSLATION_CAP - spent
+        if remaining <= 0:
             logger.warning(
                 "Daily chat translation cap reached (%s); serving originals", spent
             )
             return result
         _maybe_warn_budget(spent)
-        parsed = await _call_llm(missing, target)
+        # Process newest-first (tail of chronological feed) in concurrent chunks
+        # so visible recent messages are never skipped or starved by budget cap.
+        to_translate = list(reversed(missing))[:remaining]
+        chunks = [
+            to_translate[i : i + _MAX_BATCH]
+            for i in range(0, len(to_translate), _MAX_BATCH)
+        ]
+        chunk_results = await asyncio.gather(
+            *(_call_llm(chunk, target) for chunk in chunks)
+        )
         to_create = []
-        for index, text in enumerate(missing, start=1):
-            lang, translated_text = parsed.get(index, ("", ""))
-            if not translated_text:
-                continue
-            source_language = lang or ""
-            is_translated = source_language != target
-            result[text] = Translation(
-                text=translated_text,
-                source_language=source_language,
-                translated=is_translated,
-            )
-            to_create.append(
-                ChatTranslationRow(
-                    source_hash=hashes[text],
-                    source_language=source_language,
-                    language=target,
+        for chunk, parsed in zip(chunks, chunk_results):
+            for index, text in enumerate(chunk, start=1):
+                lang, translated_text = parsed.get(index, ("", ""))
+                if not translated_text:
+                    continue
+                source_language = lang or ""
+                is_translated = source_language != target
+                result[text] = Translation(
                     text=translated_text,
-                    model=settings.CHAT_TRANSLATION_MODEL,
+                    source_language=source_language,
+                    translated=is_translated,
                 )
-            )
+                to_create.append(
+                    ChatTranslationRow(
+                        source_hash=hashes[text],
+                        source_language=source_language,
+                        language=target,
+                        text=translated_text,
+                        model=settings.CHAT_TRANSLATION_MODEL,
+                    )
+                )
         if to_create:
             from amc.models import ChatTranslation
 

@@ -489,3 +489,380 @@ class DashboardExchangeIntegrationTests(TestCase):
                 await dashboard_auth.discord_token_exchange("no-access-token"),
                 (None, None, False),
             )
+
+    def test_discord_user_cache_is_bounded(self):
+        async def run():
+            dashboard_auth._discord_user_cache.clear()
+            try:
+                async with fake_discord() as discord:
+                    import aiohttp
+
+                    async with aiohttp.ClientSession() as session:
+                        for i in range(dashboard_auth._DISCORD_CACHE_MAX_ENTRIES + 10):
+                            user = await dashboard_auth._fetch_discord_user(
+                                session, f"tok-{i}"
+                            )
+                            self.assertIsNotNone(user)
+                            self.assertEqual(user["id"], discord.discord_user_id)
+                self.assertLessEqual(
+                    len(dashboard_auth._discord_user_cache),
+                    dashboard_auth._DISCORD_CACHE_MAX_ENTRIES,
+                )
+                self.assertNotIn("tok-0", dashboard_auth._discord_user_cache)
+                self.assertIn(
+                    f"tok-{dashboard_auth._DISCORD_CACHE_MAX_ENTRIES + 9}",
+                    dashboard_auth._discord_user_cache,
+                )
+            finally:
+                dashboard_auth._discord_user_cache.clear()
+
+        asyncio.run(run())
+
+
+class SteamOpenIDHardeningAndDiscordLinkTests(TestCase):
+    """Phase 1 (Steam OpenID hardening + member gate) and Phase 2 (POST /auth/discord/link)."""
+
+    def setUp(self):
+        self.api_client = TestAsyncClient(auth_routes.auth_router)
+        self.fixtures = DashboardFixtures()
+
+    def tearDown(self):
+        asyncio.run(self.fixtures.cleanup())
+
+    async def _run_fake_steam(self, *, valid: bool = True, status: int = 200):
+        from aiohttp import web
+
+        captured: list[dict[str, str]] = []
+
+        async def _handle(request: web.Request) -> web.Response:
+            form = await request.post()
+            captured.append({k: str(v) for k, v in form.items()})
+            if status != 200:
+                return web.Response(text="error", status=status)
+            body = (
+                "ns:http://specs.openid.net/auth/2.0\nis_valid:true\n"
+                if valid
+                else "ns:http://specs.openid.net/auth/2.0\nis_valid:false\n"
+            )
+            return web.Response(text=body, status=200)
+
+        app = web.Application()
+        app.router.add_post("/openid/login", _handle)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+        return runner, f"http://127.0.0.1:{port}/openid/login", captured
+
+    def test_steam_login_defaults_and_rejects_foreign_callback(self):
+        async def run():
+            with patch.object(
+                settings, "DASHBOARD_PUBLIC_URL", "https://dashboard.example.test/"
+            ):
+                ok_resp = await cast(
+                    Any, self.api_client.get("/steam/login?state=abc_123-XYZ")
+                )
+                self.assertEqual(ok_resp.status_code, 200)
+                redirect_url = ok_resp.json()["redirect_url"]
+                self.assertIn(
+                    "openid.return_to=https%3A%2F%2Fdashboard.example.test%2Fauth%2Fsteam%2Fcallback%3Fstate%3Dabc_123-XYZ",
+                    redirect_url,
+                )
+                self.assertIn(
+                    "openid.realm=https%3A%2F%2Fdashboard.example.test%2F",
+                    redirect_url,
+                )
+
+                bad_cb = await cast(
+                    Any,
+                    self.api_client.get(
+                        "/steam/login?callback_url=https://evil.example/auth/steam/callback"
+                    ),
+                )
+                self.assertEqual(bad_cb.status_code, 400)
+                self.assertEqual(bad_cb.json()["error"], "invalid_callback_url")
+
+                bad_state = await cast(
+                    Any, self.api_client.get("/steam/login?state=bad!state")
+                )
+                self.assertEqual(bad_state.status_code, 400)
+                self.assertEqual(bad_state.json()["error"], "invalid_state")
+
+        asyncio.run(run())
+
+    def test_verify_steam_openid_hardening(self):
+        async def run():
+            runner, steam_url, captured = await self._run_fake_steam(valid=True)
+            try:
+                claimed = "https://steamcommunity.com/openid/id/76561198012345678"
+                base_params = {
+                    "openid.mode": "id_res",
+                    "openid.op_endpoint": steam_url,
+                    "openid.return_to": "https://dashboard.example.test/auth/steam/callback?state=s1",
+                    "openid.claimed_id": claimed,
+                    "openid.identity": claimed,
+                }
+                with (
+                    patch.object(dashboard_auth, "STEAM_OPENID_URL", steam_url),
+                    patch.object(
+                        settings, "DASHBOARD_PUBLIC_URL", "https://dashboard.example.test"
+                    ),
+                ):
+                    player = await self.fixtures.make_player(
+                        discord_user_id=None, discord_name=None
+                    )
+                    claimed = (
+                        f"https://steamcommunity.com/openid/id/{player.unique_id}"
+                    )
+                    base_params = {
+                        "openid.mode": "id_res",
+                        "openid.op_endpoint": steam_url,
+                        "openid.return_to": "https://dashboard.example.test/auth/steam/callback?state=s1",
+                        "openid.claimed_id": claimed,
+                        "openid.identity": claimed,
+                    }
+                    sid, resolved = await dashboard_auth.verify_steam_openid(base_params)
+                    self.assertEqual(sid, player.unique_id)
+                    self.assertIsNotNone(resolved)
+                    self.assertEqual(resolved.unique_id, player.unique_id)
+                    self.assertEqual(len(captured), 1)
+                    self.assertEqual(captured[0]["openid.mode"], "check_authentication")
+
+                    # Mismatched return_to is rejected before calling Steam
+                    bad_rt = dict(base_params)
+                    bad_rt["openid.return_to"] = "https://evil.example/auth/steam/callback"
+                    self.assertEqual(
+                        await dashboard_auth.verify_steam_openid(bad_rt),
+                        (None, None),
+                    )
+                    # Identity != claimed_id is rejected
+                    bad_id = dict(base_params)
+                    bad_id["openid.identity"] = (
+                        "https://steamcommunity.com/openid/id/76561198000000001"
+                    )
+                    self.assertEqual(
+                        await dashboard_auth.verify_steam_openid(bad_id),
+                        (None, None),
+                    )
+                    # Wrong op_endpoint is rejected
+                    bad_ep = dict(base_params)
+                    bad_ep["openid.op_endpoint"] = "https://evil.example/openid"
+                    self.assertEqual(
+                        await dashboard_auth.verify_steam_openid(bad_ep),
+                        (None, None),
+                    )
+                    self.assertEqual(len(captured), 1)
+            finally:
+                await runner.cleanup()
+
+            runner_bad, steam_url_bad, _ = await self._run_fake_steam(valid=False)
+            try:
+                with (
+                    patch.object(dashboard_auth, "STEAM_OPENID_URL", steam_url_bad),
+                    patch.object(
+                        settings, "DASHBOARD_PUBLIC_URL", "https://dashboard.example.test"
+                    ),
+                ):
+                    params = {
+                        "openid.mode": "id_res",
+                        "openid.op_endpoint": steam_url_bad,
+                        "openid.return_to": "https://dashboard.example.test/auth/steam/callback",
+                        "openid.claimed_id": "https://steamcommunity.com/openid/id/76561198012345678",
+                        "openid.identity": "https://steamcommunity.com/openid/id/76561198012345678",
+                    }
+                    self.assertEqual(
+                        await dashboard_auth.verify_steam_openid(params),
+                        (None, None),
+                    )
+            finally:
+                await runner_bad.cleanup()
+
+        asyncio.run(run())
+
+    def test_steam_callback_sets_member_claim_and_display_name(self):
+        async def run():
+            player = await self.fixtures.make_player(
+                discord_user_id=None,
+                discord_name=None,
+                character_names=["Steam Racer"],
+            )
+            with patch(
+                "amc.api.auth_routes.verify_steam_openid",
+                return_value=(player.unique_id, player),
+            ):
+                resp = await cast(
+                    Any,
+                    self.api_client.get("/steam/callback?openid.mode=id_res"),
+                )
+            self.assertEqual(resp.status_code, 200)
+            body = resp.json()
+            self.assertEqual(body["steam_id"], player.unique_id)
+            self.assertEqual(body["player"]["display_name"], "Steam Racer")
+            self.assertFalse(body["player"]["verified"])
+            claims = jwt.decode(
+                body["session_token"], settings.SECRET_KEY, algorithms=["HS256"]
+            )
+            self.assertTrue(claims["member"])
+            self.assertEqual(claims["provider"], "steam")
+            self.assertEqual(claims["player_id"], player.unique_id)
+
+            # Unknown player still gets non-member token with player=None
+            with patch(
+                "amc.api.auth_routes.verify_steam_openid",
+                return_value=(76561198088888888, None),
+            ):
+                unknown_resp = await cast(
+                    Any,
+                    self.api_client.get("/steam/callback?openid.mode=id_res"),
+                )
+            self.assertEqual(unknown_resp.status_code, 200)
+            unknown_claims = jwt.decode(
+                unknown_resp.json()["session_token"],
+                settings.SECRET_KEY,
+                algorithms=["HS256"],
+            )
+            self.assertFalse(unknown_claims["member"])
+
+        asyncio.run(run())
+
+    def test_steam_only_player_accesses_dashboard_me(self):
+        async def run():
+            import importlib
+
+            module = importlib.import_module("amc.api.dashboard_routes")
+            dash_client = TestAsyncClient(module.dashboard_router)
+            player = await self.fixtures.make_player(
+                discord_user_id=None,
+                discord_name=None,
+                character_names=["Unverified Driver"],
+            )
+            token = create_session_token(
+                player, "steam", steam_id=player.unique_id, member=True
+            )
+            resp = await cast(
+                Any,
+                dash_client.get("/me", headers={"Authorization": f"Bearer {token}"}),
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.json()["player_id"], player.unique_id)
+            self.assertFalse(resp.json()["verified"])
+
+            # Never joined AMC -> player=None -> 403 not_linked
+            unlinked_tok = create_session_token(
+                None, "steam", steam_id=76561198066666666, member=False
+            )
+            unlinked_resp = await cast(
+                Any,
+                dash_client.get(
+                    "/me", headers={"Authorization": f"Bearer {unlinked_tok}"}
+                ),
+            )
+            self.assertEqual(unlinked_resp.status_code, 403)
+            self.assertEqual(unlinked_resp.json(), {"error": "not_linked"})
+
+        asyncio.run(run())
+
+    def test_discord_link_endpoint_flows(self):
+        async def run():
+            from amc.models import DashboardAuditLog
+
+            # Unauthenticated -> 401
+            unauth = await cast(
+                Any,
+                self.api_client.post("/discord/link", json={"code": "abc"}),
+            )
+            self.assertEqual(unauth.status_code, 401)
+
+            async with fake_discord() as discord:
+                player = await self.fixtures.make_player(
+                    discord_user_id=None,
+                    discord_name=None,
+                    character_names=["Linking Driver"],
+                )
+                steam_tok = create_session_token(
+                    player, "steam", steam_id=player.unique_id, member=True
+                )
+                callback = dashboard_auth.dashboard_redirect_uri()
+
+                # Happy path links Discord onto Steam player & returns refreshed JWT
+                resp = await cast(
+                    Any,
+                    self.api_client.post(
+                        "/discord/link",
+                        json={"code": "good-link-code", "redirect_uri": callback},
+                        headers={"Authorization": f"Bearer {steam_tok}"},
+                    ),
+                )
+                self.assertEqual(resp.status_code, 200)
+                data = resp.json()
+                self.assertTrue(data["player"]["verified"])
+                self.assertEqual(data["discord_user"]["id"], discord.discord_user_id)
+                self.assertEqual(data["steam_id"], player.unique_id)
+
+                await player.arefresh_from_db()
+                self.assertEqual(player.discord_user_id, int(discord.discord_user_id))
+                self.assertEqual(player.discord_name, "Dashboard Tester")
+
+                audit_exists = await DashboardAuditLog.objects.filter(
+                    actor_player=player, action="settings.link_discord"
+                ).aexists()
+                self.assertTrue(audit_exists)
+                await DashboardAuditLog.objects.filter(actor_player=player).adelete()
+
+                # Idempotent re-link of same Discord account succeeds
+                relink = await cast(
+                    Any,
+                    self.api_client.post(
+                        "/discord/link",
+                        json={"code": "relink-code", "redirect_uri": callback},
+                        headers={"Authorization": f"Bearer {steam_tok}"},
+                    ),
+                )
+                self.assertEqual(relink.status_code, 200)
+                await DashboardAuditLog.objects.filter(actor_player=player).adelete()
+
+                # Another player trying to link the same Discord ID gets 409 discord_already_linked
+                other_player = await self.fixtures.make_player(
+                    discord_user_id=None,
+                    discord_name=None,
+                )
+                other_tok = create_session_token(
+                    other_player,
+                    "steam",
+                    steam_id=other_player.unique_id,
+                    member=True,
+                )
+                conflict_discord = await cast(
+                    Any,
+                    self.api_client.post(
+                        "/discord/link",
+                        json={"code": "conflict-code", "redirect_uri": callback},
+                        headers={"Authorization": f"Bearer {other_tok}"},
+                    ),
+                )
+                self.assertEqual(conflict_discord.status_code, 409)
+                self.assertEqual(
+                    conflict_discord.json()["error"], "discord_already_linked"
+                )
+
+            # Linking a *different* Discord ID onto already-linked player -> 409 player_already_linked
+            async with fake_discord() as second_discord:
+                self.assertNotEqual(
+                    int(second_discord.discord_user_id), player.discord_user_id
+                )
+                callback = dashboard_auth.dashboard_redirect_uri()
+                conflict_player = await cast(
+                    Any,
+                    self.api_client.post(
+                        "/discord/link",
+                        json={"code": "second-discord", "redirect_uri": callback},
+                        headers={"Authorization": f"Bearer {steam_tok}"},
+                    ),
+                )
+                self.assertEqual(conflict_player.status_code, 409)
+                self.assertEqual(
+                    conflict_player.json()["error"], "player_already_linked"
+                )
+
+        asyncio.run(run())

@@ -8,12 +8,16 @@ Provides:
 """
 
 import logging
+import re
 import time
 from dataclasses import dataclass
+from urllib.parse import urlencode, urlparse
 
 import aiohttp
 import jwt
+from asgiref.sync import sync_to_async
 from django.conf import settings
+from django.db import transaction
 from ninja.security import HttpBearer
 
 from amc.models import Player
@@ -26,6 +30,8 @@ DISCORD_API = "https://discord.com/api/v10"
 # Short TTL (~5 min) to avoid redundant Discord API calls during auth window.
 _discord_user_cache: dict[str, tuple[dict, float]] = {}
 _CACHE_TTL = 300  # seconds
+_DISCORD_CACHE_MAX_ENTRIES = 512
+_HTTP_TIMEOUT = aiohttp.ClientTimeout(total=10)
 
 DISCOVERY_SCOPES = ["identify", "guilds"]
 
@@ -33,6 +39,25 @@ DISCOVERY_SCOPES = ["identify", "guilds"]
 def dashboard_redirect_uri() -> str:
     """The one redirect URI advertised to the browser OAuth2 flow."""
     return f"{settings.DASHBOARD_PUBLIC_URL.rstrip('/')}/auth/callback"
+
+
+_STEAM_STATE_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_STEAM_CLAIMED_ID_RE = re.compile(r"^https://steamcommunity\.com/openid/id/(\d+)$")
+
+
+def steam_realm() -> str:
+    """The canonical OpenID realm derived from DASHBOARD_PUBLIC_URL."""
+    return f"{settings.DASHBOARD_PUBLIC_URL.rstrip('/')}/"
+
+
+def steam_callback_uri(state: str | None = None) -> str:
+    """Canonical Steam OpenID callback URI, with optional validated state."""
+    base = f"{settings.DASHBOARD_PUBLIC_URL.rstrip('/')}/auth/steam/callback"
+    if state is None:
+        return base
+    if not _STEAM_STATE_RE.fullmatch(state):
+        raise ValueError("invalid_state")
+    return f"{base}?{urlencode({'state': state})}"
 
 
 @dataclass
@@ -131,6 +156,15 @@ async def _fetch_discord_user(
     for k in expired:
         _discord_user_cache.pop(k, None)
 
+    # Bound cache size by evicting oldest entries
+    if len(_discord_user_cache) > _DISCORD_CACHE_MAX_ENTRIES:
+        excess = len(_discord_user_cache) - _DISCORD_CACHE_MAX_ENTRIES
+        oldest = sorted(_discord_user_cache, key=lambda k: _discord_user_cache[k][1])[
+            :excess
+        ]
+        for k in oldest:
+            _discord_user_cache.pop(k, None)
+
     return user
 
 
@@ -150,34 +184,31 @@ async def fetch_guild_ids(session: aiohttp.ClientSession, access_token: str) -> 
     return {str(guild["id"]) for guild in guilds if "id" in guild}
 
 
-async def discord_token_exchange(
+async def exchange_discord_oauth_code(
     code: str, redirect_uri: str | None = None
-) -> tuple[dict | None, Player | None, bool]:
-    """Exchange a Discord OAuth2 code, then resolve the caller's Player and guild.
+) -> tuple[dict | None, bool]:
+    """Exchange a Discord OAuth2 code for (discord_user, is_member).
 
     ``redirect_uri=None`` preserves the Discord Activity URI used by existing
     in-client callers. A supplied URI is honoured ONLY when it byte-matches the
     dashboard callback derived from settings; a foreign URI is rejected before
     any request reaches Discord.
-
-    Returns (discord_user, player, is_member). All three are the failure value
-    (None, None, False) when any step fails — the caller sees one generic error.
     """
     client_id = settings.DASHBOARD_DISCORD_CLIENT_ID
     client_secret = settings.DASHBOARD_DISCORD_CLIENT_SECRET
 
     if not client_id or not client_secret:
         log.error("DASHBOARD_DISCORD_CLIENT_ID/SECRET not configured")
-        return None, None, False
+        return None, False
 
     if redirect_uri is None:
         # Existing Activity clients use the SDK-provided code with this URI.
         redirect_uri = f"https://{client_id}.discordsays.com"
     elif redirect_uri != dashboard_redirect_uri():
         log.warning("Rejected unexpected Discord redirect_uri")
-        return None, None, False
+        return None, False
 
-    async with aiohttp.ClientSession() as session:
+    async with aiohttp.ClientSession(timeout=_HTTP_TIMEOUT) as session:
         # Step 1: Exchange code for access_token
         async with session.post(
             f"{DISCORD_API}/oauth2/token",
@@ -196,17 +227,34 @@ async def discord_token_exchange(
                 data = {}
             if resp.status != 200:
                 log.warning("Discord token exchange failed: status %s", resp.status)
-                return None, None, False
+                return None, False
             access_token = data.get("access_token")
             if not access_token:
                 log.warning("Discord token exchange returned no access_token")
-                return None, None, False
+                return None, False
 
         # Steps 2 and 3: identity and guild membership
         discord_user = await _fetch_discord_user(session, access_token)
         if not discord_user:
-            return None, None, False
+            return None, False
         guild_ids = await fetch_guild_ids(session, access_token)
+
+    configured_guild = settings.DASHBOARD_GUILD_ID
+    is_member = bool(configured_guild and str(configured_guild) in guild_ids)
+    return discord_user, is_member
+
+
+async def discord_token_exchange(
+    code: str, redirect_uri: str | None = None
+) -> tuple[dict | None, Player | None, bool]:
+    """Exchange a Discord OAuth2 code, then resolve the caller's Player and guild.
+
+    Returns (discord_user, player, is_member). All three are the failure value
+    (None, None, False) when any step fails — the caller sees one generic error.
+    """
+    discord_user, is_member = await exchange_discord_oauth_code(code, redirect_uri)
+    if not discord_user:
+        return None, None, False
 
     # Step 4: Resolve to Player
     discord_id = int(discord_user["id"])
@@ -215,9 +263,55 @@ async def discord_token_exchange(
     except Player.DoesNotExist:
         player = None
 
-    configured_guild = settings.DASHBOARD_GUILD_ID
-    is_member = bool(configured_guild and str(configured_guild) in guild_ids)
     return discord_user, player, is_member
+
+
+def _bind_discord_to_player_sync(
+    player_unique_id: int, discord_id: int, discord_display: str | None
+) -> str | None:
+    with transaction.atomic():
+        locked = Player.objects.select_for_update().get(unique_id=player_unique_id)
+        if (
+            Player.objects.filter(discord_user_id=discord_id)
+            .exclude(unique_id=locked.unique_id)
+            .exists()
+        ):
+            return "discord_already_linked"
+        if locked.discord_user_id is not None and locked.discord_user_id != discord_id:
+            return "player_already_linked"
+        locked.discord_user_id = discord_id
+        locked.discord_name = discord_display
+        locked.save(update_fields=["discord_user_id", "discord_name"])
+    return None
+
+
+async def link_discord_to_player(
+    player: Player, code: str, redirect_uri: str | None = None
+) -> tuple[dict | None, bool, str | None]:
+    """Exchange a Discord OAuth2 code and bind Discord identity onto ``player``."""
+    discord_user, is_member = await exchange_discord_oauth_code(code, redirect_uri)
+    if discord_user is None:
+        return None, False, "token_exchange_failed"
+
+    discord_id = int(discord_user["id"])
+    discord_display = discord_user.get("global_name") or discord_user.get("username")
+    err = await sync_to_async(_bind_discord_to_player_sync)(
+        player.unique_id, discord_id, discord_display
+    )
+    if err is not None:
+        return None, False, err
+
+    from amc.api.dashboard_write_support import record_audit
+
+    await record_audit(
+        player,
+        None,
+        "settings.link_discord",
+        target_kind="player",
+        target_id=str(player.unique_id),
+        detail={"discord_user_id": str(discord_id)},
+    )
+    return discord_user, is_member, None
 
 
 # ---------------------------------------------------------------------------
@@ -227,15 +321,35 @@ async def discord_token_exchange(
 STEAM_OPENID_URL = "https://steamcommunity.com/openid/login"
 
 
-def build_steam_openid_redirect_url(callback_url: str) -> str:
-    """Build the Steam OpenID login redirect URL."""
-    from urllib.parse import urlencode
+def build_steam_openid_redirect_url(
+    callback_url: str | None = None, *, state: str | None = None
+) -> str:
+    """Build the Steam OpenID login redirect URL.
+
+    If ``callback_url`` is supplied, it must match our configured Steam callback
+    origin and path; otherwise the canonical server-derived callback is used.
+    """
+    expected = urlparse(steam_callback_uri())
+    if callback_url is None:
+        return_to = steam_callback_uri(state=state)
+    else:
+        parsed = urlparse(callback_url)
+        if (parsed.scheme, parsed.netloc, parsed.path) != (
+            expected.scheme,
+            expected.netloc,
+            expected.path,
+        ):
+            raise ValueError("invalid_callback_url")
+        if state is not None:
+            return_to = steam_callback_uri(state=state)
+        else:
+            return_to = callback_url
 
     params = {
         "openid.ns": "http://specs.openid.net/auth/2.0",
         "openid.mode": "checkid_setup",
-        "openid.return_to": callback_url,
-        "openid.realm": callback_url.rsplit("/", 1)[0] + "/",
+        "openid.return_to": return_to,
+        "openid.realm": steam_realm(),
         "openid.identity": "http://specs.openid.net/auth/2.0/identifier_select",
         "openid.claimed_id": "http://specs.openid.net/auth/2.0/identifier_select",
     }
@@ -248,13 +362,33 @@ async def verify_steam_openid(params: dict) -> tuple[int | None, Player | None]:
     Returns (steam_id, player). steam_id is None if validation fails.
     player is None if no Player exists with that Steam ID.
     """
-    import re
+    if params.get("openid.mode") != "id_res":
+        log.warning("Invalid Steam openid.mode: %s", params.get("openid.mode"))
+        return None, None
 
-    # Verify the claimed_id format
+    if params.get("openid.op_endpoint") != STEAM_OPENID_URL:
+        log.warning(
+            "Invalid Steam openid.op_endpoint: %s", params.get("openid.op_endpoint")
+        )
+        return None, None
+
+    expected_return = urlparse(steam_callback_uri())
+    actual_return = urlparse(params.get("openid.return_to", ""))
+    if (actual_return.scheme, actual_return.netloc, actual_return.path) != (
+        expected_return.scheme,
+        expected_return.netloc,
+        expected_return.path,
+    ):
+        log.warning(
+            "Mismatched Steam openid.return_to: %s", params.get("openid.return_to")
+        )
+        return None, None
+
+    # Verify the claimed_id format and identity equality
     claimed_id = params.get("openid.claimed_id", "")
-    match = re.match(r"^https://steamcommunity\.com/openid/id/(\d+)$", claimed_id)
-    if not match:
-        log.warning("Invalid Steam claimed_id: %s", claimed_id)
+    match = _STEAM_CLAIMED_ID_RE.match(claimed_id)
+    if not match or params.get("openid.identity") != claimed_id:
+        log.warning("Invalid Steam claimed_id/identity")
         return None, None
 
     steam_id = int(match.group(1))
@@ -263,12 +397,15 @@ async def verify_steam_openid(params: dict) -> tuple[int | None, Player | None]:
     validation_params = dict(params)
     validation_params["openid.mode"] = "check_authentication"
 
-    async with aiohttp.ClientSession() as session:
+    async with aiohttp.ClientSession(timeout=_HTTP_TIMEOUT) as session:
         async with session.post(
             STEAM_OPENID_URL,
             data=validation_params,
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         ) as resp:
+            if resp.status != 200:
+                log.warning("Steam OpenID verification HTTP %s", resp.status)
+                return None, None
             body = await resp.text()
             if "is_valid:true" not in body:
                 log.warning("Steam OpenID validation failed: %s", body)

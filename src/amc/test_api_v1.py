@@ -1,10 +1,12 @@
 """Tests for V1 Public API endpoints."""
 
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import cast, Any
 
 from asgiref.sync import sync_to_async
 from django.contrib.gis.geos import Point
+from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
 from ninja.testing import TestAsyncClient
@@ -343,7 +345,11 @@ class SupplyChainEventsAPITest(TestCase):
 
 class ServerStatusAPITest(TestCase):
     def setUp(self):
+        cache.clear()
         self.api_client = TestAsyncClient(server_router)
+
+    def tearDown(self):
+        cache.clear()
 
     async def test_status_empty(self):
         """Returns 204 when no status data exists."""
@@ -369,6 +375,59 @@ class ServerStatusAPITest(TestCase):
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertEqual(len(data), 3)
+
+    async def test_status_latest_cached(self):
+        await ServerStatus.objects.acreate(
+            num_players=10, fps=55, used_memory=1_500_000_000
+        )
+        resp1 = await cast(Any, self.api_client.get("/status/"))
+        self.assertEqual(resp1.status_code, 200)
+        self.assertEqual(resp1.json()["num_players"], 10)
+
+        await ServerStatus.objects.acreate(
+            num_players=42, fps=60, used_memory=2_000_000_000
+        )
+        resp2 = await cast(Any, self.api_client.get("/status/"))
+        self.assertEqual(resp2.status_code, 200)
+        self.assertEqual(resp2.json()["num_players"], 10)
+
+        await cache.aclear()
+        resp3 = await cast(Any, self.api_client.get("/status/"))
+        self.assertEqual(resp3.status_code, 200)
+        self.assertEqual(resp3.json()["num_players"], 42)
+
+    async def test_status_history_downsampling(self):
+        now = timezone.now()
+        # Create 10 rows spanning 70 hours so > limit=5 triggers time-bucketed downsampling
+        hours_ago = [70, 68, 55, 52, 40, 38, 25, 22, 5, 1]
+        for idx, h in enumerate(hours_ago):
+            row = await ServerStatus.objects.acreate(
+                num_players=10 + idx,
+                fps=50 + idx,
+                used_memory=1_000_000_000 + idx * 1000,
+                fd_total=100 + idx,
+                fd_max_num=200 + idx,
+            )
+            await ServerStatus.objects.filter(pk=row.pk).aupdate(
+                timestamp=now - timedelta(hours=h)
+            )
+
+        response = await cast(
+            Any, self.api_client.get("/status/history/?hours=72&limit=5")
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertGreater(len(data), 1)
+        self.assertLessEqual(len(data), 5)
+
+        timestamps = [datetime.fromisoformat(item["timestamp"]) for item in data]
+        # Descending order
+        self.assertEqual(timestamps, sorted(timestamps, reverse=True))
+        # Spans across the full 72h window (not just the last 48 minutes)
+        self.assertGreater(timestamps[0], now - timedelta(hours=12))
+        self.assertLess(timestamps[-1], now - timedelta(hours=48))
+        self.assertIsNotNone(data[0]["fd_total"])
+        self.assertIsNotNone(data[0]["fd_max_num"])
 
 
 # ═══════════════════════════════════════════════════════════════

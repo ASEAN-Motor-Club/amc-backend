@@ -12,7 +12,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from asgiref.sync import sync_to_async
-from django.db.models import Count, F, Sum
+from django.db.models import Count, F, Max, Sum
 from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
 from ninja import Query, Router, Schema
@@ -31,11 +31,49 @@ BANGKOK = ZoneInfo("Asia/Bangkok")
 MAX_DAYS = 365
 MAX_LIMIT = 200
 MAX_LEDGER_LIMIT = 100
-# Only read-only commands that have a feature page get a web badge. Anything
-# mutating (/withdraw, /donate, /tp*, admin, ...) stays in-game only.
+# Commands with a corresponding web dashboard panel (values must be app paths
+# starting with '/' and never in MUTATING_COMMANDS).
 WEB_PANEL: dict[str, str] = {
-    "/bank": "/dashboard/bank",
-    "/jobs": "/dashboard/jobs",
+    "/bank": "/bank",
+    "/set_repayment_rate": "/bank",
+    "/claim_voucher": "/bank",
+    "/jobs": "/jobs",
+    "/subsidies": "/jobs",
+    "/workforgov": "/gov",
+    "/toggle_ubi": "/gov",
+    "/song_request": "/radio",
+    "/events": "/events",
+    "/results": "/events",
+    "/racelegality": "/events",
+    "/rescue": "/assistance",
+    "/respond": "/assistance",
+    "/refuel": "/assistance",
+    "/rp_mode": "/assistance",
+    "/repair": "/assistance",
+    "/police": "/police",
+    "/criminals": "/community/criminals",
+    "/thank": "/community",
+    "/news": "/community",
+    "/credit": "/credits",
+    "/rename": "/character",
+    "/coords": "/character",
+    "/tags": "/character",
+    "/language": "/settings",
+    "/decals": "/decals",
+    "/save_decal": "/decals",
+    "/apply_decal": "/decals",
+    "/power": "/power",
+    "/power setup": "/power",
+    "/power recommend": "/power",
+    "/power parts": "/power",
+    "/power version": "/power",
+    "/rental": "/rentals",
+    "/rent": "/rentals",
+    "/unrental": "/rentals",
+    "/check_mods": "/vehicles",
+    "/check_parts": "/vehicles",
+    "/despawn": "/vehicles",
+    "/tp2marker": "/travel",
 }
 
 
@@ -154,6 +192,8 @@ class BankResponse(CharacterContext):
     credit_score: int
     credit_label: str
     saving_rate: float
+    repayment_rate: float = 0.0
+    reject_ubi: bool = False
     npl: NplOut | None = None
     ledger: list[LedgerEntryOut]
     interest_rate: float
@@ -200,6 +240,8 @@ async def bank(request, character_guid: str | None = Query(None)):
             "credit_score": 0,
             "credit_label": get_credit_score_label(0),
             "saving_rate": float(DEFAULT_SAVING_RATE),
+            "repayment_rate": 0.0,
+            "reject_ubi": False,
             "npl": None,
             "ledger": [],
             "interest_rate": float(
@@ -221,6 +263,12 @@ async def bank(request, character_guid: str | None = Query(None)):
         if character.saving_rate is not None
         else Decimal(DEFAULT_SAVING_RATE)
     )
+    repayment_rate = (
+        float(character.loan_repayment_rate)
+        if character.loan_repayment_rate is not None
+        else 0.0
+    )
+    reject_ubi = bool(character.reject_ubi)
 
     ledger = [
         {
@@ -256,6 +304,8 @@ async def bank(request, character_guid: str | None = Query(None)):
         "credit_score": character.credit_score,
         "credit_label": get_credit_score_label(character.credit_score),
         "saving_rate": float(saving_rate),
+        "repayment_rate": repayment_rate,
+        "reject_ubi": reject_ubi,
         "npl": npl,
         "ledger": ledger,
         # Live policy value (fraction): the /bank chat string hardcodes 2.2%.
@@ -384,7 +434,7 @@ class SeriesResponse(CharacterContext):
     points: list[SeriesPointOut]
 
 
-SeriesMetric = Literal["bank_balance", "deliveries", "gov", "jobs"]
+SeriesMetric = Literal["bank_balance", "bank_cashflow", "deliveries", "gov", "jobs"]
 
 
 @dashboard_router.get(
@@ -421,7 +471,12 @@ async def series(
             "points": [],
         }
 
-    if metric == "bank_balance":
+    now = timezone.now()
+    today = now.astimezone(BANGKOK).date()
+    start = today - timedelta(days=days - 1)
+    start_dt = datetime(start.year, start.month, start.day, tzinfo=BANGKOK)
+
+    if metric in ("bank_balance", "bank_cashflow"):
         # "Balance" means the SAME checking account /bank shows, not the sum of
         # all BANK-book accounts (which would mix in the loan account). Build a
         # proper daily closing balance: derive the opening balance from the
@@ -430,33 +485,37 @@ async def series(
         # point therefore always equals the current /bank balance.
         from amc_finance.models import Account, LedgerEntry
 
-        account, _ = await Account.objects.aget_or_create(
+        account = await Account.objects.filter(
             account_type=Account.AccountType.LIABILITY,
             book=Account.Book.BANK,
             character=character,
-            defaults={"name": "Checking Account"},
-        )
-        now = timezone.now()
-        today = now.astimezone(BANGKOK).date()
-        start = today - timedelta(days=days - 1)
-        start_dt = datetime(start.year, start.month, start.day, tzinfo=BANGKOK)
-        flows = {
-            row["day"]: row["value"] or Decimal(0)
-            async for row in LedgerEntry.objects.filter(
-                account=account,
-                journal_entry__created_at__gte=start_dt,
-                journal_entry__created_at__lte=now,
-            )
-            .annotate(day=TruncDate("journal_entry__created_at", tzinfo=BANGKOK))
-            .values("day")
-            .annotate(value=Sum(F("credit") - F("debit")))
-        }
-        running = account.balance - sum(flows.values(), Decimal(0))
+        ).afirst()
+        flows: dict[date, Decimal] = {}
+        if account is not None:
+            flows = {
+                row["day"]: row["value"] or Decimal(0)
+                async for row in LedgerEntry.objects.filter(
+                    account=account,
+                    journal_entry__created_at__gte=start_dt,
+                    journal_entry__created_at__lte=now,
+                )
+                .annotate(day=TruncDate("journal_entry__created_at", tzinfo=BANGKOK))
+                .values("day")
+                .annotate(value=Sum(F("credit") - F("debit")))
+            }
         points = []
-        for offset in range(days):
-            day = start + timedelta(days=offset)
-            running += flows.get(day, Decimal(0))
-            points.append({"date": day.isoformat(), "value": str(running)})
+        if metric == "bank_balance" and account is not None:
+            running = account.balance - sum(flows.values(), Decimal(0))
+            for offset in range(days):
+                day = start + timedelta(days=offset)
+                running += flows.get(day, Decimal(0))
+                points.append({"date": day.isoformat(), "value": str(running)})
+        else:
+            for offset in range(days):
+                day = start + timedelta(days=offset)
+                points.append(
+                    {"date": day.isoformat(), "value": str(flows.get(day, 0))}
+                )
         return {
             "character_id": character.pk,
             "character_guid": character.guid,
@@ -467,11 +526,6 @@ async def series(
         }
 
     from amc.models import Delivery, GovContributionLog
-
-    now = timezone.now()
-    today = now.astimezone(BANGKOK).date()
-    start = today - timedelta(days=days - 1)
-    start_dt = datetime(start.year, start.month, start.day, tzinfo=BANGKOK)
 
     if metric == "gov":
         rows = (
@@ -525,6 +579,7 @@ async def series(
 
 
 class DeliveryOut(Schema):
+    id: int
     timestamp: datetime
     character: str | None = None
     cargo: str
@@ -589,7 +644,10 @@ async def deliveries(
             "totals": {"count": 0, "payment": 0, "subsidy": 0, "quantity": 0},
             "deliveries": [],
         }
-    cutoff = timezone.now() - timedelta(days=days)
+    now = timezone.now()
+    today = now.astimezone(BANGKOK).date()
+    start = today - timedelta(days=days - 1)
+    cutoff = datetime(start.year, start.month, start.day, tzinfo=BANGKOK)
     window = Delivery.objects.filter(
         character=character, timestamp__gte=cutoff
     ).select_related("character", "job", "sender_point", "destination_point")
@@ -602,6 +660,7 @@ async def deliveries(
     )
     rows = [
         {
+            "id": row.pk,
             "timestamp": row.timestamp,
             "character": row.character.name if row.character_id else None,
             "cargo": _cargo_label(row.cargo_key),
@@ -637,6 +696,11 @@ async def deliveries(
 # --- Jobs -----------------------------------------------------------------
 
 
+class JobContributorOut(Schema):
+    character_name: str
+    quantity: int
+
+
 class ActiveJobOut(Schema):
     id: int
     name: str | None = None
@@ -650,6 +714,13 @@ class ActiveJobOut(Schema):
     source_points: list[str]
     destination_points: list[str]
     description: str | None = None
+    rp_mode: bool = False
+    template_id: int | None = None
+    template_name: str | None = None
+    escrowed_amount: int = 0
+    active_workers: list[str] = []
+    in_transit_count: int = 0
+    contributors: list[JobContributorOut] = []
 
 
 class HistoryJobOut(Schema):
@@ -663,9 +734,44 @@ class HistoryJobOut(Schema):
     bonus_multiplier: float
 
 
+class JobSubsidyOut(Schema):
+    id: int
+    name: str
+    priority: int
+    reward_type: str
+    reward_value: float
+    requires_on_time: bool
+    scales_with_damage: bool
+    cargos: list[str]
+    sources: list[str]
+    destinations: list[str]
+
+
+class JobTemplateOut(Schema):
+    id: int
+    name: str
+    default_quantity: int
+    bonus_multiplier: float
+    completion_bonus: int
+    rp_mode: bool
+    duration_hours: float
+    success_score: float
+    lifetime_completions: int
+    lifetime_expirations: int
+
+
 class JobsResponse(CharacterContext):
     active: list[ActiveJobOut]
     history: list[HistoryJobOut]
+    treasury_balance: float = 0.0
+    treasury_multiplier: float = 1.0
+    treasury_equilibrium: float = 0.0
+    convoy_bonus_enabled: bool = True
+    convoy_min_rate: float = 0.15
+    convoy_max_rate: float = 0.25
+    convoy_window_minutes: int = 15
+    subsidies: list[JobSubsidyOut] = []
+    templates: list[JobTemplateOut] = []
 
 
 @dashboard_router.get(
@@ -686,9 +792,26 @@ async def jobs(request, character_guid: str | None = Query(None)):
     if character is None and character_guid is not None:
         return 403, {"error": "invalid_character"}
 
-    from amc.models import Delivery, DeliveryJob
+    from amc.commands.jobs import get_active_workers_by_job
+    from amc.jobs import (
+        CONVOY_BONUS_ENABLED,
+        CONVOY_BONUS_MAX_RATE,
+        CONVOY_BONUS_MIN_MEMBERS,
+        CONVOY_BONUS_WINDOW_SECONDS,
+        calculate_treasury_multiplier,
+        convoy_bonus_rate,
+    )
+    from amc.models import (
+        Delivery,
+        DeliveryJob,
+        DeliveryJobTemplate,
+        JobPostingConfig,
+        SubsidyRule,
+    )
+    from amc_finance.models import Account
 
     now = timezone.now()
+    active_workers = await get_active_workers_by_job()
     active = []
     # Server-wide state; not character-scoped.
     async for job in (
@@ -696,6 +819,7 @@ async def jobs(request, character_guid: str | None = Query(None)):
             quantity_fulfilled__lt=F("quantity_requested"),
             expired_at__gte=now,
         )
+        .select_related("created_from")
         .prefetch_related("source_points", "destination_points", "cargos")
         .order_by("id")[:MAX_LIMIT]
     ):
@@ -705,6 +829,7 @@ async def jobs(request, character_guid: str | None = Query(None)):
         ]
         if not cargos and job.cargo_key:
             cargos = [_cargo_label(job.cargo_key)]
+        worker_entry = active_workers.get(job.id)
         active.append(
             {
                 "id": job.id,
@@ -724,45 +849,159 @@ async def jobs(request, character_guid: str | None = Query(None)):
                     point.name async for point in job.destination_points.all()
                 ],
                 "description": job.description,
+                "rp_mode": bool(job.rp_mode),
+                "template_id": job.created_from_id,
+                "template_name": (
+                    job.created_from.name if job.created_from_id else None
+                ),
+                "escrowed_amount": int(job.escrowed_amount or 0),
+                "active_workers": (
+                    sorted(worker_entry["names"].values()) if worker_entry else []
+                ),
+                "in_transit_count": (
+                    len(worker_entry["deliveries"]) if worker_entry else 0
+                ),
+                "contributors": [],
             }
         )
 
-    # One ordered query for this character's contributions, grouped per job in
-    # Python. No per-job queries: JOB-I-02 pins that this stays N+1-free.
-    history_by_job: dict[int, dict] = {}
-    async for delivery in (
-        Delivery.objects.filter(character=character, job__isnull=False)
-        .select_related("job")
-        .order_by("-timestamp")
-    ):
-        job = delivery.job
-        if job is None:
-            continue
-        entry = history_by_job.get(job.id)
-        if entry is None:
-            if len(history_by_job) >= 50:
-                break
-            entry = {
-                "id": job.id,
-                "name": job.name,
-                "latest_timestamp": delivery.timestamp,
-                "fulfilled": 0,
-                "payment": 0,
-                "subsidy": 0,
-                "completion_bonus": job.completion_bonus,
-                "bonus_multiplier": job.bonus_multiplier,
+    if active:
+        contrib_by_job: dict[int, list[dict[str, object]]] = {}
+        async for row in (
+            Delivery.objects.filter(
+                job_id__in=[item["id"] for item in active],
+                character__isnull=False,
+            )
+            .values("job_id", "character__name")
+            .annotate(quantity=Sum("quantity"))
+            .order_by("job_id", "-quantity", "character__name")
+        ):
+            contrib_by_job.setdefault(row["job_id"], []).append(
+                {
+                    "character_name": row["character__name"],
+                    "quantity": int(row["quantity"] or 0),
+                }
+            )
+        for item in active:
+            item["contributors"] = contrib_by_job.get(item["id"], [])
+
+    # Read-only treasury balance & posting config for multiplier banner.
+    treasury_raw = (
+        await Account.objects.filter(
+            account_type=Account.AccountType.ASSET,
+            book=Account.Book.GOVERNMENT,
+            character=None,
+            name="Treasury Fund",
+        )
+        .values_list("balance", flat=True)
+        .afirst()
+    )
+    treasury_balance = float(treasury_raw or 0)
+    posting_config = await JobPostingConfig.objects.filter(pk=1).afirst()
+    equilibrium = float(posting_config.treasury_equilibrium) if posting_config else 0.0
+    sensitivity = float(posting_config.treasury_sensitivity) if posting_config else 1.5
+    cap_ratio = float(posting_config.treasury_cap_ratio) if posting_config else 4.0
+    treasury_multiplier = calculate_treasury_multiplier(
+        treasury_balance,
+        equilibrium=equilibrium,
+        sensitivity=sensitivity,
+        cap_ratio=cap_ratio,
+    )
+
+    subsidies = [
+        {
+            "id": rule.id,
+            "name": rule.name,
+            "priority": rule.priority,
+            "reward_type": rule.reward_type,
+            "reward_value": float(rule.reward_value),
+            "requires_on_time": bool(rule.requires_on_time),
+            "scales_with_damage": bool(rule.scales_with_damage),
+            "cargos": [
+                c.label if c.label else _cargo_label(c.key)
+                async for c in rule.cargos.all()
+            ],
+            "sources": [a.name async for a in rule.source_areas.all()]
+            + [p.name async for p in rule.source_delivery_points.all()],
+            "destinations": [a.name async for a in rule.destination_areas.all()]
+            + [p.name async for p in rule.destination_delivery_points.all()],
+        }
+        async for rule in SubsidyRule.objects.filter(active=True)
+        .prefetch_related(
+            "cargos",
+            "source_areas",
+            "source_delivery_points",
+            "destination_areas",
+            "destination_delivery_points",
+        )
+        .order_by("-priority", "id")[:50]
+    ]
+
+    templates = [
+        {
+            "id": tpl.id,
+            "name": tpl.name,
+            "default_quantity": tpl.default_quantity,
+            "bonus_multiplier": tpl.bonus_multiplier,
+            "completion_bonus": tpl.completion_bonus,
+            "rp_mode": bool(tpl.rp_mode),
+            "duration_hours": tpl.duration_hours,
+            "success_score": tpl.success_score,
+            "lifetime_completions": tpl.lifetime_completions,
+            "lifetime_expirations": tpl.lifetime_expirations,
+        }
+        async for tpl in DeliveryJobTemplate.objects.filter(enabled=True).order_by(
+            "-bonus_multiplier", "-completion_bonus", "name"
+        )[:50]
+    ]
+
+    # One SQL GROUP BY aggregate for this character's job contributions.
+    history: list[dict] = []
+    if character is not None:
+        history = [
+            {
+                "id": row["job_id"],
+                "name": row["job__name"],
+                "latest_timestamp": row["latest_timestamp"],
+                "fulfilled": row["fulfilled"] or 0,
+                "payment": row["payment"] or 0,
+                "subsidy": row["subsidy"] or 0,
+                "completion_bonus": row["job__completion_bonus"],
+                "bonus_multiplier": row["job__bonus_multiplier"],
             }
-            history_by_job[job.id] = entry
-        entry["fulfilled"] += delivery.quantity
-        entry["payment"] += delivery.payment
-        entry["subsidy"] += delivery.subsidy
+            async for row in (
+                Delivery.objects.filter(character=character, job__isnull=False)
+                .values(
+                    "job_id",
+                    "job__name",
+                    "job__completion_bonus",
+                    "job__bonus_multiplier",
+                )
+                .annotate(
+                    latest_timestamp=Max("timestamp"),
+                    fulfilled=Sum("quantity"),
+                    payment=Sum("payment"),
+                    subsidy=Sum("subsidy"),
+                )
+                .order_by("-latest_timestamp", "-job_id")[:50]
+            )
+        ]
 
     return {
         "character_id": character.pk if character else None,
         "character_guid": character.guid if character else None,
         "character_name": character.name if character else None,
         "active": active,
-        "history": list(history_by_job.values()),
+        "history": history,
+        "treasury_balance": treasury_balance,
+        "treasury_multiplier": treasury_multiplier,
+        "treasury_equilibrium": equilibrium,
+        "convoy_bonus_enabled": bool(CONVOY_BONUS_ENABLED),
+        "convoy_min_rate": float(convoy_bonus_rate(CONVOY_BONUS_MIN_MEMBERS)),
+        "convoy_max_rate": float(CONVOY_BONUS_MAX_RATE),
+        "convoy_window_minutes": int(CONVOY_BONUS_WINDOW_SECONDS // 60),
+        "subsidies": subsidies,
+        "templates": templates,
     }
 
 
