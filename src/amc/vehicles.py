@@ -12,7 +12,7 @@ from amc.mod_server import (
     show_popup,
     despawn_spawned_vehicles,
 )
-from amc.enums import VehiclePartSlot
+from amc.enums import VehiclePartSlot, slot_display_name
 from amc.mod_detection import (
     detect_custom_parts,
     detect_incompatible_parts,
@@ -260,14 +260,12 @@ def format_key_string(key_str):
 
 def format_vehicle_part_game(part):
     key = format_key_string(part["Key"])
-    slot = VehiclePartSlot(part["Slot"])
-    return f"{slot.name}: {key}"
+    return f"{slot_display_name(part['Slot'])}: {key}"
 
 
 def format_vehicle_part(part):
     key = format_key_string(part["Key"])
-    slot = VehiclePartSlot(part["Slot"])
-    return f"**{slot.name}**: {key}"
+    return f"**{slot_display_name(part['Slot'])}**: {key}"
 
 
 def format_vehicle_parts(parts):
