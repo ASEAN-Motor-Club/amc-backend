@@ -793,6 +793,12 @@ async def test_radio_playlists_crud_and_play():
     player = None
     try:
         player = await fixtures.make_member(character_names=["Takumi"])
+        author = await fixtures.make_member(
+            discord_user_id=999999,
+            discord_name="Keisuke",
+            character_names=["Keisuke"],
+        )
+        assert author is not None
         headers = _headers(signed_token(player, member=True))
 
         async with fake_radio():
@@ -803,6 +809,7 @@ async def test_radio_playlists_crud_and_play():
                 assert list_body["online"] is True
                 assert len(list_body["my_playlists"]) == 1
                 assert len(list_body["community_playlists"]) == 1
+                assert list_body["community_playlists"][0]["author_name"] == "Keisuke"
 
                 detail_resp = await cast(Any, client.get("/radio/playlists/1", headers=headers))
                 assert detail_resp.status_code == 200
