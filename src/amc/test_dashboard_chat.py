@@ -14,7 +14,7 @@ from django.test import TestCase
 from django.utils import timezone
 from ninja.testing import TestAsyncClient
 
-from amc.chat_translation import resolve_target
+from amc.chat_translation import resolve_chat_target, resolve_target
 from amc.models import ChatTranslation, PlayerChatLog
 from amc.test_dashboard_helpers import DashboardFixtures, signed_token
 
@@ -32,6 +32,18 @@ class ChatTargetTests(TestCase):
         # Unknown/absent locales fall back to English rather than failing.
         self.assertEqual(resolve_target(None), "en")
         self.assertEqual(resolve_target("xx"), "en")
+        self.assertEqual(resolve_target("off"), "en")
+
+    def test_expanded_targets_and_off_resolution(self):
+        self.assertEqual(resolve_chat_target("off"), "off")
+        self.assertEqual(resolve_chat_target("none"), "off")
+        self.assertEqual(resolve_chat_target("ms-my"), "ms")
+        self.assertEqual(resolve_chat_target("th-th"), "th")
+        self.assertEqual(resolve_chat_target("vi-vn"), "vi")
+        self.assertEqual(resolve_chat_target("fil"), "tl")
+        self.assertEqual(resolve_chat_target("tl-ph"), "tl")
+        self.assertEqual(resolve_chat_target("ja-jp"), "ja")
+        self.assertEqual(resolve_chat_target("ko-kr"), "ko")
 
 
 class DashboardChatTests(TestCase):
@@ -245,3 +257,167 @@ class DashboardChatTests(TestCase):
         payload = json.loads(chunks[0][len("data: ") :].strip())
         self.assertEqual(payload["text"], "Halo dunia")
         self.assertIsNone(payload["translated_text"])
+
+    def test_history_translates_all_50_uncached_messages_including_newest(self):
+        async def run():
+            player = await self.fixtures.make_member(character_names=["BatchChatter"])
+            character = await player.characters.afirst()
+            assert character is not None
+            now = timezone.now()
+            texts = [f"pesan-{i:02d}" for i in range(1, 51)]
+            for idx, text in enumerate(texts):
+                await PlayerChatLog.objects.acreate(
+                    character=character,
+                    timestamp=now - timedelta(minutes=60 - idx),
+                    text=text,
+                    category=0,
+                )
+            self._hashes.update(_hash(text) for text in texts)
+
+            seen_batches: list[list[str]] = []
+
+            async def fake_llm(batch: list[str], target: str):
+                seen_batches.append(list(batch))
+                return {
+                    i: ("id", f"en:{line}") for i, line in enumerate(batch, start=1)
+                }
+
+            with patch("amc.chat_translation._call_llm", side_effect=fake_llm):
+                resp = await self._get_async(
+                    "/chat?limit=50", signed_token(player, member=True)
+                )
+            return resp, texts, seen_batches
+
+        resp, texts, seen_batches = asyncio.run(run())
+        self.assertEqual(resp.status_code, 200)
+        messages = resp.json()["messages"]
+        self.assertEqual(len(messages), 50)
+        self.assertEqual(len(seen_batches), 2)
+        # First chunk covers the newest 25 (#26..#50).
+        self.assertEqual(seen_batches[0], list(reversed(texts[25:])))
+        for orig, item in zip(texts, messages):
+            self.assertEqual(item["text"], orig)
+            self.assertEqual(item["translated_text"], f"en:{orig}")
+
+    def test_history_target_query_param_and_off(self):
+        async def run():
+            player, _ = await self._seed()
+            token = signed_token(player, member=True)
+
+            async def fake_llm(batch: list[str], target: str):
+                return {
+                    i: ("id", f"{target}:{line}")
+                    for i, line in enumerate(batch, start=1)
+                }
+
+            with patch("amc.chat_translation._call_llm", side_effect=fake_llm) as llm:
+                resp_ja = await self._get_async("/chat?target=ja", token)
+                resp_ms = await self._get_async("/chat?target=ms-my", token)
+                calls_before_off = llm.call_count
+                resp_off = await self._get_async("/chat?target=off", token)
+                calls_after_off = llm.call_count
+            return resp_ja, resp_ms, resp_off, calls_before_off, calls_after_off
+
+        resp_ja, resp_ms, resp_off, calls_before_off, calls_after_off = asyncio.run(
+            run()
+        )
+        self.assertEqual(resp_ja.status_code, 200)
+        self.assertEqual(resp_ja.json()["target_language"], "ja")
+        self.assertEqual(
+            resp_ja.json()["messages"][0]["translated_text"], "ja:Halo semua"
+        )
+        self.assertEqual(resp_ms.status_code, 200)
+        self.assertEqual(resp_ms.json()["target_language"], "ms")
+        self.assertEqual(
+            resp_ms.json()["messages"][0]["translated_text"], "ms:Halo semua"
+        )
+        self.assertEqual(resp_off.status_code, 200)
+        self.assertEqual(resp_off.json()["target_language"], "off")
+        self.assertIsNone(resp_off.json()["messages"][0]["translated_text"])
+        self.assertIsNone(resp_off.json()["messages"][0]["detected_language"])
+        self.assertEqual(calls_before_off, calls_after_off)
+
+    def test_stream_honours_target_query_param_and_off(self):
+        import importlib
+        import json
+
+        from amc.chat_translation import Translation
+
+        module = importlib.import_module("amc.api.dashboard_chat_routes")
+
+        class FakePubSub:
+            def __init__(self):
+                self._calls = 0
+
+            async def subscribe(self, channel):
+                return None
+
+            async def get_message(self, ignore_subscribe_messages=True, timeout=12):
+                self._calls += 1
+                if self._calls == 1:
+                    return {
+                        "type": "message",
+                        "data": json.dumps(
+                            {
+                                "type": "chat_message",
+                                "player_name": "Chatter",
+                                "message": "Hello world",
+                                "timestamp": "2026-01-01T00:00:00+00:00",
+                            }
+                        ).encode(),
+                    }
+                raise asyncio.CancelledError()
+
+            async def unsubscribe(self, channel):
+                return None
+
+            async def aclose(self):
+                return None
+
+        class FakeRedis:
+            def pubsub(self):
+                return FakePubSub()
+
+            async def aclose(self):
+                return None
+
+        async def run_stream(target_param: str):
+            from types import SimpleNamespace
+
+            from amc_backend.dashboard_auth import DashboardUser
+
+            player, _ = await self._seed()
+            req = SimpleNamespace(
+                auth=DashboardUser(player=player, provider="discord", member=True)
+            )
+            tr_mock = AsyncMock(
+                return_value={
+                    "Hello world": Translation(
+                        text="Halo dunia", source_language="en", translated=True
+                    )
+                }
+            )
+            with (
+                patch.object(module.aioredis, "from_url", return_value=FakeRedis()),
+                patch.object(module, "translate_texts", tr_mock),
+            ):
+                response = await module.chat_stream(req, target=target_param)
+                chunks = []
+                try:
+                    async for chunk in response.streaming_content:
+                        chunks.append(
+                            chunk.decode() if isinstance(chunk, bytes) else chunk
+                        )
+                except asyncio.CancelledError:
+                    pass
+            return chunks, tr_mock
+
+        off_chunks, off_mock = asyncio.run(run_stream("off"))
+        off_payload = json.loads(off_chunks[0][len("data: ") :].strip())
+        self.assertIsNone(off_payload["translated_text"])
+        off_mock.assert_not_awaited()
+
+        id_chunks, id_mock = asyncio.run(run_stream("id"))
+        id_payload = json.loads(id_chunks[0][len("data: ") :].strip())
+        self.assertEqual(id_payload["translated_text"], "Halo dunia")
+        id_mock.assert_awaited_once_with(["Hello world"], "id")
