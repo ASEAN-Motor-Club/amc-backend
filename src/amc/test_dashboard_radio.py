@@ -25,6 +25,11 @@ class FakeRadioApp:
         self.base_url: str | None = None
         self._runner: web.AppRunner | None = None
         self.status_calls: int = 0
+        self.my_requests_queries: list[dict[str, Any]] = []
+        self.my_requests_response: tuple[int, dict[str, Any]] = (
+            200,
+            {"requests": [], "recent_queue_size": 0},
+        )
         self.queue_requests: list[dict[str, Any]] = []
         self.vote_requests: list[tuple[str, dict[str, Any]]] = []
         self.skip_calls: int = 0
@@ -45,6 +50,7 @@ class FakeRadioApp:
     async def __aenter__(self) -> Self:
         app = web.Application()
         app.router.add_get("/api/internal/status", self._status)
+        app.router.add_get("/api/internal/my-requests", self._my_requests)
         app.router.add_post("/api/internal/queue", self._queue)
         app.router.add_post("/api/internal/like", self._like)
         app.router.add_post("/api/internal/dislike", self._dislike)
@@ -96,6 +102,19 @@ class FakeRadioApp:
                 ],
             }
         )
+
+    async def _my_requests(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        self.my_requests_queries.append(
+            {
+                "discord_id": request.query.get("discord_id"),
+                "requester_names": request.query.getall("requester_name", []),
+                "limit": request.query.get("limit"),
+            }
+        )
+        status, payload = self.my_requests_response
+        return web.json_response(payload, status=status)
 
     async def _queue(self, request: web.Request) -> web.Response:
         if not self._authorized(request):
@@ -171,6 +190,7 @@ async def test_radio_auth_gates():
         with _client() as client:
             for method, path in [
                 ("get", "/radio"),
+                ("get", "/radio/my-requests"),
                 ("post", "/radio/request"),
                 ("post", "/radio/vote"),
                 ("post", "/radio/skip"),
@@ -522,4 +542,94 @@ async def test_radio_vote_skip_and_queue_trending():
         dashboard_radio_routes.clear_radio_cache()
         if player is not None:
             await DashboardAuditLog.objects.filter(actor_player=player).adelete()
+        await fixtures.cleanup()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_get_my_radio_requests_upstream_and_player_scoped_fallback():
+    fixtures = DashboardFixtures()
+    dashboard_radio_routes.clear_radio_cache()
+    player = None
+    other = None
+    try:
+        player = await fixtures.make_member(character_names=["Takumi", "Bunta"])
+        other = await fixtures.make_other_player(character_names=["OtherRacer"])
+        char = await player.characters.afirst()
+        other_char = await other.characters.afirst()
+        assert char is not None and other_char is not None
+
+        await SongRequestLog.objects.acreate(
+            character=char, timestamp=timezone.now(), song="My Logged Track"
+        )
+        await SongRequestLog.objects.acreate(
+            character=other_char, timestamp=timezone.now(), song="Secret Other Track"
+        )
+
+        headers = _headers(signed_token(player, member=True))
+
+        async with fake_radio() as fake:
+            fake.my_requests_response = (
+                200,
+                {
+                    "requests": [
+                        {
+                            "id": 10,
+                            "song_title": "Deja Vu",
+                            "song_url": "https://youtu.be/dejavu",
+                            "requester_name": "Takumi",
+                            "requested_at": "2026-12-07T08:00:00+00:00",
+                            "can_rerequest": False,
+                            "blocked_reason": "recently_queued",
+                        },
+                        {
+                            "id": 9,
+                            "song_title": "Night of Fire",
+                            "song_url": "https://youtu.be/fire",
+                            "requester_name": "Bunta",
+                            "requested_at": "2026-12-01T08:00:00+00:00",
+                            "can_rerequest": True,
+                            "blocked_reason": None,
+                        },
+                    ],
+                    "recent_queue_size": 1,
+                },
+            )
+            with _client() as client:
+                resp = await cast(Any, client.get("/radio/my-requests", headers=headers))
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["online"] is True
+            assert len(body["requests"]) == 2
+            assert body["requests"][0]["can_rerequest"] is False
+            assert body["requests"][0]["blocked_reason"] == "recently_queued"
+            assert body["requests"][1]["can_rerequest"] is True
+
+            assert len(fake.my_requests_queries) == 1
+            q = fake.my_requests_queries[0]
+            assert q["discord_id"] == str(player.discord_user_id)
+            assert set(q["requester_names"]) == {"Takumi", "Bunta"}
+
+        # Fallback when offline scopes strictly to the player's own SongRequestLog rows
+        with (
+            patch.object(settings, "RADIO_API_URL", ""),
+            patch.object(settings, "RADIO_INTERNAL_TOKEN", ""),
+            _client() as client,
+        ):
+            offline_resp = await cast(
+                Any, client.get("/radio/my-requests", headers=headers)
+            )
+        assert offline_resp.status_code == 200
+        offline_body = offline_resp.json()
+        assert offline_body["online"] is False
+        titles = [r["song_title"] for r in offline_body["requests"]]
+        assert titles == ["My Logged Track"]
+        assert offline_body["requests"][0]["can_rerequest"] is False
+        assert offline_body["requests"][0]["blocked_reason"] == "radio_offline"
+    finally:
+        dashboard_radio_routes.clear_radio_cache()
+        if player is not None:
+            await SongRequestLog.objects.filter(character__player=player).adelete()
+        if other is not None:
+            await SongRequestLog.objects.filter(character__player=other).adelete()
         await fixtures.cleanup()

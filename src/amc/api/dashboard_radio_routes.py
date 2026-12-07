@@ -76,6 +76,21 @@ class RadioTopLikedOut(Schema):
     like_count: int = 0
 
 
+class RadioUserRequestOut(Schema):
+    id: int | None = None
+    song_title: str
+    song_url: str | None = None
+    requester_name: str | None = None
+    requested_at: str | None = None
+    can_rerequest: bool = True
+    blocked_reason: str | None = None
+
+
+class RadioUserRequestsResponse(Schema):
+    online: bool = False
+    requests: list[RadioUserRequestOut] = []
+
+
 class RadioStateResponse(Schema):
     online: bool = False
     now_playing: NowPlayingOut | None = None
@@ -110,6 +125,7 @@ async def _call_radio_api(
     method: str,
     path: str,
     *,
+    params: list[tuple[str, str]] | dict[str, Any] | None = None,
     json_body: dict[str, Any] | None = None,
     timeout_s: float = RADIO_ACTION_TIMEOUT_S,
 ) -> tuple[int, dict[str, Any]] | None:
@@ -126,6 +142,7 @@ async def _call_radio_api(
                 method,
                 f"{base_url}{path}",
                 headers=headers,
+                params=params,
                 json=json_body,
             ) as resp:
                 data = await resp.json(content_type=None)
@@ -222,6 +239,84 @@ async def get_radio(request):
     }
 
 
+@dashboard_radio_router.get(
+    "/radio/my-requests",
+    response={200: RadioUserRequestsResponse, 403: ErrorResponse},
+    auth=DashboardJWTBearer(),
+    summary="Authenticated player's previous AMC Radio requests with re-request eligibility",
+)
+async def get_my_radio_requests(request):
+    user, error = require_member(getattr(request, "auth", None))
+    if error or user is None:
+        return 403, {"error": error or "not_member"}
+    player = user.player
+    assert player is not None
+
+    base_url, _ = _radio_config()
+    if base_url:
+        discord_id = str(player.discord_user_id or player.unique_id)
+        char_names = list(
+            dict.fromkeys(
+                [
+                    name
+                    async for name in player.characters.values_list("name", flat=True)
+                    if name and name.strip()
+                ]
+            )
+        )
+        params: list[tuple[str, str]] = [("limit", "30"), ("discord_id", discord_id)]
+        params.extend(("requester_name", name) for name in char_names)
+
+        upstream = await _call_radio_api(
+            "GET",
+            "/api/internal/my-requests",
+            params=params,
+            timeout_s=RADIO_STATUS_TIMEOUT_S,
+        )
+        if upstream is not None and upstream[0] == 200:
+            raw_rows = upstream[1].get("requests")
+            rows: list[dict[str, Any]] = []
+            if isinstance(raw_rows, list):
+                for item in raw_rows:
+                    if not isinstance(item, dict):
+                        continue
+                    title = str(item.get("song_title") or "").strip()
+                    if not title:
+                        continue
+                    rows.append(
+                        {
+                            "id": item.get("id"),
+                            "song_title": title,
+                            "song_url": item.get("song_url"),
+                            "requester_name": item.get("requester_name"),
+                            "requested_at": item.get("requested_at"),
+                            "can_rerequest": bool(item.get("can_rerequest", True)),
+                            "blocked_reason": item.get("blocked_reason"),
+                        }
+                    )
+            return 200, {"online": True, "requests": rows}
+
+    fallback_rows: list[dict[str, Any]] = []
+    qs = (
+        SongRequestLog.objects.filter(character__player=player)
+        .select_related("character")
+        .order_by("-timestamp")[:30]
+    )
+    async for row in qs:
+        fallback_rows.append(
+            {
+                "id": row.pk,
+                "song_title": row.song,
+                "song_url": None,
+                "requester_name": row.character.name if row.character_id else None,
+                "requested_at": row.timestamp.isoformat(),
+                "can_rerequest": False,
+                "blocked_reason": "radio_offline",
+            }
+        )
+    return 200, {"online": False, "requests": fallback_rows}
+
+
 @dashboard_radio_router.post(
     "/radio/request",
     response={
@@ -275,14 +370,13 @@ async def radio_request(request, payload: RadioRequestIn | None = None):
         )
         return 429, {"error": "rate_limited"}
 
-    await SongRequestLog.objects.acreate(
-        timestamp=timezone.now(),
-        character=character,
-        song=query,
-    )
-
     base_url, _ = _radio_config()
     if not base_url:
+        await SongRequestLog.objects.acreate(
+            timestamp=timezone.now(),
+            character=character,
+            song=query,
+        )
         await record_audit(
             player,
             character,
@@ -322,6 +416,11 @@ async def radio_request(request, payload: RadioRequestIn | None = None):
     status_code, data = upstream
     if status_code == 200:
         title = str(data.get("title") or query)
+        await SongRequestLog.objects.acreate(
+            timestamp=timezone.now(),
+            character=character,
+            song=title,
+        )
         clear_radio_cache()
         await record_audit(
             player,

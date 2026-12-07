@@ -137,6 +137,7 @@ IMPLEMENTED_ENDPOINTS: list[tuple[Any, str, str]] = [
     # Wave 1D Radio
     (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/request"),
     (dashboard_radio_routes.dashboard_radio_router, "get", "/radio"),
+    (dashboard_radio_routes.dashboard_radio_router, "get", "/radio/my-requests"),
     (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/vote"),
     (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/skip"),
     (dashboard_radio_routes.dashboard_radio_router, "post", "/radio/queue-trending"),
