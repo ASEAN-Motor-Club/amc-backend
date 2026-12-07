@@ -20,7 +20,6 @@ import re
 import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
-from typing import Literal
 
 import aiohttp
 import redis.asyncio as aioredis
@@ -34,7 +33,12 @@ from amc.api.bot_events import BOT_EVENTS_CHANNEL, _get_redis_url
 from amc.api.dashboard_deps import resolve_character
 from amc.api.dashboard_routes import _require_member
 from amc.api.player_positions_common import get_players_mod
-from amc.chat_translation import resolve_target, translate_texts
+from amc.chat_translation import (
+    ChatTargetOrOff,
+    resolve_chat_target,
+    resolve_target,
+    translate_texts,
+)
 from amc.game_server import announce
 from amc.models import DashboardChatSend, DashboardIdempotencyKey
 from amc.mod_server import send_message_as_player
@@ -106,7 +110,7 @@ class ChatPreviewRequest(Schema):
     text: str
     # Optional viewer-selected target; the player's stored locale is not used
     # here so the preview always shows what the composer is set to.
-    language: Literal["en", "id", "zh-hans"] | None = None
+    language: ChatTargetOrOff | None = None
 
 
 class ChatPreviewResponse(Schema):
@@ -121,12 +125,14 @@ class ChatSendRequest(Schema):
     # Client-generated submission id. Used as the idempotency key when the
     # request carries no Idempotency-Key header, so a retried POST delivers once.
     client_id: str
+    target_language: ChatTargetOrOff | None = None
 
 
 class ChatSendResponse(Schema):
     message: ChatMessageOut
     delivered_as: str
     translated: bool
+    target_language: str = "en"
     latency_ms: int
     # True when the live roster read failed, so the call fell back to announce
     # without knowing whether the character was online.
@@ -278,9 +284,19 @@ async def _deliver(
 # --- idempotency -------------------------------------------------------------
 
 
-def _body_hash(text: str, client_id: str, character_guid: str | None) -> str:
+def _body_hash(
+    text: str,
+    client_id: str,
+    character_guid: str | None,
+    target_language: str = "en",
+) -> str:
     raw = json.dumps(
-        {"text": text, "client_id": client_id, "character_guid": character_guid or ""},
+        {
+            "text": text,
+            "client_id": client_id,
+            "character_guid": character_guid or "",
+            "target_language": target_language,
+        },
         sort_keys=True,
         separators=(",", ":"),
     )
@@ -326,6 +342,13 @@ def _translated_fields(text: str, translations: dict) -> dict:
     }
 
 
+def _effective_read_target(player, target: str | None) -> str:
+    """Resolve explicit ?target= override (allowing ``off``) or fall back to player.language."""
+    if isinstance(target, str) and target.strip():
+        return resolve_chat_target(target)
+    return resolve_target(player.language)
+
+
 @dashboard_chat_router.get(
     "/chat",
     response={200: ChatHistoryResponse, 403: ErrorResponse},
@@ -333,7 +356,9 @@ def _translated_fields(text: str, translations: dict) -> dict:
     summary="Recent public in-game chat, translated for the viewer",
 )
 async def chat_history(
-    request, limit: int = Query(DEFAULT_HISTORY, ge=1, le=MAX_HISTORY)
+    request,
+    limit: int = Query(DEFAULT_HISTORY, ge=1, le=MAX_HISTORY),
+    target: str | None = Query(None),
 ):
     user, error = await _require_member(request)
     if error:
@@ -343,7 +368,7 @@ async def chat_history(
 
     from amc.models import PlayerChatLog
 
-    target = resolve_target(player.language)
+    effective_target = _effective_read_target(player, target)
     rows = [
         row
         async for row in PlayerChatLog.objects.filter(category=0)
@@ -353,7 +378,11 @@ async def chat_history(
     rows = [row for row in rows if _is_public_chat(row.text)][:limit]
     rows.reverse()
 
-    translations = await translate_texts([row.text for row in rows], target)
+    translations = (
+        {}
+        if effective_target == "off"
+        else await translate_texts([row.text for row in rows], effective_target)
+    )
     messages = [
         {
             "id": row.id,
@@ -364,7 +393,7 @@ async def chat_history(
         }
         for row in rows
     ]
-    return {"messages": messages, "target_language": target}
+    return {"messages": messages, "target_language": effective_target}
 
 
 @dashboard_chat_router.get(
@@ -372,13 +401,13 @@ async def chat_history(
     auth=DashboardJWTBearer(),
     summary="Live public in-game chat stream (SSE)",
 )
-async def chat_stream(request):
+async def chat_stream(request, target: str | None = Query(None)):
     user, error = await _require_member(request)
     if error:
         return JsonResponse({"error": error}, status=403)
     player = user.player
     assert player is not None
-    target = resolve_target(player.language)
+    effective_target = _effective_read_target(player, target)
 
     async def event_stream():
         redis_client = aioredis.from_url(_get_redis_url())
@@ -414,16 +443,20 @@ async def chat_stream(request):
                 if not _is_public_chat(text):
                     continue
 
-                try:
-                    translations = await asyncio.wait_for(
-                        translate_texts([text], target), timeout=_STREAM_TTL_S
-                    )
-                except Exception:
-                    logger.warning(
-                        "Chat stream translation failed; sending raw text",
-                        exc_info=True,
-                    )
+                if effective_target == "off":
                     translations = {}
+                else:
+                    try:
+                        translations = await asyncio.wait_for(
+                            translate_texts([text], effective_target),
+                            timeout=_STREAM_TTL_S,
+                        )
+                    except Exception:
+                        logger.warning(
+                            "Chat stream translation failed; sending raw text",
+                            exc_info=True,
+                        )
+                        translations = {}
                 payload = {
                     "id": None,
                     "timestamp": event.get("timestamp")
@@ -458,7 +491,7 @@ async def chat_stream(request):
     summary="Translate a draft line without sending it",
 )
 async def chat_preview(request, payload: ChatPreviewRequest):
-    """Preview what the English canonical line would look like. Never delivers."""
+    """Preview what the translated line would look like. Never delivers."""
     user, error = await _require_member(request)
     if error:
         return 403, {"error": error}
@@ -474,7 +507,14 @@ async def chat_preview(request, payload: ChatPreviewRequest):
     if invalid:
         return 422, {"error": invalid}
 
-    target = resolve_target(payload.language or "en")
+    target = resolve_chat_target(payload.language or "en")
+    if target == "off":
+        return {
+            "text": text,
+            "translated_text": text,
+            "target": "off",
+            "translated": False,
+        }
     translated_text, _source, translated = await _translate(text, target)
     return {
         "text": text,
@@ -532,7 +572,8 @@ async def chat_send(
     if len(key) > MAX_KEY_LENGTH:
         return 400, {"error": "invalid_idempotency_key"}
 
-    body_hash = _body_hash(payload.text, client_id, character.guid)
+    target = resolve_chat_target(payload.target_language or "en")
+    body_hash = _body_hash(payload.text, client_id, character.guid, target)
     try:
         pending = await DashboardIdempotencyKey.objects.acreate(
             player=player,
@@ -587,7 +628,10 @@ async def chat_send(
             await _release_pending()
             return 429, {"error": "rate_limited", "retry_after_s": retry_after}
 
-        sent_text, source_language, translated = await _translate(text, "en")
+        if target == "off":
+            sent_text, source_language, translated = text, "", False
+        else:
+            sent_text, source_language, translated = await _translate(text, target)
 
         mod_url = getattr(settings, "MOD_SERVER_API_URL", None)
         game_url = getattr(settings, "GAME_SERVER_API_URL", None)
@@ -644,6 +688,7 @@ async def chat_send(
         },
         "delivered_as": str(delivered_as),
         "translated": translated,
+        "target_language": target,
         "latency_ms": latency_ms,
         "roster_stale": roster_stale,
     }
