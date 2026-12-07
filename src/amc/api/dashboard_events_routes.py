@@ -17,7 +17,7 @@ import aiohttp
 import redis.asyncio as aioredis
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Prefetch, Q
 from django.http import JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from ninja import Query, Router, Schema
@@ -126,6 +126,8 @@ async def _game_client_session():
 
 STANDINGS_CACHE_TTL_S = 2
 _PAST_EVENTS_LIMIT = 30
+_PAST_SCHEDULED_LIMIT = 20
+_ACTIVE_SCHEDULED_LIMIT = 20
 _UPCOMING_EVENTS_LIMIT = 50
 _LIVE_EVENTS_LIMIT = 50
 _CHAMPIONSHIPS_LIMIT = 20
@@ -143,8 +145,33 @@ _VEHICLE_LABELS: dict[str, str] = dict(VehicleKey.choices)
 class EventListResponse(Schema):
     live: list[dict] = []
     upcoming: list[dict] = []
+    active_scheduled: list[dict] = []
+    past_scheduled: list[dict] = []
     past: list[dict] = []
     championships: list[dict] = []
+
+
+class ScheduledEventDetailResponse(Schema):
+    id: int
+    name: str = ""
+    status: str = "completed"
+    start_time: datetime | None = None
+    end_time: datetime | None = None
+    description: str = ""
+    time_trial: bool = False
+    championship: dict | None = None
+    tt_class: dict | None = None
+    allowed_vehicle_types: list[str] = []
+    discord_event_id: str | None = None
+    discord_thread_id: str | None = None
+    discord_url: str | None = None
+    race_setup: dict | None = None
+    run_count: int = 0
+    live_run_count: int = 0
+    participant_count: int = 0
+    fastest_lap: dict | None = None
+    rankings: list[dict] = []
+    runs: list[dict] = []
 
 
 class EventDetailResponse(Schema):
@@ -434,6 +461,371 @@ def _standings_cache_key(event_id: int) -> str:
     return f"dashboard:event:standings:{event_id}"
 
 
+def _allowed_vehicle_types_for_se(se: ScheduledEvent) -> list[str]:
+    if se.allowed_vehicle_types:
+        return list(se.allowed_vehicle_types)
+    if se.tt_class is not None and se.tt_class.allowed_vehicle_types:
+        return list(se.tt_class.allowed_vehicle_types)
+    return []
+
+
+def _scheduled_event_status(
+    se: ScheduledEvent, now: datetime, has_live_runs: bool
+) -> str:
+    if se.start_time > now:
+        return "upcoming"
+    if has_live_runs:
+        return "active"
+    if se.end_time is not None:
+        return "active" if se.end_time >= now else "completed"
+    return "active" if se.start_time >= now - timedelta(hours=3) else "completed"
+
+
+def _serialize_scheduled_race_setup(se: ScheduledEvent) -> dict[str, Any] | None:
+    race_setup = se.race_setup
+    tt_class = se.tt_class
+    if race_setup is None and tt_class is None:
+        return None
+
+    config = (race_setup.config or {}) if race_setup is not None else {}
+    level_rules: dict[str, Any] = {}
+    for key in ("MinLevel", "MinRacerLevel", "MinDriverLevel", "MaxLevel"):
+        if key in config and config[key] is not None:
+            level_rules[key] = config[key]
+
+    return {
+        "track_name": race_setup.route_name if race_setup is not None else None,
+        "num_laps": race_setup.num_laps if race_setup is not None else 0,
+        "num_sections": race_setup.num_sections if race_setup is not None else 0,
+        "hash": race_setup.hash if race_setup is not None else None,
+        "vehicles": list(race_setup.vehicles) if race_setup is not None else [],
+        "engines": list(race_setup.engines) if race_setup is not None else [],
+        "max_hp": tt_class.max_hp if tt_class is not None else None,
+        "tt_class_name": tt_class.name if tt_class is not None else None,
+        "allowed_vehicle_types": _allowed_vehicle_types_for_se(se),
+        "level_rules": level_rules,
+    }
+
+
+def _build_scheduled_event_rankings(
+    runs: list[GameEvent],
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    grouped: dict[int, list[tuple[GameEvent, GameEventCharacter]]] = {}
+    fastest_lap: dict[str, Any] | None = None
+
+    for event in runs:
+        for participant in event.participants.all():
+            grouped.setdefault(participant.character_id, []).append((event, participant))
+            best_lap = (
+                float(participant.best_lap_time)
+                if participant.best_lap_time and participant.best_lap_time > 0
+                else None
+            )
+            if (
+                best_lap is not None
+                and not participant.disqualified
+                and (fastest_lap is None or best_lap < fastest_lap["best_lap"])
+            ):
+                vehicle_key = participant.character.last_vehicle_key
+                fastest_lap = {
+                    "character_name": participant.character.name,
+                    "character_guid": participant.character.guid,
+                    "best_lap": best_lap,
+                    "vehicle_key": vehicle_key,
+                    "vehicle_name": _vehicle_label(vehicle_key),
+                }
+
+    per_char: list[dict[str, Any]] = []
+    for entries in grouped.values():
+        best_event, best_participant = min(
+            entries, key=lambda pair: _standing_sort_key(pair[1])
+        )
+        points_total: int | None = None
+        team_data: dict[str, Any] | None = None
+        for _, participant in entries:
+            try:
+                cp = participant.championship_point
+            except ChampionshipPoint.DoesNotExist:
+                cp = None
+            if cp is not None:
+                points_total = (points_total or 0) + int(cp.points or 0)
+                if team_data is None and cp.team is not None:
+                    team_data = {
+                        "id": cp.team.id,
+                        "tag": cp.team.tag,
+                        "name": cp.team.name,
+                    }
+
+        clean_laps = [
+            float(p.best_lap_time)
+            for _, p in entries
+            if p.best_lap_time
+            and p.best_lap_time > 0
+            and not p.disqualified
+            and not p.wrong_engine
+            and not p.wrong_vehicle
+        ]
+        fallback_laps = [
+            float(p.best_lap_time)
+            for _, p in entries
+            if p.best_lap_time and p.best_lap_time > 0 and not p.disqualified
+        ]
+        driver_best_lap = (
+            min(clean_laps)
+            if clean_laps
+            else (min(fallback_laps) if fallback_laps else None)
+        )
+
+        per_char.append(
+            {
+                "best_event": best_event,
+                "best_participant": best_participant,
+                "runs_count": len(entries),
+                "attempts_count": sum(1 for _, p in entries if p.finished),
+                "points": points_total,
+                "team": team_data,
+                "best_lap": driver_best_lap,
+                "any_live": any(ev.state < 3 for ev, _ in entries),
+            }
+        )
+
+    has_points = any(
+        item["points"] is not None and item["points"] > 0 for item in per_char
+    )
+    if has_points:
+        per_char.sort(
+            key=lambda item: (
+                item["points"] is None,
+                -(item["points"] or 0),
+                _standing_sort_key(item["best_participant"]),
+            )
+        )
+    else:
+        per_char.sort(key=lambda item: _standing_sort_key(item["best_participant"]))
+
+    leader_time: float | None = None
+    if not has_points and per_char:
+        first = per_char[0]["best_participant"]
+        if (
+            not first.disqualified
+            and not first.wrong_engine
+            and not first.wrong_vehicle
+            and first.finished
+            and first.net_time is not None
+        ):
+            leader_time = float(first.net_time)
+
+    rows: list[dict[str, Any]] = []
+    for position, item in enumerate(per_char, start=1):
+        best_event = item["best_event"]
+        participant = item["best_participant"]
+        net_time = (
+            float(participant.net_time) if participant.net_time is not None else None
+        )
+        valid_finish = (
+            not participant.disqualified
+            and not participant.wrong_engine
+            and not participant.wrong_vehicle
+            and bool(participant.finished)
+            and net_time is not None
+        )
+        gap_ms: int | None = None
+        if (
+            not has_points
+            and valid_finish
+            and leader_time is not None
+            and net_time is not None
+        ):
+            gap_ms = 0 if position == 1 else max(0, round((net_time - leader_time) * 1000))
+
+        vehicle_key = participant.character.last_vehicle_key
+        vehicle_name = _vehicle_label(vehicle_key)
+        dnf = bool(not participant.finished and not item["any_live"])
+
+        rows.append(
+            {
+                "position": position,
+                "participant_id": participant.id,
+                "character_id": participant.character_id,
+                "character_name": participant.character.name,
+                "character_guid": participant.character.guid,
+                "vehicle_key": vehicle_key,
+                "vehicle_name": vehicle_name,
+                "net_time": net_time,
+                "total_time": net_time,
+                "best_lap": item["best_lap"],
+                "best_lap_time": item["best_lap"],
+                "lap_times": [float(t) for t in (participant.lap_times or [])],
+                "gap_ms": gap_ms,
+                "laps": participant.laps,
+                "section_index": participant.section_index,
+                "finished": bool(participant.finished),
+                "disqualified": bool(participant.disqualified),
+                "dnf": dnf,
+                "wrong_engine": bool(participant.wrong_engine),
+                "wrong_vehicle": bool(participant.wrong_vehicle),
+                "team": item["team"],
+                "game_event_id": best_event.id,
+                "game_event_name": best_event.name,
+                "attempts_count": item["attempts_count"],
+                "runs_count": item["runs_count"],
+                "points": item["points"],
+            }
+        )
+
+    return rows, fastest_lap
+
+
+def _serialize_run_summary(event: GameEvent) -> dict[str, Any]:
+    participants = sorted(event.participants.all(), key=_standing_sort_key)
+    race_setup = _effective_race_setup(event)
+    winner = (
+        participants[0]
+        if participants
+        and participants[0].finished
+        and not participants[0].disqualified
+        and not participants[0].wrong_engine
+        and not participants[0].wrong_vehicle
+        else None
+    )
+    best_time = (
+        float(winner.net_time)
+        if winner is not None and winner.net_time is not None
+        else None
+    )
+    best_lap_candidates = [
+        float(p.best_lap_time)
+        for p in participants
+        if p.best_lap_time and p.best_lap_time > 0 and not p.disqualified
+    ]
+    return {
+        "id": event.id,
+        "guid": event.guid,
+        "name": event.name,
+        "state": event.state,
+        "state_label": _state_label(event.state),
+        "start_time": event.start_time,
+        "last_updated": event.last_updated,
+        "race_legality": event.race_legality,
+        "track_name": race_setup.route_name if race_setup is not None else None,
+        "num_laps": race_setup.num_laps if race_setup is not None else 0,
+        "participant_count": len(participants),
+        "winner_name": winner.character.name if winner is not None else None,
+        "best_time": best_time,
+        "best_lap_time": min(best_lap_candidates) if best_lap_candidates else None,
+        "podium": [
+            _participant_preview(p, pos)
+            for pos, p in enumerate(participants[:3], start=1)
+        ],
+    }
+
+
+def _serialize_scheduled_summary(
+    se: ScheduledEvent, runs: list[GameEvent], now: datetime
+) -> dict[str, Any]:
+    live_run_count = sum(1 for ev in runs if ev.state < 3)
+    status = _scheduled_event_status(se, now, live_run_count > 0)
+    rankings, _ = _build_scheduled_event_rankings(runs)
+    first_row = rankings[0] if rankings else None
+    winner_name = (
+        first_row["character_name"]
+        if first_row is not None
+        and first_row["finished"]
+        and not first_row["disqualified"]
+        and not first_row["wrong_engine"]
+        and not first_row["wrong_vehicle"]
+        else None
+    )
+    best_time = (
+        first_row["net_time"]
+        if first_row is not None and winner_name is not None
+        else None
+    )
+    return {
+        "id": se.id,
+        "name": se.name,
+        "status": status,
+        "start_time": se.start_time,
+        "end_time": se.end_time,
+        "description": se.description,
+        "time_trial": bool(se.time_trial),
+        "track_name": se.race_setup.route_name if se.race_setup is not None else None,
+        "num_laps": se.race_setup.num_laps if se.race_setup is not None else 0,
+        "race_setup_hash": se.race_setup.hash if se.race_setup is not None else None,
+        "championship": (
+            {"id": se.championship.id, "name": se.championship.name}
+            if se.championship is not None
+            else None
+        ),
+        "tt_class": (
+            {
+                "id": se.tt_class.id,
+                "name": se.tt_class.name,
+                "max_hp": se.tt_class.max_hp,
+            }
+            if se.tt_class is not None
+            else None
+        ),
+        "allowed_vehicle_types": _allowed_vehicle_types_for_se(se),
+        "discord_event_id": se.discord_event_id,
+        "discord_thread_id": se.discord_thread_id,
+        "discord_url": _discord_url_for_scheduled_event(se),
+        "run_count": len(runs),
+        "live_run_count": live_run_count,
+        "participant_count": len(rankings),
+        "winner_name": winner_name,
+        "best_time": best_time,
+        "podium": [
+            {
+                "position": row["position"],
+                "character_name": row["character_name"],
+                "character_guid": row["character_guid"],
+                "laps": row["laps"],
+                "section_index": row["section_index"],
+                "finished": row["finished"],
+                "disqualified": row["disqualified"],
+                "net_time": row["net_time"],
+                "best_lap_time": row["best_lap_time"],
+                "points": row["points"],
+            }
+            for row in rankings[:3]
+        ],
+    }
+
+
+async def _load_runs_for_scheduled_event(se: ScheduledEvent) -> list[GameEvent]:
+    criteria = Q(scheduled_event_id=se.id)
+    if se.time_trial and se.race_setup_id is not None and se.end_time is not None:
+        criteria |= Q(
+            race_setup_id=se.race_setup_id,
+            start_time__gte=se.start_time,
+            start_time__lte=se.end_time,
+        )
+    return [
+        ev
+        async for ev in GameEvent.objects.filter(criteria)
+        .select_related(
+            "race_setup",
+            "scheduled_event",
+            "scheduled_event__race_setup",
+            "tt_class",
+            "owner",
+        )
+        .prefetch_related(
+            Prefetch(
+                "participants",
+                queryset=GameEventCharacter.objects.select_related(
+                    "character",
+                    "championship_point",
+                    "championship_point__team",
+                ),
+            )
+        )
+        .distinct()
+        .order_by("-start_time", "-id")
+    ]
+
+
 @dashboard_events_router.get(
     "/events",
     response={200: EventListResponse, 403: ErrorResponse},
@@ -557,11 +949,98 @@ async def list_events(request, character_guid: str | None = Query(None)):
                     if se.tt_class is not None
                     else None
                 ),
+                "allowed_vehicle_types": _allowed_vehicle_types_for_se(se),
+                "status": "upcoming",
                 "discord_event_id": se.discord_event_id,
                 "discord_thread_id": se.discord_thread_id,
                 "discord_url": _discord_url_for_scheduled_event(se),
             }
         )
+
+    started_ses = [
+        se
+        async for se in ScheduledEvent.objects.filter(start_time__lte=now)
+        .select_related("race_setup", "championship", "tt_class")
+        .order_by("-start_time", "-id")[
+            : _ACTIVE_SCHEDULED_LIMIT + _PAST_SCHEDULED_LIMIT
+        ]
+    ]
+    runs_by_se_id: dict[int, list[GameEvent]] = {se.id: [] for se in started_ses}
+    if started_ses:
+        se_ids = [se.id for se in started_ses]
+        tt_match_ses: list[ScheduledEvent] = []
+        tt_q = Q()
+        for se in started_ses:
+            if (
+                se.time_trial
+                and se.race_setup_id is not None
+                and se.end_time is not None
+            ):
+                tt_match_ses.append(se)
+                tt_q |= Q(
+                    race_setup_id=se.race_setup_id,
+                    start_time__gte=se.start_time,
+                    start_time__lte=se.end_time,
+                )
+        run_filter = (
+            Q(scheduled_event_id__in=se_ids) | tt_q
+            if tt_match_ses
+            else Q(scheduled_event_id__in=se_ids)
+        )
+        matched_runs = [
+            ev
+            async for ev in GameEvent.objects.filter(run_filter)
+            .select_related(
+                "race_setup",
+                "scheduled_event",
+                "scheduled_event__race_setup",
+                "tt_class",
+                "owner",
+            )
+            .prefetch_related(
+                Prefetch(
+                    "participants",
+                    queryset=GameEventCharacter.objects.select_related(
+                        "character",
+                        "championship_point",
+                        "championship_point__team",
+                    ),
+                )
+            )
+            .distinct()
+            .order_by("-start_time", "-id")
+        ]
+        seen_pairs: set[tuple[int, int]] = set()
+        for ev in matched_runs:
+            if ev.scheduled_event_id in runs_by_se_id:
+                pair = (ev.scheduled_event_id, ev.id)
+                if pair not in seen_pairs:
+                    seen_pairs.add(pair)
+                    runs_by_se_id[ev.scheduled_event_id].append(ev)
+            for se in tt_match_ses:
+                if (
+                    ev.race_setup_id == se.race_setup_id
+                    and ev.start_time is not None
+                    and se.end_time is not None
+                    and se.start_time <= ev.start_time <= se.end_time
+                ):
+                    pair = (se.id, ev.id)
+                    if pair not in seen_pairs:
+                        seen_pairs.add(pair)
+                        runs_by_se_id[se.id].append(ev)
+
+    active_scheduled: list[dict[str, Any]] = []
+    past_scheduled: list[dict[str, Any]] = []
+    for se in started_ses:
+        summary = _serialize_scheduled_summary(se, runs_by_se_id.get(se.id, []), now)
+        if summary["status"] == "active":
+            active_scheduled.append(summary)
+        else:
+            past_scheduled.append(summary)
+
+    active_scheduled.sort(key=lambda item: (item["start_time"], item["id"]))
+    active_scheduled = active_scheduled[:_ACTIVE_SCHEDULED_LIMIT]
+    past_scheduled = past_scheduled[:_PAST_SCHEDULED_LIMIT]
 
     past_qs = (
         GameEvent.objects.filter(state=3)
@@ -644,8 +1123,71 @@ async def list_events(request, character_guid: str | None = Query(None)):
     return 200, {
         "live": live,
         "upcoming": upcoming,
+        "active_scheduled": active_scheduled,
+        "past_scheduled": past_scheduled,
         "past": past,
         "championships": championships,
+    }
+
+
+@dashboard_events_router.get(
+    "/events/scheduled/{scheduled_event_id}",
+    response={200: ScheduledEventDetailResponse, 403: ErrorResponse, 404: ErrorResponse},
+    auth=DashboardJWTBearer(),
+    summary="Scheduled event detail, aggregate rankings, and linked GameEvent runs",
+)
+async def get_scheduled_event(request, scheduled_event_id: int):
+    _, error = require_member(getattr(request, "auth", None))
+    if error:
+        return 403, {"error": error}
+
+    se = await (
+        ScheduledEvent.objects.select_related("race_setup", "championship", "tt_class")
+        .filter(pk=scheduled_event_id)
+        .afirst()
+    )
+    if se is None:
+        return 404, {"error": "not_found"}
+
+    now = timezone.now()
+    runs = await _load_runs_for_scheduled_event(se)
+    rankings, fastest_lap = _build_scheduled_event_rankings(runs)
+    live_run_count = sum(1 for ev in runs if ev.state < 3)
+    status = _scheduled_event_status(se, now, live_run_count > 0)
+
+    return 200, {
+        "id": se.id,
+        "name": se.name,
+        "status": status,
+        "start_time": se.start_time,
+        "end_time": se.end_time,
+        "description": se.description,
+        "time_trial": bool(se.time_trial),
+        "championship": (
+            {"id": se.championship.id, "name": se.championship.name}
+            if se.championship is not None
+            else None
+        ),
+        "tt_class": (
+            {
+                "id": se.tt_class.id,
+                "name": se.tt_class.name,
+                "max_hp": se.tt_class.max_hp,
+            }
+            if se.tt_class is not None
+            else None
+        ),
+        "allowed_vehicle_types": _allowed_vehicle_types_for_se(se),
+        "discord_event_id": se.discord_event_id,
+        "discord_thread_id": se.discord_thread_id,
+        "discord_url": _discord_url_for_scheduled_event(se),
+        "race_setup": _serialize_scheduled_race_setup(se),
+        "run_count": len(runs),
+        "live_run_count": live_run_count,
+        "participant_count": len(rankings),
+        "fastest_lap": fastest_lap,
+        "rankings": rankings,
+        "runs": [_serialize_run_summary(ev) for ev in runs],
     }
 
 

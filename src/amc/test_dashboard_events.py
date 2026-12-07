@@ -23,6 +23,7 @@ from ninja.testing import TestAsyncClient
 from amc.api import dashboard_events_routes
 from amc.models import (
     Championship,
+    ChampionshipPoint,
     DashboardAuditLog,
     GameEvent,
     GameEventCharacter,
@@ -119,6 +120,8 @@ class _EventTestTracker:
         tt_class: TTClass | None = None,
         discord_event_id: str | None = None,
         allowed_vehicle_types: list[str] | None = None,
+        time_trial: bool = False,
+        description: str = "",
     ) -> ScheduledEvent:
         now = timezone.now()
         se = await ScheduledEvent.objects.acreate(
@@ -130,6 +133,8 @@ class _EventTestTracker:
             tt_class=tt_class,
             discord_event_id=discord_event_id,
             allowed_vehicle_types=allowed_vehicle_types or ["Small", "Pickup"],
+            time_trial=time_trial,
+            description=description,
         )
         self.scheduled_event_ids.append(se.pk)
         return se
@@ -1398,5 +1403,352 @@ async def test_dashboard_stream_auth_snapshot_and_redis_fallback():
                     "character_guid": "abc",
                 }
             ) == {"type": "event_update", "title": "Touge Heat Started"}
+    finally:
+        await tracker.cleanup()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_list_events_separates_active_upcoming_and_past_scheduled_events():
+    tracker = _EventTestTracker()
+    try:
+        player = await tracker.fixtures.make_member(character_names=["SchedDriver"])
+        other = await tracker.fixtures.make_other_player(
+            character_names=["SchedRival"]
+        )
+        driver = await player.characters.afirst()
+        rival = await other.characters.afirst()
+        assert driver is not None and rival is not None
+
+        rs = await tracker.make_race_setup(route_name="Harbor Loop", num_laps=3)
+        champ = await tracker.make_championship("Weekly Series")
+        now = timezone.now()
+
+        upcoming_se = await tracker.make_scheduled_event(
+            name="Next Sunday Cup",
+            start_time=now + timedelta(days=2),
+            race_setup=rs,
+            championship=champ,
+        )
+        active_se = await tracker.make_scheduled_event(
+            name="Tonight Live Club Event",
+            start_time=now - timedelta(minutes=30),
+            end_time=now + timedelta(hours=2),
+            race_setup=rs,
+            championship=champ,
+        )
+        past_se = await tracker.make_scheduled_event(
+            name="Last Week Classic",
+            start_time=now - timedelta(days=7),
+            end_time=now - timedelta(days=7) + timedelta(hours=2),
+            race_setup=rs,
+            championship=champ,
+        )
+
+        # Standalone pickup GameEvent (scheduled_event=None) + club runs
+        standalone_live = await tracker.make_game_event(
+            name="Pickup Touge", state=2, owner=driver, race_setup=rs
+        )
+        heat_1 = await tracker.make_game_event(
+            name="Last Week Heat 1",
+            state=3,
+            owner=driver,
+            race_setup=rs,
+            scheduled_event=past_se,
+            start_time=now - timedelta(days=7),
+        )
+        heat_2 = await tracker.make_game_event(
+            name="Last Week Heat 2",
+            state=3,
+            owner=rival,
+            race_setup=rs,
+            scheduled_event=past_se,
+            start_time=now - timedelta(days=7, minutes=-20),
+        )
+        await GameEventCharacter.objects.acreate(
+            game_event=heat_1,
+            character=driver,
+            rank=2,
+            finished=True,
+            laps=3,
+            first_section_total_time_seconds=10.0,
+            last_section_total_time_seconds=220.5,
+            best_lap_time=68.2,
+        )
+        await GameEventCharacter.objects.acreate(
+            game_event=heat_1,
+            character=rival,
+            rank=1,
+            finished=True,
+            laps=3,
+            first_section_total_time_seconds=10.0,
+            last_section_total_time_seconds=215.0,
+            best_lap_time=67.0,
+        )
+        await GameEventCharacter.objects.acreate(
+            game_event=heat_2,
+            character=driver,
+            rank=1,
+            finished=True,
+            laps=3,
+            first_section_total_time_seconds=10.0,
+            last_section_total_time_seconds=208.4,
+            best_lap_time=65.1,
+        )
+
+        with _client() as client:
+            resp = await cast(
+                Any,
+                client.get(
+                    "/events",
+                    headers=_headers(signed_token(player, member=True)),
+                ),
+            )
+            assert resp.status_code == 200
+            data = resp.json()
+
+            assert any(item["id"] == upcoming_se.id for item in data["upcoming"])
+            active_match = next(
+                (item for item in data["active_scheduled"] if item["id"] == active_se.id),
+                None,
+            )
+            assert active_match is not None
+            assert active_match["status"] == "active"
+
+            past_match = next(
+                (item for item in data["past_scheduled"] if item["id"] == past_se.id),
+                None,
+            )
+            assert past_match is not None
+            assert past_match["status"] == "completed"
+            assert past_match["run_count"] == 2
+            assert past_match["participant_count"] == 2
+            assert past_match["winner_name"] == "SchedDriver"
+            assert past_match["best_time"] == pytest.approx(198.4)
+            assert [p["character_name"] for p in past_match["podium"]] == [
+                "SchedDriver",
+                "SchedRival",
+            ]
+
+            pickup = next(
+                (item for item in data["live"] if item["id"] == standalone_live.id),
+                None,
+            )
+            assert pickup is not None
+            assert pickup["scheduled_event_id"] is None
+    finally:
+        await tracker.cleanup()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_get_scheduled_event_aggregates_multiple_game_events_and_points():
+    tracker = _EventTestTracker()
+    try:
+        player = await tracker.fixtures.make_member(character_names=["PointsP2"])
+        other = await tracker.fixtures.make_other_player(
+            character_names=["PointsLeader"]
+        )
+        p2 = await player.characters.afirst()
+        leader = await other.characters.afirst()
+        assert p2 is not None and leader is not None
+
+        rs = await tracker.make_race_setup(route_name="Gyeongju GP", num_laps=4)
+        champ = await tracker.make_championship("Points Championship")
+        now = timezone.now()
+        se = await tracker.make_scheduled_event(
+            name="Gyeongju Twin Heats",
+            start_time=now - timedelta(hours=3),
+            end_time=now - timedelta(hours=1),
+            race_setup=rs,
+            championship=champ,
+            description="Two-heat championship round.",
+        )
+
+        heat1 = await tracker.make_game_event(
+            name="Heat 1",
+            state=3,
+            race_setup=rs,
+            scheduled_event=se,
+            start_time=now - timedelta(hours=3),
+        )
+        heat2 = await tracker.make_game_event(
+            name="Heat 2",
+            state=3,
+            race_setup=rs,
+            scheduled_event=se,
+            start_time=now - timedelta(hours=2),
+        )
+
+        # Leader scores more ChampionshipPoints overall (10+8=18 vs 8+6=14),
+        # even though P2 sets the fastest single-heat total & best lap in Heat 2.
+        h1_leader = await GameEventCharacter.objects.acreate(
+            game_event=heat1,
+            character=leader,
+            rank=1,
+            finished=True,
+            laps=4,
+            first_section_total_time_seconds=0.0,
+            last_section_total_time_seconds=250.0,
+            best_lap_time=61.5,
+        )
+        h2_leader = await GameEventCharacter.objects.acreate(
+            game_event=heat2,
+            character=leader,
+            rank=2,
+            finished=True,
+            laps=4,
+            first_section_total_time_seconds=0.0,
+            last_section_total_time_seconds=252.0,
+            best_lap_time=62.0,
+        )
+        h1_p2 = await GameEventCharacter.objects.acreate(
+            game_event=heat1,
+            character=p2,
+            rank=2,
+            finished=True,
+            laps=4,
+            first_section_total_time_seconds=0.0,
+            last_section_total_time_seconds=255.0,
+            best_lap_time=62.5,
+        )
+        h2_p2 = await GameEventCharacter.objects.acreate(
+            game_event=heat2,
+            character=p2,
+            rank=1,
+            finished=True,
+            laps=4,
+            first_section_total_time_seconds=0.0,
+            last_section_total_time_seconds=244.0,
+            best_lap_time=59.8,
+        )
+
+        await ChampionshipPoint.objects.acreate(
+            championship=champ, participant=h1_leader, points=10
+        )
+        await ChampionshipPoint.objects.acreate(
+            championship=champ, participant=h2_leader, points=8
+        )
+        await ChampionshipPoint.objects.acreate(
+            championship=champ, participant=h1_p2, points=8
+        )
+        await ChampionshipPoint.objects.acreate(
+            championship=champ, participant=h2_p2, points=6
+        )
+
+        with _client() as client:
+            resp = await cast(
+                Any,
+                client.get(
+                    f"/events/scheduled/{se.id}",
+                    headers=_headers(signed_token(player, member=True)),
+                ),
+            )
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["id"] == se.id
+            assert body["status"] == "completed"
+            assert body["run_count"] == 2
+            assert body["participant_count"] == 2
+            assert body["fastest_lap"]["character_name"] == "PointsP2"
+            assert body["fastest_lap"]["best_lap"] == pytest.approx(59.8)
+
+            rankings = body["rankings"]
+            assert [r["character_name"] for r in rankings] == [
+                "PointsLeader",
+                "PointsP2",
+            ]
+            assert rankings[0]["points"] == 18
+            assert rankings[0]["attempts_count"] == 2
+            assert rankings[0]["runs_count"] == 2
+            assert rankings[1]["points"] == 14
+            assert rankings[1]["best_lap"] == pytest.approx(59.8)
+            assert rankings[1]["game_event_id"] == heat2.id
+            assert len(body["runs"]) == 2
+    finally:
+        await tracker.cleanup()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_get_scheduled_event_time_trial_null_end_time_or_race_setup_safe():
+    tracker = _EventTestTracker()
+    try:
+        player = await tracker.fixtures.make_member(character_names=["TTDriver"])
+        driver = await player.characters.afirst()
+        assert driver is not None
+
+        now = timezone.now()
+        unrelated_rs = await tracker.make_race_setup(route_name="Unrelated Route")
+        unrelated_ge = await tracker.make_game_event(
+            name="Unrelated Race",
+            state=3,
+            race_setup=unrelated_rs,
+            start_time=now - timedelta(hours=1),
+        )
+        await GameEventCharacter.objects.acreate(
+            game_event=unrelated_ge,
+            character=driver,
+            rank=1,
+            finished=True,
+            laps=2,
+            first_section_total_time_seconds=0.0,
+            last_section_total_time_seconds=120.0,
+        )
+
+        se = await tracker.make_scheduled_event(
+            name="Open Window TT",
+            start_time=now - timedelta(hours=2),
+            end_time=None,
+            race_setup=None,
+            time_trial=True,
+        )
+
+        with _client() as client:
+            resp = await cast(
+                Any,
+                client.get(
+                    f"/events/scheduled/{se.id}",
+                    headers=_headers(signed_token(player, member=True)),
+                ),
+            )
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["id"] == se.id
+            assert body["run_count"] == 0
+            assert body["rankings"] == []
+            assert body["runs"] == []
+    finally:
+        await tracker.cleanup()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_get_scheduled_event_not_found_and_unauthorized():
+    tracker = _EventTestTracker()
+    try:
+        player = await tracker.fixtures.make_member(character_names=["AuthCheck"])
+        with _client() as client:
+            unauth = await cast(Any, client.get("/events/scheduled/999999"))
+            assert unauth.status_code == 401
+
+            non_member = await cast(
+                Any,
+                client.get(
+                    "/events/scheduled/999999",
+                    headers=_headers(signed_token(player, member=False)),
+                ),
+            )
+            assert non_member.status_code == 403
+            assert non_member.json() == {"error": "not_member"}
+
+            not_found = await cast(
+                Any,
+                client.get(
+                    "/events/scheduled/999999",
+                    headers=_headers(signed_token(player, member=True)),
+                ),
+            )
+            assert not_found.status_code == 404
     finally:
         await tracker.cleanup()
