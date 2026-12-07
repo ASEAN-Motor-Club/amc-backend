@@ -1,0 +1,110 @@
+"""`/firetruck` — spawn a Brutus Fire Engine with water already in the tank.
+
+A fire engine spawned through the plain vehicle path arrives dry: the water
+lives in a cargo space, and the spawn payload only carries it when the caller
+sends ``CargoSpaces``. These tests pin the payload shape the mod reads.
+"""
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from asgiref.sync import sync_to_async
+
+from amc.command_framework import CommandContext
+from amc.commands.admin import (
+    CARGO_LOADED_ITEM_WATER,
+    FIRETRUCK_VEHICLE_LABEL,
+    FIRETRUCK_WATER_LITRES,
+    FIRETRUCK_WATER_SPACE_INDEX,
+    cmd_firetruck,
+)
+from amc.factories import CharacterFactory, PlayerFactory
+from amc.models import Player
+
+PLAYER_LOC = {"X": -286981.0, "Y": 188839.0, "Z": -21812.0}
+
+
+def make_ctx(player, character, player_info):
+    return CommandContext(
+        timestamp=None,
+        character=character,
+        player=player,
+        http_client=MagicMock(),
+        http_client_mod=MagicMock(),
+        player_info=player_info,
+    )
+
+
+async def _make_pair():
+    player = await sync_to_async(PlayerFactory)(characters=[])
+    character = await sync_to_async(CharacterFactory)(player=player)
+    return player, character
+
+
+async def _cleanup(player):
+    await Player.objects.filter(unique_id=player.unique_id).adelete()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_non_admin_cannot_spawn():
+    player, character = await _make_pair()
+    try:
+        ctx = make_ctx(player, character, {"bIsAdmin": False, "Location": dict(PLAYER_LOC)})
+
+        with patch(
+            "amc.commands.admin.spawn_vehicle", new_callable=AsyncMock
+        ) as m_spawn, patch("amc.mod_server.show_popup", new_callable=AsyncMock):
+            await cmd_firetruck(ctx)
+
+        m_spawn.assert_not_awaited()
+    finally:
+        await _cleanup(player)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_spawns_fire_engine_with_a_full_water_tank():
+    player, character = await _make_pair()
+    try:
+        ctx = make_ctx(player, character, {"bIsAdmin": True, "Location": dict(PLAYER_LOC)})
+
+        with patch(
+            "amc.commands.admin.spawn_vehicle", new_callable=AsyncMock
+        ) as m_spawn, patch("amc.mod_server.show_popup", new_callable=AsyncMock):
+            await cmd_firetruck(ctx)
+
+        m_spawn.assert_awaited_once()
+        args, kwargs = m_spawn.await_args
+        assert args[1] == FIRETRUCK_VEHICLE_LABEL
+        assert kwargs["driver_guid"] == character.guid
+        assert kwargs["tag"] == "firetruck"
+        loc = args[2]
+        assert loc["Z"] == pytest.approx(PLAYER_LOC["Z"] - 5)
+
+        spaces = kwargs["extra_data"]["CargoSpaces"]
+        assert len(spaces) == 1
+        assert spaces[0] == {
+            "CargoSpaceIndex": FIRETRUCK_WATER_SPACE_INDEX,
+            "LoadedItemType": CARGO_LOADED_ITEM_WATER,
+            "LoadedItemVolume": FIRETRUCK_WATER_LITRES,
+        }
+    finally:
+        await _cleanup(player)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_label_becomes_the_actor_tag():
+    player, character = await _make_pair()
+    try:
+        ctx = make_ctx(player, character, {"bIsAdmin": True, "Location": dict(PLAYER_LOC)})
+
+        with patch(
+            "amc.commands.admin.spawn_vehicle", new_callable=AsyncMock
+        ) as m_spawn, patch("amc.mod_server.show_popup", new_callable=AsyncMock):
+            await cmd_firetruck(ctx, "  engine two  ")
+
+        assert m_spawn.await_args.kwargs["tag"] == "engine two"
+    finally:
+        await _cleanup(player)

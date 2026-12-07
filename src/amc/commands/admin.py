@@ -466,6 +466,56 @@ async def cmd_remove_hydrant(ctx: CommandContext):
     )
 
 
+FIRETRUCK_VEHICLE_LABEL = "Brutus Fire Engine"
+
+#: Cargo space on the Brutus that holds the water tank, and the loaded-item
+#: enum value the game uses for water (``EMTCargoSpaceLoadedItemType.Water``).
+FIRETRUCK_WATER_SPACE_INDEX = 0
+CARGO_LOADED_ITEM_WATER = 3
+
+#: Litres in a full water tank. Only used to ask for a full tank — the game
+#: clamps to the space's real capacity, and ``/players/<guid>/vehicle_cargos``
+#: reports what actually landed.
+FIRETRUCK_WATER_LITRES = 500.0
+
+
+@registry.register(
+    "/firetruck",
+    description=gettext_lazy("Spawn a fire engine with water in the tank"),
+    category="Admin",
+)
+async def cmd_firetruck(ctx: CommandContext, label: Optional[str] = None):
+    if not ctx.player_info or not ctx.player_info.get("bIsAdmin"):
+        return
+
+    tag = (label or "").strip() or "firetruck"
+    loc = {**ctx.player_info["Location"]}
+    loc["Z"] -= 5  # vehicles sit on their wheels; /spawn uses the same offset
+
+    await spawn_vehicle(
+        ctx.http_client_mod,
+        FIRETRUCK_VEHICLE_LABEL,
+        loc,
+        driver_guid=ctx.character.guid,
+        tag=tag,
+        extra_data={
+            # A fire engine spawned without this arrives with an empty tank:
+            # the native spawn params carry the cargo space contents, and the
+            # mod drops the field unless it is sent.
+            "CargoSpaces": [
+                {
+                    "CargoSpaceIndex": FIRETRUCK_WATER_SPACE_INDEX,
+                    "LoadedItemType": CARGO_LOADED_ITEM_WATER,
+                    "LoadedItemVolume": FIRETRUCK_WATER_LITRES,
+                }
+            ]
+        },
+    )
+    await ctx.reply(
+        _("<Title>Fire Truck</>\n\n'{}' spawned with water in the tank.").format(tag)
+    )
+
+
 @registry.register(
     "/spawn", description=gettext_lazy("Spawn a vehicle"), category="Admin"
 )
