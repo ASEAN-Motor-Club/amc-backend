@@ -91,10 +91,18 @@ class RadioUserRequestsResponse(Schema):
     requests: list[RadioUserRequestOut] = []
 
 
+class RadioQueuedSongOut(Schema):
+    position: int = 1
+    song_title: str
+    song_url: str | None = None
+    requester_name: str | None = None
+
+
 class RadioStateResponse(Schema):
     online: bool = False
     now_playing: NowPlayingOut | None = None
     listeners: int = 0
+    queued_songs: list[RadioQueuedSongOut] = []
     recent_requests: list[RadioRecentRequestOut] = []
     top_liked: list[RadioTopLikedOut] = []
 
@@ -223,6 +231,7 @@ async def get_radio(request):
                 "online": True,
                 "now_playing": now_playing,
                 "listeners": int(data.get("listeners") or 0),
+                "queued_songs": list(data.get("queued_songs") or []),
                 "recent_requests": list(data.get("recent_requests") or []),
                 "top_liked": list(data.get("top_liked") or []),
             }
@@ -234,6 +243,7 @@ async def get_radio(request):
         "online": False,
         "now_playing": None,
         "listeners": 0,
+        "queued_songs": [],
         "recent_requests": fallback_requests,
         "top_liked": [],
     }
