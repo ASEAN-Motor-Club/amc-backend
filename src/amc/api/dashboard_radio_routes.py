@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 dashboard_radio_router = Router(tags=["dashboard-radio"])
 
 RADIO_STATUS_TIMEOUT_S = 3.0
-RADIO_ACTION_TIMEOUT_S = 20.0
+RADIO_ACTION_TIMEOUT_S = 50.0
 RADIO_STATUS_CACHE_TTL_S = 5.0
 MAX_QUERY_LENGTH = 200
 MAX_RECENT_FALLBACK = 20
