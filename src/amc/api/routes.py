@@ -78,6 +78,7 @@ from amc.models import (
     VehicleDealership,
     ShortcutZone,
 )
+from amc.game_server import game_api_request
 from amc.utils import lowercase_first_char_in_keys
 from amc.heightmap import terrain_z_cm
 from amc.save_file import (
@@ -284,11 +285,12 @@ async def get_players(
     session, cache_key: str = "online_players_list", cache_ttl: int = 1
 ):
     cached_data = cache.get(cache_key)
-    if cached_data:
+    if cached_data is not None:
         return cached_data
 
-    async with session.get("/player/list", params={"password": ""}) as resp:
-        players = list((await resp.json()).get("data", {}).values())
+    data = await game_api_request(session, "/player/list")
+    raw = (data or {}).get("data") or {}
+    players = [p for p in raw.values() if p is not None] if isinstance(raw, dict) else []
     cache.set(cache_key, players, timeout=cache_ttl)
     return players
 

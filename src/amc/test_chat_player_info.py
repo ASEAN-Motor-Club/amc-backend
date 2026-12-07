@@ -158,3 +158,46 @@ async def test_chat_handler_keeps_native_player_info():
     mock_mod.assert_not_awaited()
     cmd_ctx = mock_execute.call_args.args[1]
     assert cmd_ctx.player_info["Location"] == native["Location"]
+
+
+@pytest.mark.asyncio
+async def test_routes_get_players_sends_configured_password():
+    """Public ``/api/players/`` helper forwards GAME_SERVER_API_PASSWORD."""
+    from django.core.cache import cache
+    from django.test import override_settings
+
+    from amc.api.routes import get_players
+
+    cache.delete("online_players_list_test")
+    session = _FakeSession(
+        {
+            "succeeded": True,
+            "data": {
+                "0": {"name": "Takumi", "unique_id": "123"},
+                "1": None,
+            },
+        }
+    )
+    with override_settings(GAME_SERVER_API_PASSWORD="hackme"):
+        players = await get_players(session, cache_key="online_players_list_test")
+
+    assert "password=hackme" in session.urls[0]
+    assert players == [{"name": "Takumi", "unique_id": "123"}]
+
+
+@pytest.mark.asyncio
+async def test_routes_get_players_handles_empty_or_rejected_response():
+    """Rejected/empty ``/player/list`` payloads return an empty roster safely."""
+    from django.core.cache import cache
+    from django.test import override_settings
+
+    from amc.api.routes import get_players
+
+    cache.delete("online_players_list_empty_test")
+    session = _FakeSession({"succeeded": False, "data": {}})
+    with override_settings(GAME_SERVER_API_PASSWORD="hackme"):
+        players = await get_players(
+            session, cache_key="online_players_list_empty_test"
+        )
+
+    assert players == []
