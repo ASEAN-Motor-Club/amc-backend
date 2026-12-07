@@ -35,7 +35,11 @@ from amc.models import (
     Garage,
     TeleportPoint,
 )
-from amc.enums import VehicleKey, VehicleKeyByLabel
+from amc.enums import VEHICLE_DATA, VehicleKey, VehicleKeyByLabel
+from amc.mod_detection import vehicle_type_for
+from amc.heightmap import terrain_z_cm
+from amc.grid_spline import load_roads
+from amc.vehicle_placement import snap_to_road, vehicle_bounds_for
 from amc.spawnable_objects import SPAWNABLE_OBJECT_CATEGORIES, SPAWNABLE_OBJECTS
 from django.contrib.gis.geos import Point
 from django.utils import timezone
@@ -157,7 +161,7 @@ async def cmd_spawn_dealership(ctx: CommandContext, vehicle_label: Optional[str]
         player_data = await get_player(
             ctx.http_client_mod, str(ctx.player.unique_id), force_refresh=True
         )
-    except Exception:
+    except Exception:  # noqa: BLE001 — placement is best-effort, never fatal
         player_data = None
     rot = player_data.get("Rotation", {}) if player_data else {}
     yaw = rot.get("Yaw", 0.0)
@@ -397,6 +401,58 @@ async def cmd_remove_fuel_pump(ctx: CommandContext):
     )
 
 
+async def _road_snap_placement(
+    ctx: CommandContext, asset_path: str, vehicle_type: str | None
+):
+    """Placement on the nearest road spline, or ``None`` to spawn at the player.
+
+    ``/spawn`` drops a vehicle on the caller's own position, which lands it in a
+    ditch whenever they are not standing on the tarmac and can bury a large
+    vehicle in the ground. This returns a road-centreline placement when a road
+    is within 20 m, and ``None`` (the previous behaviour) otherwise.
+
+    The chat context's ``player_info`` carries a location but no rotation, so the
+    caller's facing needs a fresh mod fetch — same limitation
+    ``cmd_spawn_dealership`` documents. Any failure degrades to spawning at the
+    player rather than losing the spawn.
+    """
+    location = (ctx.player_info or {}).get("Location")
+    if not location:
+        return None
+    try:
+        player_data = await get_player(
+            ctx.http_client_mod, str(ctx.player.unique_id), force_refresh=True
+        )
+    except Exception:  # noqa: BLE001 — placement is best-effort, never fatal
+        player_data = None
+    yaw = ((player_data or {}).get("Rotation") or {}).get("Yaw", 0.0)
+    try:
+        roads = await asyncio.to_thread(load_roads)
+        return await asyncio.to_thread(
+            snap_to_road,
+            (location["X"], location["Y"], location["Z"]),
+            yaw,
+            vehicle_bounds_for(asset_path, vehicle_type),
+            roads=roads,
+            ground_z=terrain_z_cm,
+        )
+    except Exception:  # noqa: BLE001 — fall back to spawning at the player
+        logger.exception("/spawn road snap failed; spawning at the player")
+        return None
+
+
+def _spawn_transform(ctx: CommandContext, placement, *, drop_z: float = 0.0):
+    """Location/rotation for a spawn: the road placement, else the caller's own."""
+    if placement is not None:
+        return (
+            {"X": placement.x, "Y": placement.y, "Z": placement.z},
+            {"Roll": 0.0, "Pitch": 0.0, "Yaw": placement.yaw},
+        )
+    location = dict((ctx.player_info or {}).get("Location") or {})
+    location["Z"] -= drop_z
+    return location, {}
+
+
 @registry.register(
     "/spawn", description=gettext_lazy("Spawn a vehicle"), category="Admin"
 )
@@ -407,24 +463,40 @@ async def cmd_spawn(ctx: CommandContext, vehicle_label: Optional[str] = None):
 
     if not vehicle_label:
         await ctx.reply(_("<Title>Spawn Vehicle</>\n\n") + "\n".join(VehicleKey.labels))
-    elif vehicle_label.isdigit():
+        return
+
+    if vehicle_label.isdigit():
         vehicle = await CharacterVehicle.objects.aget(pk=int(vehicle_label))
-        loc = ctx.player_info["Location"]
-        loc["Z"] -= 5
+        asset_path = vehicle.config.get("AssetPath", "")
+        placement = await _road_snap_placement(
+            ctx, asset_path, vehicle_type_for(asset_path.rsplit("/", 1)[-1])
+        )
+        location, rotation = _spawn_transform(ctx, placement, drop_z=5)
         await spawn_registered_vehicle(
             ctx.http_client_mod,
             vehicle,
-            loc,
+            location,
+            rotation=rotation,
             driver_guid=ctx.character.guid,
             tags=["spawned_vehicles"],
+            placement="explicit" if placement is not None else None,
         )
-    else:
-        await spawn_vehicle(
-            ctx.http_client_mod,
-            vehicle_label,
-            ctx.player_info["Location"],
-            driver_guid=ctx.character.guid,
-        )
+        return
+
+    vehicle_key = VehicleKeyByLabel.get(vehicle_label) or ""
+    asset_path = (VEHICLE_DATA.get(vehicle_key) or {}).get("asset_path") or vehicle_label
+    placement = await _road_snap_placement(
+        ctx, asset_path, vehicle_type_for(asset_path.rsplit("/", 1)[-1])
+    )
+    location, rotation = _spawn_transform(ctx, placement)
+    await spawn_vehicle(
+        ctx.http_client_mod,
+        vehicle_label,
+        location,
+        rotation=rotation,
+        driver_guid=ctx.character.guid,
+        placement="explicit" if placement is not None else None,
+    )
 
 
 @registry.register(

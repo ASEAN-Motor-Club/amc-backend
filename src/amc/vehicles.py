@@ -349,6 +349,7 @@ async def spawn_registered_vehicle(
     driver_guid=None,
     for_sale=None,
     extra_data={},
+    placement=None,
 ):
     if not location:
         if vehicle.location:
@@ -393,6 +394,7 @@ async def spawn_registered_vehicle(
                 extra_data=extra_data,
                 driver_guid=driver_guid,
                 tag=tag,
+                placement=placement,
             )
             break
         except Exception as e:
