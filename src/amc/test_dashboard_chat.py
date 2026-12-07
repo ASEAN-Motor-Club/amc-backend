@@ -292,9 +292,9 @@ class DashboardChatTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         messages = resp.json()["messages"]
         self.assertEqual(len(messages), 50)
-        self.assertEqual(len(seen_batches), 2)
-        # First chunk covers the newest 25 (#26..#50).
-        self.assertEqual(seen_batches[0], list(reversed(texts[25:])))
+        self.assertEqual(len(seen_batches), 4)
+        # First chunk covers the newest 15 (#36..#50).
+        self.assertEqual(seen_batches[0], list(reversed(texts[35:])))
         for orig, item in zip(texts, messages):
             self.assertEqual(item["text"], orig)
             self.assertEqual(item["translated_text"], f"en:{orig}")
@@ -421,3 +421,53 @@ class DashboardChatTests(TestCase):
         id_payload = json.loads(id_chunks[0][len("data: ") :].strip())
         self.assertEqual(id_payload["translated_text"], "Halo dunia")
         id_mock.assert_awaited_once_with(["Hello world"], "id")
+
+    def test_chat_history_cached_only_skips_llm_and_reports_pending(self):
+        async def run():
+            player, char = await self._seed()
+            token = signed_token(player, member=True)
+            await PlayerChatLog.objects.acreate(
+                timestamp=timezone.now() + timedelta(seconds=1),
+                character=char,
+                text="Sudah diterjemahkan",
+                category=0,
+            )
+            await PlayerChatLog.objects.acreate(
+                timestamp=timezone.now() + timedelta(seconds=2),
+                character=char,
+                text="Belum diterjemahkan",
+                category=0,
+            )
+            self._hashes.update(
+                [_hash("Sudah diterjemahkan"), _hash("Belum diterjemahkan")]
+            )
+            await ChatTranslation.objects.acreate(
+                source_hash=_hash("Sudah diterjemahkan"),
+                source_language="id",
+                language="en",
+                text="Already translated",
+                model="test-model",
+            )
+            with patch(
+                "amc.chat_translation._call_llm", new=AsyncMock()
+            ) as llm:
+                response = await self._get_async(
+                    "/chat?limit=50&target=en&cached_only=true", token
+                )
+            llm.assert_not_awaited()
+            self.assertEqual(response.status_code, 200)
+            body = response.json()
+            self.assertEqual(body["target_language"], "en")
+            self.assertTrue(body["has_pending_translations"])
+            by_text = {msg["text"]: msg for msg in body["messages"]}
+            self.assertEqual(
+                by_text["Sudah diterjemahkan"]["translated_text"], "Already translated"
+            )
+            self.assertIsNone(by_text["Belum diterjemahkan"]["translated_text"])
+
+            off_resp = await self._get_async(
+                "/chat?limit=50&target=off&cached_only=true", token
+            )
+            self.assertFalse(off_resp.json()["has_pending_translations"])
+
+        asyncio.run(run())

@@ -96,7 +96,7 @@ _TARGET_ALIASES: dict[str, str] = {
     "korean": "ko",
 }
 
-_MAX_BATCH = 25
+_MAX_BATCH = 15
 _TIMEOUT_S = 15
 
 # Hard ceiling on LLM translation calls per UTC day, counted from the cache
@@ -276,12 +276,15 @@ async def _load_cached(hashes: list[str], target: str) -> dict[str, Translation]
     return cached
 
 
-async def translate_texts(texts: list[str], target: str) -> dict[str, Translation]:
+async def translate_texts(
+    texts: list[str], target: str, *, cached_only: bool = False
+) -> dict[str, Translation]:
     """Translate ``texts`` into ``target``; keyed by the original text.
 
     Only non-empty, unseen texts trigger an LLM call. The returned mapping may
     omit entries (LLM unavailable/failed); callers render the original then.
     When ``target`` is ``"off"``, no lookup or LLM call is performed.
+    When ``cached_only`` is ``True``, only already-cached translations are returned.
     """
     if not target or target == "off":
         return {}
@@ -294,6 +297,8 @@ async def translate_texts(texts: list[str], target: str) -> dict[str, Translatio
     result: dict[str, Translation] = {
         by_hash[h]: tr for h, tr in cached.items() if h in by_hash
     }
+    if cached_only:
+        return result
 
     missing = [text for text in unique if hashes[text] not in cached]
     if missing:

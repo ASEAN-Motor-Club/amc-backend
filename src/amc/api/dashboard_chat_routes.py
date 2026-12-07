@@ -95,6 +95,7 @@ class ChatMessageOut(Schema):
 class ChatHistoryResponse(Schema):
     messages: list[ChatMessageOut]
     target_language: str
+    has_pending_translations: bool = False
 
 
 class ErrorResponse(Schema):
@@ -359,6 +360,7 @@ async def chat_history(
     request,
     limit: int = Query(DEFAULT_HISTORY, ge=1, le=MAX_HISTORY),
     target: str | None = Query(None),
+    cached_only: bool = Query(False),
 ):
     user, error = await _require_member(request)
     if error:
@@ -381,7 +383,14 @@ async def chat_history(
     translations = (
         {}
         if effective_target == "off"
-        else await translate_texts([row.text for row in rows], effective_target)
+        else await translate_texts(
+            [row.text for row in rows], effective_target, cached_only=cached_only
+        )
+    )
+    has_pending = bool(
+        cached_only
+        and effective_target != "off"
+        and any(row.text.strip() and row.text.strip() not in translations for row in rows)
     )
     messages = [
         {
@@ -393,7 +402,11 @@ async def chat_history(
         }
         for row in rows
     ]
-    return {"messages": messages, "target_language": effective_target}
+    return {
+        "messages": messages,
+        "target_language": effective_target,
+        "has_pending_translations": has_pending,
+    }
 
 
 @dashboard_chat_router.get(

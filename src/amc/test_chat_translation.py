@@ -129,10 +129,12 @@ async def test_translate_texts_processes_50_uncached_messages_newest_first():
         with patch("amc.chat_translation._call_llm", side_effect=fake_llm):
             result = await translate_texts(messages, "en")
 
-        assert len(calls) == 2
-        # Chunks are newest-first (25 items each), so newest 25 are in chunk 0.
-        assert calls[0] == list(reversed(messages[25:]))
-        assert calls[1] == list(reversed(messages[:25]))
+        assert len(calls) == 4
+        # Chunks are newest-first (15 items each), so newest 15 are in chunk 0.
+        assert calls[0] == list(reversed(messages[35:]))
+        assert calls[1] == list(reversed(messages[20:35]))
+        assert calls[2] == list(reversed(messages[5:20]))
+        assert calls[3] == list(reversed(messages[:5]))
         assert len(result) == 50
         for msg in messages:
             assert result[msg].text == f"tr:{msg}"
@@ -171,3 +173,26 @@ async def test_translate_texts_prioritizes_newest_when_budget_remaining_is_small
     finally:
         await ChatTranslation.objects.filter(source_hash__in=hashes).adelete()
         reset_translation_budget_cache()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_translate_texts_cached_only_skips_llm_and_returns_cached():
+    hashes = [_hash("Sudah ada"), _hash("Belum ada")]
+    await ChatTranslation.objects.acreate(
+        source_hash=hashes[0],
+        source_language="id",
+        language="en",
+        text="Already cached",
+        model="test-model",
+    )
+    try:
+        with patch("amc.chat_translation._call_llm", new=AsyncMock()) as llm:
+            result = await translate_texts(
+                ["Sudah ada", "Belum ada"], "en", cached_only=True
+            )
+        llm.assert_not_awaited()
+        assert list(result.keys()) == ["Sudah ada"]
+        assert result["Sudah ada"].text == "Already cached"
+    finally:
+        await ChatTranslation.objects.filter(source_hash__in=hashes).adelete()
