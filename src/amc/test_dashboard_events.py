@@ -416,6 +416,19 @@ async def test_list_events_partitions_live_upcoming_past_and_championships():
                 # Championships present
                 champ_ids = [c["id"] for c in data_alpha["championships"]]
                 assert champ.id in champ_ids
+
+                # live_only=true skips upcoming, scheduled, past, and championships
+                resp_live_only = await cast(
+                    Any, client.get("/events?live_only=true", headers=headers)
+                )
+                assert resp_live_only.status_code == 200
+                data_live_only = resp_live_only.json()
+                assert live_event.id in {item["id"] for item in data_live_only["live"]}
+                assert data_live_only["upcoming"] == []
+                assert data_live_only["active_scheduled"] == []
+                assert data_live_only["past_scheduled"] == []
+                assert data_live_only["past"] == []
+                assert data_live_only["championships"] == []
     finally:
         await tracker.cleanup()
 
