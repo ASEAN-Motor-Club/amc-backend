@@ -84,6 +84,14 @@ class FakeRadioApp:
                     "like_count": 3,
                 },
                 "listeners": 12,
+                "queued_songs": [
+                    {
+                        "position": 1,
+                        "song_title": "Gas Gas Gas",
+                        "song_url": "https://youtu.be/gas",
+                        "requester_name": "Bravo",
+                    }
+                ],
                 "recent_requests": [
                     {
                         "id": 1,
@@ -246,6 +254,14 @@ async def test_get_radio_live_cached_and_degraded_fallback():
             assert data1["listeners"] == 12
             assert data1["now_playing"]["song_title"] == "Deja Vu"
             assert data1["now_playing"]["like_count"] == 3
+            assert data1["queued_songs"] == [
+                {
+                    "position": 1,
+                    "song_title": "Gas Gas Gas",
+                    "song_url": "https://youtu.be/gas",
+                    "requester_name": "Bravo",
+                }
+            ]
             assert len(data1["recent_requests"]) == 1
             assert len(data1["top_liked"]) == 1
             assert r2.status_code == 200
@@ -264,6 +280,7 @@ async def test_get_radio_live_cached_and_degraded_fallback():
         assert deg_data["online"] is False
         assert deg_data["now_playing"] is None
         assert deg_data["listeners"] == 0
+        assert deg_data["queued_songs"] == []
         assert any(
             row["song_title"] == "Fallback Eurobeat Track"
             and row["requester_name"] == "Alpha"
