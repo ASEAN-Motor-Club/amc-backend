@@ -146,17 +146,24 @@ class Command(BaseCommand):
                 if len(player_ids) > 1:
                     # Several accounts carry a character with this name — the
                     # restocker was definitely online when the line was
-                    # written, so narrow to the session that covers it.
-                    online = [
-                        c
-                        for c in characters
-                        if await PlayerStatusLog.objects.filter(
-                            character=c, timespan__contains=log.timestamp
-                        ).aexists()
-                    ]
-                    if len({c.player_id for c in online}) == 1:
-                        characters = online
-                        player_ids = {online[0].player_id}
+                    # written, so narrow to the session that covers it.  A
+                    # session with no end is a stale unclosed row, not proof
+                    # of presence: skip if any candidate has a BOUNDED session.
+                    bounded: list = []
+                    open_ended: list = []
+                    async for row in PlayerStatusLog.objects.filter(
+                        character__in=characters, timespan__contains=log.timestamp
+                    ).select_related("character"):
+                        if row.timespan.upper_inf:
+                            open_ended.append(row.character)
+                        else:
+                            bounded.append(row.character)
+                    if len({c.player_id for c in bounded}) == 1:
+                        characters = bounded
+                        player_ids = {bounded[0].player_id}
+                    elif not bounded and len({c.player_id for c in open_ended}) == 1:
+                        characters = open_ended
+                        player_ids = {open_ended[0].player_id}
                 if len(player_ids) > 1:
                     ambiguous.append((log.timestamp, display_name, depot_name))
                     continue
