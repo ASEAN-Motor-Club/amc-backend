@@ -39,9 +39,10 @@ ZERO_PAYMENT = (0, 0, 0, 0)
 def subsidy_for_storage(storage_level):
     """Subsidy for a handover into a depot sitting at ``storage_level`` (0.0–1.0).
 
-    Linear: 0.0 -> full ``DEPOT_RESTOCK_SUBSIDY_AMOUNT``, 1.0 -> 0, so 0.5 -> half.
-    An unknown level falls back to the flat standard subsidy rather than paying
-    nothing — a missing field must not silently stop the subsidy.
+    Linear: 0.0 -> full ``DEPOT_RESTOCK_SUBSIDY_AMOUNT``, 0.5 -> half, falling to
+    ``DEPOT_RESTOCK_SUBSIDY_MINIMUM`` at a full depot so a top-up still pays for
+    the trip. An unknown level falls back to the flat standard subsidy rather
+    than paying nothing — a missing field must not silently stop the subsidy.
     """
     full = config.DEPOT_RESTOCK_SUBSIDY_AMOUNT
     if storage_level is None:
@@ -53,7 +54,7 @@ def subsidy_for_storage(storage_level):
     if math.isnan(level):
         return full
     level = min(1.0, max(0.0, level))
-    return int(round(full * (1.0 - level)))
+    return max(config.DEPOT_RESTOCK_SUBSIDY_MINIMUM, int(round(full * (1.0 - level))))
 
 
 @register("DepotResupply")

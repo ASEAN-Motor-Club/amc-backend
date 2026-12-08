@@ -3,11 +3,12 @@
 from asgiref.sync import async_to_sync
 
 import amc.handlers.depot_resupply  # noqa: F401  (registers the handler)
-from amc.config import DEPOT_RESTOCK_SUBSIDY_AMOUNT
+from amc.config import DEPOT_RESTOCK_SUBSIDY_AMOUNT, DEPOT_RESTOCK_SUBSIDY_MINIMUM
 from amc.handlers import dispatch
 from amc.handlers.depot_resupply import subsidy_for_storage
 
 FULL = DEPOT_RESTOCK_SUBSIDY_AMOUNT
+FLOOR = DEPOT_RESTOCK_SUBSIDY_MINIMUM
 
 
 def _event(**overrides):
@@ -49,19 +50,27 @@ def test_half_full_depot_pays_half():
     assert subsidy_for_storage(0.5) == FULL // 2
 
 
-def test_full_depot_pays_nothing():
-    assert subsidy_for_storage(1.0) == 0
+def test_full_depot_pays_the_floor_not_nothing():
+    """A top-up into an already-full depot still pays for the trip."""
+    assert subsidy_for_storage(1.0) == FLOOR
 
 
-def test_ramp_is_linear():
+def test_ramp_is_linear_above_the_floor():
     assert subsidy_for_storage(0.25) == FULL * 3 // 4
+    assert subsidy_for_storage(0.5) == FULL // 2
     assert subsidy_for_storage(0.75) == FULL // 4
-    assert subsidy_for_storage(0.9) == int(round(FULL * 0.1))
+
+
+def test_low_ramp_flattens_to_the_floor():
+    """Below 75% the ramp wins; above it the floor holds the line."""
+    assert subsidy_for_storage(0.8) == FLOOR
+    assert subsidy_for_storage(0.88) == FLOOR
+    assert subsidy_for_storage(0.95) == FLOOR
 
 
 def test_out_of_range_levels_are_clamped():
     assert subsidy_for_storage(-0.4) == FULL
-    assert subsidy_for_storage(1.6) == 0
+    assert subsidy_for_storage(1.6) == FLOOR
 
 
 def test_unknown_level_falls_back_to_flat_standard():
@@ -88,8 +97,13 @@ def test_half_full_depot_handover_pays_half():
     assert result == (0, subsidy_for_storage(0.35), 0, 0)
 
 
-def test_full_depot_handover_pays_nothing():
-    assert _dispatch(_event(StorageLevel=1.0), character=_CharacterStub()) == (0, 0, 0, 0)
+def test_full_depot_handover_pays_the_floor():
+    assert _dispatch(_event(StorageLevel=1.0), character=_CharacterStub()) == (0, FLOOR, 0, 0)
+
+
+def test_operator_drop_two_pallets_at_88pct_pays_the_floor():
+    """Live case: 2 pallets into DOT Headquarters at 0.87892."""
+    assert _dispatch(_event(StorageLevel=0.87891727685928, Pallets=2), character=_CharacterStub()) == (0, FLOOR, 0, 0)
 
 
 def test_several_pallets_in_one_drop_still_pays_once():
