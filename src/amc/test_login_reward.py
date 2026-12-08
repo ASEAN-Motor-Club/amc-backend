@@ -65,13 +65,13 @@ def _neutral_activity():
 
 def test_reward_amount_ramp():
     assert reward_amount_for_streak(0) == 0
-    assert reward_amount_for_streak(1) == BASE_REWARD == 50_000
-    assert reward_amount_for_streak(2) == 58_333
-    assert reward_amount_for_streak(3) == 66_666
-    assert reward_amount_for_streak(4) == 75_000
-    assert reward_amount_for_streak(5) == 83_333
-    assert reward_amount_for_streak(6) == 91_666
-    assert reward_amount_for_streak(7) == MAX_REWARD == 100_000
+    assert reward_amount_for_streak(1) == BASE_REWARD == 10_000
+    assert reward_amount_for_streak(2) == 11_666
+    assert reward_amount_for_streak(3) == 13_333
+    assert reward_amount_for_streak(4) == 15_000
+    assert reward_amount_for_streak(5) == 16_666
+    assert reward_amount_for_streak(6) == 18_333
+    assert reward_amount_for_streak(7) == MAX_REWARD == 20_000
     # Capped past the 7-day mark.
     assert reward_amount_for_streak(30) == MAX_REWARD
 
@@ -152,9 +152,9 @@ async def test_first_claim_pays_base_and_sets_day_one():
             )
 
         assert reward is not None
-        assert (reward.streak, reward.amount) == (1, 50_000)
+        assert (reward.streak, reward.amount) == (1, 10_000)
         transfer.assert_awaited_once()
-        assert transfer.await_args.args[1] == 50_000
+        assert transfer.await_args.args[1] == 10_000
         assert transfer.await_args.args[2] == "Daily Login Reward"
 
         stored = await Player.objects.aget(unique_id=910001)
@@ -210,8 +210,8 @@ async def test_login_reward_scales_with_activity():
             )
 
         assert reward is not None
-        assert (reward.streak, reward.amount) == (1, 25_000)
-        assert transfer.await_args.args[1] == 25_000
+        assert (reward.streak, reward.amount) == (1, 5_000)
+        assert transfer.await_args.args[1] == 5_000
     finally:
         await _cleanup_players(910010)
 
@@ -259,8 +259,8 @@ async def test_consecutive_day_increments_payout():
             )
 
         assert reward is not None
-        assert (reward.streak, reward.amount) == (2, 58_333)
-        assert transfer.await_args.args[1] == 58_333
+        assert (reward.streak, reward.amount) == (2, 11_666)
+        assert transfer.await_args.args[1] == 11_666
     finally:
         await _cleanup_players(910003)
 
@@ -282,7 +282,7 @@ async def test_missed_day_resets_streak():
             )
 
         assert reward is not None
-        assert (reward.streak, reward.amount) == (1, 50_000)
+        assert (reward.streak, reward.amount) == (1, 10_000)
         stored = await Player.objects.aget(unique_id=910004)
         assert stored.login_streak == 1
     finally:
@@ -385,8 +385,8 @@ async def test_streak_follows_account_across_characters():
                 first, player, MagicMockSession(), today=DAY_ONE + timedelta(days=1)
             )
 
-        assert (day_one.streak, day_one.amount) == (1, 50_000)
-        assert (day_two.streak, day_two.amount) == (2, 58_333)
+        assert (day_one.streak, day_one.amount) == (1, 10_000)
+        assert (day_two.streak, day_two.amount) == (2, 11_666)
         assert retry is None
         assert transfer.await_count == 2
         stored = await Player.objects.aget(unique_id=910007)
