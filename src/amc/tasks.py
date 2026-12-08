@@ -2,7 +2,7 @@ import asyncio
 import random
 from django.utils import timezone
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, F, OuterRef
+from django.db.models import Exists, F, OuterRef, Q
 from django.contrib.gis.geos import Point
 from django.core.cache import cache
 from django.conf import settings
@@ -82,7 +82,7 @@ from amc.mod_detection import (
     detect_incompatible_parts,
     POLICE_DUTY_WHITELIST,
 )
-from amc.player_tags import refresh_player_name, name_has_mod_tag
+from amc.player_tags import refresh_player_name, name_has_mod_tag, strip_all_tags
 from amc.webhook import on_player_profit
 from amc.enums import VehicleKeyByLabel, VEHICLE_DATA
 from amc.vehicles import spawn_registered_vehicle
@@ -1137,6 +1137,25 @@ async def spawn_pinned_announcement(http_client_mod):
     )
 
 
+def _resolve_restock_player(player_name: str, players) -> str | None:
+    """Match a restock chat name against the live player roster.
+
+    The restock line prints the character's DISPLAY name, which carries the
+    compact tag prefix built by ``amc.player_tags.build_display_name``
+    (``[G37L17] yuyou`` = gov level 37 + login streak 17, ``[M]`` = modded
+    parts, ``[X]``/``[R]``/``[P1]``/``[*****]`` …), while the roster reports
+    the bare account name. Comparing them verbatim raises "Player not found"
+    and silently drops the event — and its subsidy — for every tagged player.
+
+    Returns the roster's player id, or None when nothing matches.
+    """
+    clean_name = strip_all_tags(player_name).strip()
+    for p_id, p_data in players:
+        if strip_all_tags(p_data.get("name", "")).strip() == clean_name:
+            return p_id
+    return None
+
+
 async def process_log_event(
     event: LogEvent, http_client=None, http_client_mod=None, ctx={}, hostname=""
 ):
@@ -1563,19 +1582,24 @@ async def process_log_event(
 
         case PlayerRestockedDepotLogEvent(timestamp, player_name, depot_name):
             # TODO: skip if no client
+            # The chat line carries the character's tagged display name; the
+            # roster carries the bare account name. Normalise both sides or
+            # every restock from a tagged player is dropped (see
+            # _resolve_restock_player).
+            clean_name = strip_all_tags(player_name).strip()
             player_id = None
             if http_client:
                 players = await get_players(http_client)
-                for p_id, p_data in players:
-                    if player_name == p_data["name"]:
-                        player_id = p_id
-                        break
+                player_id = _resolve_restock_player(player_name, players)
             if player_id is None:
                 raise Exception("Player not found")
 
             character = (
                 await Character.objects.select_related("player")
-                .filter(name=player_name, player__unique_id=int(player_id))
+                .filter(
+                    Q(name=clean_name) | Q(name=player_name),
+                    player__unique_id=int(player_id),
+                )
                 .alatest("status_logs__timespan__startswith")
             )
             await PlayerRestockDepotLog.objects.acreate(
@@ -1595,7 +1619,7 @@ async def process_log_event(
             ):
                 forward_message = (
                     settings.DISCORD_GAME_CHAT_CHANNEL_ID,
-                    f"**📦 Player Restocked Depot:** {player_name} (Depot: {depot_name})",
+                    f"**📦 Player Restocked Depot:** {clean_name} (Depot: {depot_name})",
                 )
 
         case PlayerCreatedCompanyLogEvent(timestamp, player_name, company_name):
