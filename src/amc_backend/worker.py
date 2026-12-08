@@ -194,6 +194,26 @@ async def monitor_event_locations(ctx):
     })
 
 
+def _heist_enabled() -> bool:
+    import os
+
+    return os.environ.get("HEIST_ENABLED", "").lower() in ("1", "true", "yes")
+
+
+async def heist_hint_tick(ctx):
+    """Nudge players who come near the bank that a heist exists there.
+
+    Once per character per process — the point is teaching the command, not
+    advertising.  ``get_players`` is cached, so a 15 s tick costs nothing.
+    """
+    from amc.commands.heist import proximity_hint
+    from amc.mod_server import get_players
+
+    players = await get_players(ctx["http_client_mod"])
+    if players:
+        await proximity_hint(players, ctx["http_client_mod"])
+
+
 async def monitor_events_main(ctx):
     await monitor_events(ctx, ctx["http_client_mod"])
 
@@ -258,6 +278,12 @@ class WorkerSettings:
         cron(suspect_tag_refresh_tick, second=set(range(0, 60, 30))),
         # pyrefly: ignore [bad-argument-type]
         cron(police_suspect_locations_tick, second=set(range(5, 60, 5))),
+        # Bank-heist proximity nudge — staging only (HEIST_ENABLED).
+        *(  # pyrefly: ignore [bad-argument-type]
+            [cron(heist_hint_tick, second=set(range(0, 60, 15)))]
+            if _heist_enabled()
+            else []
+        ),
         # pyrefly: ignore [bad-argument-type]
         # Delivery telemetry — pricing context snapshot for cargo rows
         # pyrefly: ignore [bad-argument-type]
