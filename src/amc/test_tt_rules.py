@@ -61,8 +61,10 @@ def test_vanilla_tires_pass():
         assert evaluate_tt_parts(_parts(extra=[{"Slot": 19, "Key": "201"}]), _cls(480)) == []
 
 
-def test_default_vehicle_types_are_small_pickup():
-    assert _cls(140).allowed_vehicle_types == ["Small", "Pickup"]
+def test_default_vehicle_types_are_unrestricted():
+    """No restriction by default (Yuuka 2026-12-08): modded vehicles carry no
+    gamedata vehicle_type, so a default whitelist DQ'd them at the start."""
+    assert _cls(140).allowed_vehicle_types == []
 
 
 def test_buffer_constant_is_five():
