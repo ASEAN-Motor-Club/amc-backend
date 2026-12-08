@@ -1,8 +1,10 @@
-from unittest import skip
+import asyncio
 from datetime import datetime, timedelta
+from unittest.mock import AsyncMock, patch
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from django.conf import settings
+from amc import config
 from amc.server_logs import (
     parse_log_line,
     PlayerChatMessageLogEvent,
@@ -601,7 +603,6 @@ class ProcessLogEventTestCase(TestCase):
             ).aexists()
         )
 
-    @skip("Requires game api")
     async def test_player_restocked_depot(self):
         event = PlayerRestockedDepotLogEvent(
             timestamp=self.server_log.timestamp,
@@ -612,6 +613,53 @@ class ProcessLogEventTestCase(TestCase):
         self.assertTrue(
             await PlayerRestockDepotLog.objects.filter(
                 character=self.character,
+                depot_name=event.depot_name,
+            ).aexists()
+        )
+
+    async def test_player_restocked_depot_tagged_display_name(self):
+        """The chat line carries the tagged DISPLAY name ("[G37L17] yuyou").
+
+        Matching that raw string against Character.name missed every tagged
+        player, the handler raised and the restock — plus its subsidy — was
+        silently dropped.
+        """
+        event = PlayerRestockedDepotLogEvent(
+            timestamp=self.server_log.timestamp,
+            player_name="[G37L17] test",
+            depot_name="depot Depot",
+        )
+        with patch(
+            "amc.tasks.on_player_profit", new_callable=AsyncMock
+        ) as mock_profit:
+            await process_log_event(
+                event,
+                ctx={"startup_time": self.server_log.timestamp - timedelta(minutes=1)},
+            )
+            await asyncio.sleep(0)
+
+        self.assertTrue(
+            await PlayerRestockDepotLog.objects.filter(
+                character=self.character,
+                depot_name=event.depot_name,
+            ).aexists()
+        )
+        mock_profit.assert_awaited_once()
+        args = mock_profit.await_args.args
+        self.assertEqual(args[0], self.character)
+        self.assertEqual(args[1], config.DEPOT_RESTOCK_SUBSIDY_AMOUNT)
+
+    async def test_player_restocked_depot_unknown_player_does_not_raise(self):
+        """An unmatched name must not fail the ingestion job (which leaves the
+        ServerLog row unprocessed and retries forever)."""
+        event = PlayerRestockedDepotLogEvent(
+            timestamp=self.server_log.timestamp,
+            player_name="[M] nobody",
+            depot_name="depot Depot",
+        )
+        await process_log_event(event)
+        self.assertFalse(
+            await PlayerRestockDepotLog.objects.filter(
                 depot_name=event.depot_name,
             ).aexists()
         )
