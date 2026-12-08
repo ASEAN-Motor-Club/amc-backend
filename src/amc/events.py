@@ -1052,12 +1052,15 @@ def _underground_description(tt_class, checkpoints: int, allowed: list[str]) -> 
     the daily rotation tick — description IS what /events shows)."""
     from amc.config import BLOOD_MONEY_PER_CHECKPOINT
 
-    allowed = allowed or ["Small", "Pickup"]
+    allowed = allowed or []
     first = checkpoints * BLOOD_MONEY_PER_CHECKPOINT
     flat = underground_blood_money(checkpoints, 5)
+    allowed_text = (
+        f"{' & '.join(allowed)} vehicles only" if allowed else "any vehicle type"
+    )
     lines = [
         f"Underground street race — {tt_class.name}: max {tt_class.max_hp} HP, "
-        f"vanilla tires only, {' & '.join(allowed)} vehicles only."
+        f"vanilla tires only, {allowed_text}."
     ]
     if BLOOD_MONEY_PER_CHECKPOINT > 0:
         lines.append(
@@ -1328,9 +1331,10 @@ async def post_random_events(ctx):
 
     # 4) Class-specific requirements text (Yuuka: description IS what
     #    /events shows). Window state, rewritten every tick. Per-event
-    #    vehicle-type override (PR #337): empty = inherit the class list.
+    #    vehicle-type override (PR #337): empty = inherit the class list,
+    #    and an empty result means NO vehicle-type restriction at all.
     override = list(picked.allowed_vehicle_types or [])
-    allowed = override or tt_class.allowed_vehicle_types or ["Small", "Pickup"]
+    allowed = override or tt_class.allowed_vehicle_types or []
     description = _underground_description(
         tt_class, len((picked.race_setup.config.get("Route", {}).get("Waypoints")) or []), allowed
     )

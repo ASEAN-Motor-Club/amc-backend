@@ -1175,7 +1175,13 @@ class ScheduledEventManager(models.Manager.from_queryset(ScheduledEventQuerySet)
 
 
 def _default_underground_vehicle_types() -> list[str]:
-    return ["Small", "Pickup"]
+    """Empty = no vehicle-type restriction (Yuuka 2026-12-08).
+
+    Modded vehicles carry no ``vehicle_type`` in their data table, so a
+    default whitelist DQ'd them as unverifiable.  An empty list means every
+    vehicle type is allowed and skips the vehicle-type check entirely.
+    """
+    return []
 
 
 @final
@@ -1198,8 +1204,9 @@ class TTClass(models.Model):
             "Vehicle types allowed in races of this class. Values are gamedata "
             "vehicle_type strings (Small, Pickup, Truck, SemiTractor, "
             "SemiTrailer, Bus, SmallTrailer, Bike, Kart, HeavyMachinery, "
-            "Racecar, Motorhome). Fail-closed: an unmapped vehicle type is "
-            "always a violation."
+            "Racecar, Motorhome). Empty = no restriction (every vehicle type "
+            "allowed). When set, fail-closed: an unmapped vehicle type is a "
+            "violation."
         ),
     )
 
@@ -1283,9 +1290,9 @@ class ScheduledEvent(models.Model):
         blank=True,
         default=_default_underground_vehicle_types,
         help_text=(
-            "Allowed vehicle types (Yuuka 2026-10-04: default Small + "
-            "Pickup for ALL new SEs); empty = inherit the pinned HP "
-            "class's list"
+            "Allowed vehicle types. Empty = no restriction (every vehicle "
+            "type allowed, including modded vehicles with no vehicle_type); "
+            "otherwise this list overrides the pinned HP class's list."
         ),
     )
     is_rotation_instance = models.BooleanField(
