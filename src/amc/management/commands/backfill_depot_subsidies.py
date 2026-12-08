@@ -29,7 +29,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from amc import config
-from amc.models import Character, PlayerRestockDepotLog, ServerLog
+from amc.models import Character, PlayerRestockDepotLog, PlayerStatusLog, ServerLog
 from amc.player_tags import strip_all_tags
 from amc.webhook import on_player_profit
 
@@ -143,6 +143,20 @@ class Command(BaseCommand):
                 if not characters:
                     unresolved.append((log.timestamp, display_name, depot_name))
                     continue
+                if len(player_ids) > 1:
+                    # Several accounts carry a character with this name — the
+                    # restocker was definitely online when the line was
+                    # written, so narrow to the session that covers it.
+                    online = [
+                        c
+                        for c in characters
+                        if await PlayerStatusLog.objects.filter(
+                            character=c, timespan__contains=log.timestamp
+                        ).aexists()
+                    ]
+                    if len({c.player_id for c in online}) == 1:
+                        characters = online
+                        player_ids = {online[0].player_id}
                 if len(player_ids) > 1:
                     ambiguous.append((log.timestamp, display_name, depot_name))
                     continue
