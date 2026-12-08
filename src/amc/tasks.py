@@ -82,7 +82,7 @@ from amc.mod_detection import (
     detect_incompatible_parts,
     POLICE_DUTY_WHITELIST,
 )
-from amc.player_tags import refresh_player_name, name_has_mod_tag
+from amc.player_tags import refresh_player_name, name_has_mod_tag, strip_all_tags
 from amc.webhook import on_player_profit
 from amc.enums import VehicleKeyByLabel, VEHICLE_DATA
 from amc.vehicles import spawn_registered_vehicle
@@ -1562,22 +1562,52 @@ async def process_log_event(
                 pass
 
         case PlayerRestockedDepotLogEvent(timestamp, player_name, depot_name):
-            # TODO: skip if no client
+            # The chat line carries the player's DISPLAY name, which the game
+            # prefixes with the tag block ("[G37L17] yuyou") and may suffix
+            # with a guild abbreviation ("Meehoi[DOT]").  Character.name and
+            # the live player list only carry the BASE name, so matching the
+            # raw display name silently missed every tagged player and the
+            # restock subsidy was never paid.
+            base_name = strip_all_tags(player_name) or player_name
+            character = None
             player_id = None
             if http_client:
                 players = await get_players(http_client)
                 for p_id, p_data in players:
-                    if player_name == p_data["name"]:
+                    if strip_all_tags(p_data.get("name") or "") == base_name:
                         player_id = p_id
                         break
-            if player_id is None:
-                raise Exception("Player not found")
+            if player_id is not None:
+                character = (
+                    await Character.objects.with_last_login()
+                    .select_related("player")
+                    .filter(name=base_name, player__unique_id=int(player_id))
+                    .order_by(F("last_login").desc(nulls_last=True), "-id")
+                    .afirst()
+                )
+            if character is None:
+                # Mod API hiccup (or a rename in flight): resolve from the DB
+                # rather than dropping the restock and its subsidy.
+                character = (
+                    await Character.objects.with_last_login()
+                    .select_related("player")
+                    .filter(name=base_name)
+                    .order_by(F("last_login").desc(nulls_last=True), "-id")
+                    .afirst()
+                )
+            if character is None:
+                # Never raise here: an exception leaves the ServerLog row
+                # unprocessed and re-fails the ingestion job on every retry.
+                logger.warning(
+                    "Depot restock by unresolved player %r (base %r, depot %r) "
+                    "at %s — no character row, subsidy skipped",
+                    player_name,
+                    base_name,
+                    depot_name,
+                    timestamp,
+                )
+                return
 
-            character = (
-                await Character.objects.select_related("player")
-                .filter(name=player_name, player__unique_id=int(player_id))
-                .alatest("status_logs__timespan__startswith")
-            )
             await PlayerRestockDepotLog.objects.acreate(
                 timestamp=timestamp,
                 character=character,
