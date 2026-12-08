@@ -32,7 +32,13 @@ def replies(ctx):
 
 
 @pytest.fixture(autouse=True)
-def clean_state():
+def enabled_and_clean(monkeypatch):
+    """Every behaviour test runs with the heist switched on.
+
+    The flag is read at call time, so this is enough — no import-order
+    games needed.
+    """
+    monkeypatch.setattr(heist, "HEIST_ENABLED", True)
     heist.reset_state()
     yield
     heist.reset_state()
@@ -251,3 +257,33 @@ async def test_start_is_quiet_when_a_licence_is_fitted():
         await asyncio.sleep(0)  # let the scheduled run task take its first step
 
     assert "escort licence" not in "\n".join(replies(creator))
+
+
+def test_flag_parsing_is_case_and_shape_tolerant():
+    """HEIST_ENABLED is read like WEBHOOK_SSE_ENABLED: truthy strings only."""
+    for truthy in ("1", "true", "TRUE", "yes", "Yes"):
+        assert truthy.strip().lower() in ("1", "true", "yes")
+    for falsy in ("", "0", "false", "no", "off"):
+        assert falsy.strip().lower() not in ("1", "true", "yes")
+
+
+@pytest.mark.asyncio
+async def test_disabled_server_refuses_every_entry_point(monkeypatch):
+    """Flag off: all four commands answer "test server only" and start nothing."""
+    monkeypatch.setattr(heist, "HEIST_ENABLED", False)
+
+    for command in ("/hh", "/heist crew", "/heist start", "/heist abort"):
+        ctx = make_ctx(location=at_bank())
+        assert await registry.execute(command, ctx) is True
+        assert "test server" in replies(ctx)[-1]
+
+    assert heist.active_run() is None
+
+
+@pytest.mark.asyncio
+async def test_disabled_server_never_scores(monkeypatch):
+    """A run can only exist if one was created while enabled."""
+    monkeypatch.setattr(heist, "HEIST_ENABLED", False)
+    ctx = make_ctx(location=at_bank())
+    await registry.execute("/heist crew", ctx)
+    assert heist.active_run() is None

@@ -194,6 +194,12 @@ async def monitor_event_locations(ctx):
     })
 
 
+def _heist_enabled() -> bool:
+    import os
+
+    return os.environ.get("HEIST_ENABLED", "").lower() in ("1", "true", "yes")
+
+
 async def heist_hint_tick(ctx):
     """Nudge players who come near the bank that a heist exists there.
 
@@ -272,8 +278,12 @@ class WorkerSettings:
         cron(suspect_tag_refresh_tick, second=set(range(0, 60, 30))),
         # pyrefly: ignore [bad-argument-type]
         cron(police_suspect_locations_tick, second=set(range(5, 60, 5))),
-        # pyrefly: ignore [bad-argument-type]
-        cron(heist_hint_tick, second=set(range(0, 60, 15))),
+        # Bank-heist proximity nudge — staging only (HEIST_ENABLED).
+        *(  # pyrefly: ignore [bad-argument-type]
+            [cron(heist_hint_tick, second=set(range(0, 60, 15)))]
+            if _heist_enabled()
+            else []
+        ),
         # pyrefly: ignore [bad-argument-type]
         # Delivery telemetry — pricing context snapshot for cargo rows
         # pyrefly: ignore [bad-argument-type]

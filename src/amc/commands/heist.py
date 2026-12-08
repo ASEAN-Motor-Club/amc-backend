@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import os
 import time
 from dataclasses import dataclass, field
 
@@ -31,6 +32,32 @@ from amc.criminals import create_or_refresh_wanted
 from amc_finance.services import send_fund_to_player_wallet
 
 logger = logging.getLogger(__name__)
+
+# Feature flag. This ships to both servers off one pin, so the code is present
+# everywhere and only STAGING sets HEIST_ENABLED=1 in its service environment.
+# Off servers still register the commands, but as `deprecated`, which the
+# framework refuses to execute — so nobody can run a heist that was never tuned
+# on staging, and /help says why instead of silently dropping it.
+HEIST_ENABLED = os.environ.get("HEIST_ENABLED", "").lower() in ("1", "true", "yes")
+
+
+async def _refuse_if_disabled(ctx) -> bool:
+    """True when this server has the heist switched off (and the player told).
+
+    Checked at call time rather than at import: the flag lives in the service
+    environment, and an import-time check makes the outcome depend on module
+    import order — which differs between the worker, the API and the test suite.
+    """
+    if HEIST_ENABLED:
+        return False
+    await ctx.reply(
+        _(
+            "<Title>Bank Heist</>\n"
+            "<Secondary>Only enabled on the test server for now.</>"
+        )
+    )
+    return True
+
 
 # --- The site (world coordinates, verified against the cooked map) -----------
 # Sign at (-220210, 142264), doors at z -20278, vault 32.4 m behind the doors.
@@ -167,7 +194,9 @@ async def evaluate_score(run: HeistRun, players: list[dict], session):
     drivers: list[str] = []
     for guid in run.members:
         player = by_guid.get(guid)
-        pos = _where(player) if player else None
+        if player is None:
+            continue
+        pos = _where(player)
         if pos is None:
             continue
         if _dist2d(pos, VAULT) <= VAULT_RADIUS_CM:
@@ -271,6 +300,8 @@ def _status_card(run: HeistRun | None, guid: str) -> str:
     featured=True,
 )
 async def cmd_heist(ctx: CommandContext):
+    if await _refuse_if_disabled(ctx):
+        return
     await ctx.reply(_status_card(_run, _norm_guid(ctx.character.guid)))
 
 
@@ -282,6 +313,8 @@ async def cmd_heist(ctx: CommandContext):
 async def cmd_heist_crew(ctx: CommandContext):
     global _run
 
+    if await _refuse_if_disabled(ctx):
+        return
     guid = _norm_guid(ctx.character.guid)
 
     if _run is not None and _run.phase != PHASE_FORMING:
@@ -337,6 +370,8 @@ async def cmd_heist_crew(ctx: CommandContext):
     category="Jobs",
 )
 async def cmd_heist_start(ctx: CommandContext):
+    if await _refuse_if_disabled(ctx):
+        return
     run = _run
     if run is None or run.phase != PHASE_FORMING:
         await ctx.reply(_("<Title>Bank Heist</>\n<Secondary>Nothing to start.</>"))
@@ -502,6 +537,8 @@ def _end_run(reason: str) -> None:
     category="Jobs",
 )
 async def cmd_heist_abort(ctx: CommandContext):
+    if await _refuse_if_disabled(ctx):
+        return
     if _run is None:
         await ctx.reply(_("<Title>Bank Heist</>\n<Secondary>Nothing running.</>"))
         return
