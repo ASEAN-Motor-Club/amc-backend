@@ -11,9 +11,8 @@ FULL = DEPOT_RESTOCK_SUBSIDY_AMOUNT
 FLOOR = DEPOT_RESTOCK_SUBSIDY_MINIMUM
 
 
-def _event(**overrides):
-    event = {
-        "hook": "DepotResupply",
+def _payload(**overrides):
+    data = {
         "BuildingGuid": "820A45824DF0711EEF0101B224A3E6CA",
         "PlotGuid": "51448C00B0FB38C7B6C005C5034B135D",
         "DepotName": "DOT Headquarters",
@@ -25,7 +24,30 @@ def _event(**overrides):
         "PlayerId": "76561198039953945",
         "MatchedBy": "destination",
     }
-    event.update(overrides)
+    data.update(overrides)
+    return data
+
+
+def _event(**overrides):
+    """The frame the SSE consumer really hands to `dispatch`.
+
+    Production events are envelopes — fields live under ``data``. A fixture that
+    flattens the payload cannot catch a handler reading the wrong level, which is
+    exactly how the depot subsidy shipped paying nothing.
+    """
+    return {
+        "hook": "DepotResupply",
+        "timestamp": 1796810251,
+        "data": _payload(**overrides),
+        "_seq": 17900,
+        "_epoch": 1796636722,
+    }
+
+
+def _flat_event(**overrides):
+    """Bare payload, no envelope — still accepted for a direct call."""
+    event = _payload(**overrides)
+    event["hook"] = "DepotResupply"
     return event
 
 
@@ -84,21 +106,30 @@ def test_numeric_string_is_accepted():
     assert subsidy_for_storage("0.5") == FULL // 2
 
 
-# --- through dispatch ------------------------------------------------------
+# --- through dispatch, with the production envelope ------------------------
 
 
-def test_empty_depot_handover_pays_full():
-    result = _dispatch(_event(StorageLevel=0.0), character=_CharacterStub())
-    assert result == (0, FULL, 0, 0)
+def test_envelope_handover_pays_the_ramp():
+    """Regression: the handler must read `data`, not the envelope's top level.
 
-
-def test_half_full_depot_handover_pays_half():
-    result = _dispatch(_event(StorageLevel=0.35), character=_CharacterStub())
-    assert result == (0, subsidy_for_storage(0.35), 0, 0)
-
-
-def test_full_depot_handover_pays_the_floor():
+    Pre-fix this returned (0, 0, 0, 0) for every real event because
+    `event.get("Pallets")` is None one level above the payload.
+    """
+    assert _dispatch(_event(StorageLevel=0.0), character=_CharacterStub()) == (0, FULL, 0, 0)
+    assert _dispatch(_event(StorageLevel=0.5), character=_CharacterStub()) == (0, FULL // 2, 0, 0)
     assert _dispatch(_event(StorageLevel=1.0), character=_CharacterStub()) == (0, FLOOR, 0, 0)
+
+
+def test_live_ham_hq_handover_pays_the_slope():
+    """Live prod event: 1 pallet into Ham HQ at fill 0.4897858500480652."""
+    result = _dispatch(_event(StorageLevel=0.4897858500480652), character=_CharacterStub())
+    assert result == (0, 5102, 0, 0)
+
+
+def test_live_freyco_handover_pays_the_slope():
+    """Live prod event: 1 pallet into FreyCo Depot at fill 0.6176592707633972."""
+    result = _dispatch(_event(StorageLevel=0.6176592707633972), character=_CharacterStub())
+    assert result == (0, 3823, 0, 0)
 
 
 def test_operator_drop_two_pallets_at_88pct_pays_the_floor():
@@ -115,11 +146,28 @@ def test_several_pallets_in_one_drop_still_pays_once():
     assert result == (0, FULL, 0, 0)
 
 
-def test_no_pallets_pays_nothing():
+def test_envelope_missing_pallets_pays_nothing():
     assert _dispatch(_event(Pallets=0), character=_CharacterStub()) == (0, 0, 0, 0)
     assert _dispatch(_event(Pallets=None), character=_CharacterStub()) == (0, 0, 0, 0)
+
+
+def test_envelope_with_empty_data_pays_nothing():
+    """An envelope with no payload must not fall back to the envelope itself."""
+    assert _dispatch({"hook": "DepotResupply", "data": {}}, character=_CharacterStub()) == (0, 0, 0, 0)
 
 
 def test_unresolved_character_pays_nothing():
     """A delivery that cannot be attributed to a character must not pay."""
     assert _dispatch(_event(), character=None) == (0, 0, 0, 0)
+
+
+def test_flat_payload_is_still_accepted():
+    """A direct call without the envelope keeps working."""
+    assert _dispatch(_flat_event(StorageLevel=0.5), character=_CharacterStub()) == (0, FULL // 2, 0, 0)
+
+
+def test_unregistered_hook_pays_nothing():
+    """Guard on the registry itself: an unimported handler returns zero."""
+    event = _event()
+    event["hook"] = "NotARealHook"
+    assert _dispatch(event, character=_CharacterStub()) == (0, 0, 0, 0)

@@ -36,6 +36,19 @@ logger = logging.getLogger("amc.depot_resupply")
 ZERO_PAYMENT = (0, 0, 0, 0)
 
 
+def event_payload(event):
+    """The event's ``data`` frame.
+
+    Handlers are called with the whole SSE envelope
+    (``{"hook": ..., "timestamp": ..., "data": {...}}``), so fields live one
+    level down. A bare payload is accepted too so a direct call cannot silently
+    read every field as missing — that failure mode is invisible: the subsidy
+    just pays nothing.
+    """
+    data = event.get("data")
+    return data if isinstance(data, dict) else event
+
+
 def subsidy_for_storage(storage_level):
     """Subsidy for a handover into a depot sitting at ``storage_level`` (0.0–1.0).
 
@@ -60,14 +73,16 @@ def subsidy_for_storage(storage_level):
 @register("DepotResupply")
 async def handle_depot_resupply(event, player, character, ctx):
     """Pay the storage-scaled subsidy for one depot resupply drop."""
+    data = event_payload(event)
+
     if character is None:
         logger.info(
             "DepotResupply without a character (plot=%s) — subsidy skipped",
-            event.get("PlotGuid"),
+            data.get("PlotGuid"),
         )
         return ZERO_PAYMENT
 
-    pallets = event.get("Pallets") or 0
+    pallets = data.get("Pallets") or 0
     try:
         pallets = int(pallets)
     except (TypeError, ValueError):
@@ -75,20 +90,21 @@ async def handle_depot_resupply(event, player, character, ctx):
     if pallets <= 0:
         return ZERO_PAYMENT
 
-    storage = event.get("StorageLevel")
+    storage = data.get("StorageLevel")
     amount = subsidy_for_storage(storage)
-    logger.info(
-        "Depot resupply: character=%s plot=%s depot=%s key=%s pallets=%d cargos=%s "
-        "storage=%s subsidy=%d",
-        getattr(character, "pk", None),
-        event.get("PlotGuid"),
-        event.get("DepotName"),
-        event.get("BuildingKey"),
-        pallets,
-        ",".join(event.get("CargoKeys") or []),
-        storage,
-        amount,
-    )
+    if logger.isEnabledFor(logging.INFO):
+        logger.info(
+            "Depot resupply: character=%s plot=%s depot=%s key=%s pallets=%d cargos=%s "
+            "storage=%s subsidy=%d",
+            getattr(character, "pk", None),
+            data.get("PlotGuid"),
+            data.get("DepotName"),
+            data.get("BuildingKey"),
+            pallets,
+            ",".join(data.get("CargoKeys") or []),
+            storage,
+            amount,
+        )
     if amount <= 0:
         return ZERO_PAYMENT
     return (0, amount, 0, 0)
