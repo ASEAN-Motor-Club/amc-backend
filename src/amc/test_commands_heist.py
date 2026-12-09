@@ -58,8 +58,8 @@ async def test_idle_card_lists_the_commands():
     ctx = make_ctx()
     await registry.execute("/hh", ctx)
     text = replies(ctx)[0]
-    assert "/heist crew" in text
-    assert "/heist start" in text
+    assert "/heist_crew" in text
+    assert "/heist_start" in text
 
 
 @pytest.mark.asyncio
@@ -286,4 +286,81 @@ async def test_disabled_server_never_scores(monkeypatch):
     monkeypatch.setattr(heist, "HEIST_ENABLED", False)
     ctx = make_ctx(location=at_bank())
     await registry.execute("/heist crew", ctx)
+    assert heist.active_run() is None
+
+
+@pytest.mark.asyncio
+async def test_underscore_forms_dispatch_like_the_game_sends_them():
+    """The game delivers a typed space as an underscore.
+
+    PlayerChatLog showed ``/heist_crew`` and ``/heist_start`` arriving while the
+    registered alias was ``/heist crew`` — the command silently did nothing. Both
+    spellings are registered now, and this test pins the one players actually
+    produce.
+    """
+    ctx = make_ctx(location=at_bank())
+    assert await registry.execute("/heist_crew", ctx) is True
+    run = heist.active_run()
+    assert run is not None and len(run.members) == 1
+
+    assert await registry.execute("/heist_start", ctx) is True
+    assert await registry.execute("/heist_abort", ctx) is True
+    assert heist.active_run() is None
+
+
+@pytest.mark.asyncio
+async def test_card_advertises_only_underscore_spellings():
+    """Copy must match what the dispatcher accepts."""
+    ctx = make_ctx(location=at_bank())
+    await registry.execute("/hh", ctx)
+    card = replies(ctx)[0]
+    assert "/heist_crew" in card and "/heist_start" in card
+    assert "/heist crew" not in card and "/heist start" not in card
+
+
+@pytest.mark.asyncio
+async def test_run_speaks_in_every_phase_and_names_the_failure(monkeypatch):
+    """A silent hold reads as a crashed command.
+
+    The first live attempt reported "it counts down then once it hits 0 nothing
+    happens": the score phase announced nothing and the timeout only wrote a log
+    line — which is invisible anyway, since the `amc` logger sits at ERROR in the
+    worker. This pins that the crew is told the hold started, that a stall names
+    the missing role, and that the timeout says why it failed.
+    """
+    monkeypatch.setattr(heist, "APPROACH_SECONDS", 0)
+    monkeypatch.setattr(heist, "SCORE_SECONDS", 0.3)
+    monkeypatch.setattr(heist, "TICK_SECONDS", 0.01)
+    tell = AsyncMock()
+    monkeypatch.setattr(heist, "_tell_crew", tell)
+    monkeypatch.setattr(heist, "_trip_alarm", AsyncMock())
+    monkeypatch.setattr(
+        heist, "_has_getaway_license", AsyncMock(return_value=False)
+    )
+
+    # nobody ends up in the right place: the bar never moves
+    monkeypatch.setattr(
+        heist,
+        "evaluate_score",
+        AsyncMock(return_value=([], [], "no one in the vault")),
+    )
+    monkeypatch.setattr(
+        heist.mod_server, "get_players", AsyncMock(return_value=[])
+    )
+
+    creator = make_ctx(guid="CHAR-A", location=at_bank())
+    mate = make_ctx(guid="CHAR-B", location=at_bank())
+    await registry.execute("/heist_crew", creator)
+    await registry.execute("/heist_crew", mate)
+    await registry.execute("/heist_start", creator)
+
+    for _ in range(60):
+        await asyncio.sleep(0.02)
+        if heist.active_run() is None:
+            break
+
+    texts = " | ".join(call.args[2] for call in tell.await_args_list)
+    assert "Vault hold" in texts
+    assert "no one in the vault" in texts
+    assert "Vault never opened" in texts
     assert heist.active_run() is None
