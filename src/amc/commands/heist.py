@@ -236,9 +236,9 @@ def _next_step(run: HeistRun, guid: str) -> str:
             return _("<Secondary>Waiting for the creator to start.</>")
         if len(run.members) < CREW_MIN:
             return _(
-                "<Secondary>Need {n} crew. Type /heist crew to join.</>"
+                "<Secondary>Need {n} crew. Type /heist_crew to join.</>"
             ).format(n=CREW_MIN)
-        return _("<Secondary>You are the creator — /heist start when ready.</>")
+        return _("<Secondary>You are the creator — /heist_start when ready.</>")
     if run.phase == PHASE_SCORE:
         return _("<Secondary>Stand in the vault; a wheelman waits outside.</>")
     if run.phase == PHASE_ESCAPE:
@@ -251,9 +251,9 @@ def _status_card(run: HeistRun | None, guid: str) -> str:
         return _(
             "<Title>Bank Heist</>"
             "\n<Secondary>Nothing running. Head to the Andeok bank.</>"
-            "\n\n/heist crew — join or leave the crew"
-            "\n/heist start — creator locks the crew in"
-            "\n/heist abort — creator calls it off (before the alarm)"
+            "\n\n/heist_crew — join or leave the crew"
+            "\n/heist_start — creator locks the crew in"
+            "\n/heist_abort — creator calls it off (before the alarm)"
         )
 
     if run.phase == PHASE_FORMING:
@@ -306,7 +306,7 @@ async def cmd_heist(ctx: CommandContext):
 
 
 @registry.register(
-    "/heist crew",
+    ["/heist_crew", "/heist crew"],
     description=gettext_lazy("Join or leave a bank heist crew"),
     category="Jobs",
 )
@@ -365,7 +365,7 @@ async def cmd_heist_crew(ctx: CommandContext):
 
 
 @registry.register(
-    "/heist start",
+    ["/heist_start", "/heist start"],
     description=gettext_lazy("Start a bank heist (creator only)"),
     category="Jobs",
 )
@@ -413,11 +413,42 @@ async def cmd_heist_start(ctx: CommandContext):
     asyncio.create_task(_drive_run(ctx, run))
 
 
+async def _tell_crew(
+    ctx: CommandContext, run: HeistRun, text: str, players: list[dict] | None = None
+) -> None:
+    """Popup to every crew member still online.
+
+    ``ctx.reply`` reaches only the caller, so group feedback has to be one popup
+    per member — otherwise a two-person run looks like it did nothing.
+    """
+    if players is None:
+        players = await mod_server.get_players(ctx.http_client_mod) or []
+    by_guid = _players_by_guid(players)
+    for guid in list(run.members):
+        player = by_guid.get(guid)
+        if player is None:
+            continue
+        try:
+            await mod_server.show_popup(
+                ctx.http_client_mod,
+                text,
+                character_guid=guid,
+                player_id=str(player.get("UniqueID") or ""),
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("heist: could not message %s", guid)
+
+
 async def _drive_run(ctx: CommandContext, run: HeistRun):
-    """The whole run after ``/heist start``: approach → score → alarm → escape.
+    """The whole run after ``/heist_start``: approach → score → alarm → escape.
 
     Writes absolute targets only (deadline, progress += tick) so a slow tick
     self-corrects instead of drifting.
+
+    Every phase talks to the crew.  A silent 90 s hold reads as a broken command:
+    the first live attempt produced exactly that report ("a countdown and nothing
+    else") because a frozen bar with no explanation is indistinguishable from a
+    crash.
     """
     try:
         await asyncio.sleep(APPROACH_SECONDS)
@@ -427,7 +458,20 @@ async def _drive_run(ctx: CommandContext, run: HeistRun):
         run.phase = PHASE_SCORE
         run.deadline = time.monotonic() + SCORE_SECONDS
         step = 100.0 * TICK_SECONDS / SCORE_SECONDS
+        players = await mod_server.get_players(ctx.http_client_mod) or []
+        await _tell_crew(
+            ctx,
+            run,
+            _(
+                "<Title>Bank Heist</>\n<Small>Vault hold — {n}s. One of you on foot"
+                " inside the vault, the other in an escort-licensed car at the"
+                " doors.</>"
+            ).format(n=SCORE_SECONDS),
+            players,
+        )
 
+        announced_pct = 0
+        announced_reason = ""
         while run.phase == PHASE_SCORE and time.monotonic() < run.deadline:
             players = await mod_server.get_players(ctx.http_client_mod) or []
             _inside, _drivers, reason = await evaluate_score(
@@ -436,11 +480,43 @@ async def _drive_run(ctx: CommandContext, run: HeistRun):
             run.blocked_by = reason
             if not reason:
                 run.progress = min(100.0, run.progress + step)
+                pct = int(run.progress // 25) * 25
+                if pct > announced_pct and pct < 100:
+                    announced_pct = pct
+                    announced_reason = ""
+                    await _tell_crew(
+                        ctx,
+                        run,
+                        _("<Title>Bank Heist</>\n<Small>Vault {pct}% cracked.</>").format(
+                            pct=pct
+                        ),
+                        players,
+                    )
+            elif reason != announced_reason:
+                announced_reason = reason
+                await _tell_crew(
+                    ctx,
+                    run,
+                    _(
+                        "<Title>Bank Heist</>\n<Small>Stalled — {reason}. The vault"
+                        " only counts while both roles hold.</>"
+                    ).format(reason=_(reason)),
+                    players,
+                )
             if run.progress >= 100.0:
                 break
             await asyncio.sleep(TICK_SECONDS)
 
         if run.progress < 100.0:
+            await _tell_crew(
+                ctx,
+                run,
+                _(
+                    "<Title>Bank Heist failed</>\n<Small>Vault never opened —"
+                    " {reason}.</>"
+                ).format(reason=_(run.blocked_by or "out of time")),
+                players,
+            )
             _end_run("out of time")
             return
 
@@ -532,7 +608,7 @@ def _end_run(reason: str) -> None:
 
 
 @registry.register(
-    "/heist abort",
+    ["/heist_abort", "/heist abort"],
     description=gettext_lazy("Call off a bank heist before the alarm"),
     category="Jobs",
 )
