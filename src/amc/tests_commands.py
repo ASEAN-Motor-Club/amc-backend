@@ -2535,6 +2535,33 @@ class CommandsTestCase(TestCase):
         self.assertEqual(labels.get("PD_SC_Pursuit"), "ASEAN Police Force")
         self.assertEqual(labels.get("RallyTire"), "More Tuning")
 
+    def test_load_known_mod_parts_overseas_import(self):
+        """The Overseas Import cars pack ships its own registry entry: its
+        only custom parts are the Toyota MRS roof + wheel rows (the other 13
+        imported cars reuse vanilla parts), so they label
+        [Overseas Import Cars] instead of [unknown]."""
+        registry = load_known_mod_parts()
+        self.assertIn("overseas-import", registry)
+        oi = registry["overseas-import"]
+        self.assertEqual(oi["label"], "Overseas Import Cars")
+        self.assertEqual(len(oi["keys"]), 2)
+        for key in ("toyotamrs_roof_01", "toyotamrs_wheel"):
+            self.assertIn(key, oi["keys"])
+
+    def test_match_known_mod_parts_overseas_import(self):
+        """The MRS roof and wheel label [Overseas Import Cars]; a vanilla roof
+        key stays unlabeled (no cross-entry grab)."""
+        parts = [
+            {"key": "ToyotaMRS_Roof_01", "slot": "Roof", "slot_value": 6},
+            {"key": "ToyotaMRS_Wheel", "slot": "Wheel0Front", "slot_value": 14},
+            {"key": "Panther_Roof_01", "slot": "Roof", "slot_value": 6},
+        ]
+        matched = match_known_mod_parts(parts)
+        labels = {p["key"]: label for p, label in matched}
+        self.assertEqual(labels.get("ToyotaMRS_Roof_01"), "Overseas Import Cars")
+        self.assertEqual(labels.get("ToyotaMRS_Wheel"), "Overseas Import Cars")
+        self.assertNotIn("Panther_Roof_01", labels)
+
     def test_match_known_mod_parts_case_insensitive(self):
         """Matching lowercases both sides; non-registry unknowns stay out."""
         parts = [

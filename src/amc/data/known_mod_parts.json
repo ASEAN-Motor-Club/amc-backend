@@ -623,5 +623,14 @@
       "PD_SC_Standard",
       "PoliceTire"
     ]
+  },
+  "overseas-import": {
+    "label": "Overseas Import Cars",
+    "source": "Overseas Import cars pack (community vehicle pak, Overseas_Import_cars.pak sha256 1be16874f45adfd412ff30a5a559cd435d59a25755caebb3e5b86a63cb050be5, 85587418 bytes, plus compat pak zzzzzOverseas_Import_Compat__P.pak sha256 1840eefad2df16aad43bca4d79b7a733d8fff4c97b82eb8e88c7e2be9a24e476, 2026-12-09) - 14 imported cars registered through ReservedRegistration slots 1-14; every car reuses vanilla parts except the Toyota MRS, whose DT_ToyotaMRS_Parts table ships exactly two custom rows (ToyotaMRS_Wheel wheel, ToyotaMRS_Roof_01 roof; both absent from stock gamedata). Registry-only, not gated on install",
+    "updated": "2026-12-09",
+    "keys": [
+      "ToyotaMRS_Roof_01",
+      "ToyotaMRS_Wheel"
+    ]
   }
 }
