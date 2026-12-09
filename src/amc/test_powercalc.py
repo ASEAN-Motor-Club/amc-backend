@@ -21,7 +21,7 @@ DYNO = provenance()["validation"]
 
 def test_versions_present():
     assert model_version() == "1.1.0"
-    assert data_version() == "2026.11.1"
+    assert data_version() == "2026.12.1"
 
 
 def test_golden_dyno_case():
@@ -141,7 +141,9 @@ def test_search_respects_branch_and_mass_filters():
         assert h.branch == "na"
         assert h.turbo_part is None
         assert h.category == "car"
-        assert 100 < h.mass_kg < 600
+        # the mass filter is inclusive: a 600 kg car-category row (Hams
+        # AMC_I6_Barra40 / Test_330Kart_330HP window) is a valid hit
+        assert 100 <= h.mass_kg <= 600
     # the stock-rated 400hp V6 must be among them
     assert any(h.engine_part == "V6Sport_400HP" and h.intake_part is None for h in hits)
 
@@ -325,10 +327,11 @@ def test_teh_engine_pack_mt_rows_untouched():
     vanilla = pdata.engine_part("SmallBlock_240HP")
     assert vanilla["cost"] == 15000  # stock row intact
     # total counts: 188 pre-existing engines + 16 pack = 204, +2 vanilla
-    # engines added by 0.7.20 (MediumDuty_290HP, V6Sport_200HP) = 206 / 203
+    # engines added by 0.7.20 (MediumDuty_290HP, V6Sport_200HP) = 206 / 203,
+    # +10 AMC Hams Engines = 216 / 213
     snap = pdata._snapshot()
-    assert len(snap["engines"]) == 206
-    assert len(snap["engine_parts"]) == 203
+    assert len(snap["engines"]) == 216
+    assert len(snap["engine_parts"]) == 213
 
 
 def test_teh_engine_pack_popup_lines():
@@ -348,3 +351,73 @@ def test_teh_engine_pack_intake_turbo_neutral():
     # turbo Stage1 is a flat x1.2 at the power peak; intake 201 is a ramp
     # (partial at FerrariV12's peak r) — so assert against the same build NA
     assert t1.peak_power_hp == pytest.approx(na201.peak_power_hp * 1.2, rel=0.01)
+
+
+# --- AMC Hams Engines (2026-12-09): 10 community engines + 4 curves baked ---
+
+HAMS_ENGINES = {
+    # part id (Engines DataTable row) -> engine asset baked from the pak
+    "TestEngine_13bV6": "Test_13bV6_180HP",
+    "TestEngine_330Kart": "Test_330Kart_330HP",
+    "TestEngine_Thumper": "Test_Thumper_Lugger",
+    "TestEngine_MOAD": "Test_AMC_TruckSounder",
+    "TestEngine_AMCI4Sounder": "Test_AMC_I4Sounder",
+    "TestEngine_VTEC_I6_9K": "Test_VTEC_I6_9K",
+    "AMCEngine_Radial8": "AMC_Radial8_CrossCorners",
+    "AMCEngine_Ecoshed3800": "AMC_V6_Ecoshed3800",
+    "AMCEngine_BeetleF4": "AMC_F4_Beetle1600",
+    "AMCEngine_Barra40": "AMC_I6_Barra40",
+}
+HAMS_CURVES = {"Barra", "I6Vtec", "Rotary", "Thumper"}
+
+
+def test_hams_engines_curves_baked():
+    """The 4 custom curves parsed from the pack are committed with real keys
+    (RichCurveKey JSON export) and are normalized like the vanilla curves."""
+    curves = pdata._snapshot()["curves"]
+    for name in HAMS_CURVES:
+        keys = curves[name]
+        assert len(keys) >= 5, name
+        assert max(k[1] for k in keys) == 1.0, name
+        assert keys[-1][1] < 1.0, name  # torque is falling at redline
+
+
+def test_hams_engines_resolve_and_rate():
+    """All 10 rows resolve to their baked asset through the real pipeline and
+    produce a plausible combustion rating."""
+    for part, asset in HAMS_ENGINES.items():
+        row, eng = pdata.resolve_engine(part)
+        assert row["engine_asset"] == asset, part
+        assert eng["curve"] and "curve_keys" in eng, part
+        assert row["mass_kg"] and row["mass_kg"] > 0, part
+        assert not eng.get("MotorMaxPower"), part  # none of these are EVs
+        res = compute_setup(part)
+        assert res.peak_power_hp > 40, (part, res.peak_power_hp)
+
+
+def test_hams_engines_ratings():
+    """Spot-pin the computed ratings; 4 of them reproduce the pack's own
+    in-game labels (Dorito 250, Diesel Two Stroke 340, M.O.A.D 900, Binka 50hp)."""
+    cases = {
+        "TestEngine_MOAD": 900.0,        # 4045 Nm diesel truck curve @ 479 rpm
+        "TestEngine_330Kart": 342.3,     # 1253 Nm two-stroke @ 588 rpm
+        "TestEngine_13bV6": 250.0,       # rotary curve @ 8460 rpm
+        "AMCEngine_Radial8": 767.6,      # 640 Nm radial V8 @ 10644 rpm
+        "AMCEngine_Barra40": 255.2,      # 383 Nm Barra I6 @ 5248 rpm
+        "AMCEngine_BeetleF4": 49.4,      # 108 Nm flat-4 @ 4273 rpm
+        "TestEngine_AMCI4Sounder": 50.0, # 59 Nm 500cc @ 7896 rpm
+    }
+    for part, hp in cases.items():
+        res = compute_setup(part)
+        assert res.peak_power_hp == pytest.approx(hp, abs=1.0), part
+
+
+def test_hams_engines_popup_lines():
+    """A Hams engine in the engine slot renders the real Power line with the
+    bumped data footer (what /check_parts shows in-game)."""
+    lines = compute_popup_lines([{"Slot": 2, "Key": "AMCEngine_Barra40"}])
+    assert lines[0] == "Power: 255.2 hp @ 5,248 rpm · 383.0 Nm @ 2,501 rpm"
+    assert lines[1] == "Intake stock · Turbo none · engine 250 kg"
+    assert lines[2] == f"model {model_version()} · data {data_version()}"
+    moad = compute_popup_lines([{"Slot": 2, "Key": "TestEngine_MOAD"}])
+    assert moad[1] == "Intake stock · Turbo none · engine 800 kg"

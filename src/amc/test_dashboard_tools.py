@@ -324,7 +324,7 @@ async def test_power_recommend_and_version_and_missing_snapshot():
             assert ver.status_code == 200
             vdata = ver.json()
             assert vdata["model_version"] == "1.1.0"
-            assert vdata["data_version"] == "2026.11.1"
+            assert vdata["data_version"] == "2026.12.1"
             assert "in_game" in vdata["validation"]
 
             # Graceful 503 if snapshot missing

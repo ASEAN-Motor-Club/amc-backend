@@ -621,6 +621,238 @@
     0.0,
     0.0
    ]
+  ],
+  "Barra": [
+   [
+    0,
+    0.6,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.1,
+    0.78,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.25,
+    0.93,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.397,
+    1,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.6,
+    0.965,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.72,
+    0.94,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.833,
+    0.904,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.92,
+    0.79,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    1,
+    0.723,
+    "RCIM_Linear",
+    0,
+    0
+   ]
+  ],
+  "I6Vtec": [
+   [
+    0,
+    0.6,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.12,
+    0.72,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.35,
+    0.76,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.65,
+    0.75,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.74,
+    0.7,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.77,
+    0.7,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.778,
+    1,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.911,
+    0.99,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    1,
+    0.93,
+    "RCIM_Linear",
+    0,
+    0
+   ]
+  ],
+  "Rotary": [
+   [
+    0,
+    0.62,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.1,
+    0.72,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.25,
+    0.86,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.4,
+    0.95,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.58,
+    1,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.72,
+    0.985,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.85,
+    0.945,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.94,
+    0.9,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    1,
+    0.83,
+    "RCIM_Linear",
+    0,
+    0
+   ]
+  ],
+  "Thumper": [
+   [
+    0,
+    0.8,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.2,
+    0.95,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.42,
+    1,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.72,
+    0.55,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    1,
+    0.33,
+    "RCIM_Linear",
+    0,
+    0
+   ]
   ]
  },
  "engine_parts": {
@@ -6120,6 +6352,276 @@
    },
    "type": "Engine",
    "vehicle_types": []
+  },
+  "AMCEngine_Barra40": {
+   "category": "car",
+   "cost": 30000,
+   "engine_asset": "AMC_I6_Barra40",
+   "engine_asset_raw": "AMC_I6_Barra40",
+   "intake": {
+    "BaseRPMRatio": 0.5,
+    "IntakeSpeedEfficencyMultiplier": 1,
+    "Slope": 0,
+    "_StructType": "MTVehiclePartIntake"
+   },
+   "mass_kg": 250,
+   "name": null,
+   "truck_classes": [],
+   "turbocharger": {
+    "BaseTorqueMultiplier": 1,
+    "FuelConsumptionMultiplier": 1,
+    "HeatingMultiplier": 1,
+    "IntakePressureMultiplier": 1,
+    "TorqueMultiplier": 1,
+    "TurbineAspectRatio": 1,
+    "TurbineWeight": 1,
+    "bIsValid": false
+   },
+   "type": "Engine",
+   "vehicle_types": []
+  },
+  "AMCEngine_BeetleF4": {
+   "category": "car",
+   "cost": 4000,
+   "engine_asset": "AMC_F4_Beetle1600",
+   "engine_asset_raw": "AMC_F4_Beetle1600",
+   "intake": {
+    "BaseRPMRatio": 0.5,
+    "IntakeSpeedEfficencyMultiplier": 1,
+    "Slope": 0,
+    "_StructType": "MTVehiclePartIntake"
+   },
+   "mass_kg": 120,
+   "name": null,
+   "truck_classes": [],
+   "turbocharger": {
+    "BaseTorqueMultiplier": 1,
+    "FuelConsumptionMultiplier": 1,
+    "HeatingMultiplier": 1,
+    "IntakePressureMultiplier": 1,
+    "TorqueMultiplier": 1,
+    "TurbineAspectRatio": 1,
+    "TurbineWeight": 1,
+    "bIsValid": false
+   },
+   "type": "Engine",
+   "vehicle_types": []
+  },
+  "AMCEngine_Ecoshed3800": {
+   "category": "car",
+   "cost": 25000,
+   "engine_asset": "AMC_V6_Ecoshed3800",
+   "engine_asset_raw": "AMC_V6_Ecoshed3800",
+   "intake": {
+    "BaseRPMRatio": 0.5,
+    "IntakeSpeedEfficencyMultiplier": 1,
+    "Slope": 0,
+    "_StructType": "MTVehiclePartIntake"
+   },
+   "mass_kg": 280,
+   "name": null,
+   "truck_classes": [],
+   "turbocharger": {
+    "BaseTorqueMultiplier": 1,
+    "FuelConsumptionMultiplier": 1,
+    "HeatingMultiplier": 1,
+    "IntakePressureMultiplier": 1,
+    "TorqueMultiplier": 1,
+    "TurbineAspectRatio": 1,
+    "TurbineWeight": 1,
+    "bIsValid": false
+   },
+   "type": "Engine",
+   "vehicle_types": []
+  },
+  "AMCEngine_Radial8": {
+   "category": "car",
+   "cost": 45000,
+   "engine_asset": "AMC_Radial8_CrossCorners",
+   "engine_asset_raw": "AMC_Radial8_CrossCorners",
+   "intake": {
+    "BaseRPMRatio": 0.5,
+    "IntakeSpeedEfficencyMultiplier": 1,
+    "Slope": 0,
+    "_StructType": "MTVehiclePartIntake"
+   },
+   "mass_kg": 320,
+   "name": null,
+   "truck_classes": [],
+   "turbocharger": {
+    "BaseTorqueMultiplier": 1,
+    "FuelConsumptionMultiplier": 1,
+    "HeatingMultiplier": 1,
+    "IntakePressureMultiplier": 1,
+    "TorqueMultiplier": 1,
+    "TurbineAspectRatio": 1,
+    "TurbineWeight": 1,
+    "bIsValid": false
+   },
+   "type": "Engine",
+   "vehicle_types": []
+  },
+  "TestEngine_13bV6": {
+   "category": "car",
+   "cost": 1000,
+   "engine_asset": "Test_13bV6_180HP",
+   "engine_asset_raw": "Test_13bV6_180HP",
+   "intake": {
+    "BaseRPMRatio": 0.5,
+    "IntakeSpeedEfficencyMultiplier": 1,
+    "Slope": 0,
+    "_StructType": "MTVehiclePartIntake"
+   },
+   "mass_kg": 220,
+   "name": null,
+   "truck_classes": [],
+   "turbocharger": {
+    "BaseTorqueMultiplier": 1,
+    "FuelConsumptionMultiplier": 1,
+    "HeatingMultiplier": 1,
+    "IntakePressureMultiplier": 1,
+    "TorqueMultiplier": 1,
+    "TurbineAspectRatio": 1,
+    "TurbineWeight": 1,
+    "bIsValid": false
+   },
+   "type": "Engine",
+   "vehicle_types": []
+  },
+  "TestEngine_330Kart": {
+   "category": "car",
+   "cost": 1000,
+   "engine_asset": "Test_330Kart_330HP",
+   "engine_asset_raw": "Test_330Kart_330HP",
+   "intake": {
+    "BaseRPMRatio": 0.5,
+    "IntakeSpeedEfficencyMultiplier": 1,
+    "Slope": 0,
+    "_StructType": "MTVehiclePartIntake"
+   },
+   "mass_kg": 600,
+   "name": null,
+   "truck_classes": [],
+   "turbocharger": {
+    "BaseTorqueMultiplier": 1,
+    "FuelConsumptionMultiplier": 1,
+    "HeatingMultiplier": 1,
+    "IntakePressureMultiplier": 1,
+    "TorqueMultiplier": 1,
+    "TurbineAspectRatio": 1,
+    "TurbineWeight": 1,
+    "bIsValid": false
+   },
+   "type": "Engine",
+   "vehicle_types": []
+  },
+  "TestEngine_AMCI4Sounder": {
+   "category": "car",
+   "cost": 5000,
+   "engine_asset": "Test_AMC_I4Sounder",
+   "engine_asset_raw": "Test_AMC_I4Sounder",
+   "intake": {
+    "BaseRPMRatio": 0.5,
+    "IntakeSpeedEfficencyMultiplier": 1,
+    "Slope": 0,
+    "_StructType": "MTVehiclePartIntake"
+   },
+   "mass_kg": 110,
+   "name": null,
+   "truck_classes": [],
+   "turbocharger": {
+    "BaseTorqueMultiplier": 1,
+    "FuelConsumptionMultiplier": 1,
+    "HeatingMultiplier": 1,
+    "IntakePressureMultiplier": 1,
+    "TorqueMultiplier": 1,
+    "TurbineAspectRatio": 1,
+    "TurbineWeight": 1,
+    "bIsValid": false
+   },
+   "type": "Engine",
+   "vehicle_types": []
+  },
+  "TestEngine_MOAD": {
+   "category": "car",
+   "cost": 25000,
+   "engine_asset": "Test_AMC_TruckSounder",
+   "engine_asset_raw": "Test_AMC_TruckSounder",
+   "intake": {
+    "BaseRPMRatio": 0.5,
+    "IntakeSpeedEfficencyMultiplier": 1,
+    "Slope": 0,
+    "_StructType": "MTVehiclePartIntake"
+   },
+   "mass_kg": 800,
+   "name": null,
+   "truck_classes": [],
+   "turbocharger": {
+    "BaseTorqueMultiplier": 1,
+    "FuelConsumptionMultiplier": 1,
+    "HeatingMultiplier": 1,
+    "IntakePressureMultiplier": 1,
+    "TorqueMultiplier": 1,
+    "TurbineAspectRatio": 1,
+    "TurbineWeight": 1,
+    "bIsValid": false
+   },
+   "type": "Engine",
+   "vehicle_types": []
+  },
+  "TestEngine_Thumper": {
+   "category": "car",
+   "cost": 7500,
+   "engine_asset": "Test_Thumper_Lugger",
+   "engine_asset_raw": "Test_Thumper_Lugger",
+   "intake": {
+    "BaseRPMRatio": 0.5,
+    "IntakeSpeedEfficencyMultiplier": 1,
+    "Slope": 0,
+    "_StructType": "MTVehiclePartIntake"
+   },
+   "mass_kg": 750,
+   "name": null,
+   "truck_classes": [],
+   "turbocharger": {
+    "BaseTorqueMultiplier": 1,
+    "FuelConsumptionMultiplier": 1,
+    "HeatingMultiplier": 1,
+    "IntakePressureMultiplier": 1,
+    "TorqueMultiplier": 1,
+    "TurbineAspectRatio": 1,
+    "TurbineWeight": 1,
+    "bIsValid": false
+   },
+   "type": "Engine",
+   "vehicle_types": []
+  },
+  "TestEngine_VTEC_I6_9K": {
+   "category": "car",
+   "cost": 25000,
+   "engine_asset": "Test_VTEC_I6_9K",
+   "engine_asset_raw": "Test_VTEC_I6_9K",
+   "intake": {
+    "BaseRPMRatio": 0.5,
+    "IntakeSpeedEfficencyMultiplier": 1,
+    "Slope": 0,
+    "_StructType": "MTVehiclePartIntake"
+   },
+   "mass_kg": 215,
+   "name": null,
+   "truck_classes": [],
+   "turbocharger": {
+    "BaseTorqueMultiplier": 1,
+    "FuelConsumptionMultiplier": 1,
+    "HeatingMultiplier": 1,
+    "IntakePressureMultiplier": 1,
+    "TorqueMultiplier": 1,
+    "TurbineAspectRatio": 1,
+    "TurbineWeight": 1,
+    "bIsValid": false
+   },
+   "type": "Engine",
+   "vehicle_types": []
   }
  },
  "engines": {
@@ -9418,6 +9920,166 @@
    "StarterTorque": 200000,
    "curve": "v8mercedes",
    "name": "VolvoI5"
+  },
+  "AMC_F4_Beetle1600": {
+   "FrictionCoulombCoeff": 200000,
+   "FrictionViscosityCoeff": 500,
+   "FuelConsumption": 90,
+   "FuelType": "Petrol",
+   "IdleThrottle": 0.005,
+   "Inertia": 1200,
+   "MaxRPM": 4600,
+   "MaxRegenTorqueRatio": null,
+   "MaxTorque": 1082000,
+   "MotorMaxPower": null,
+   "MotorMaxVoltage": null,
+   "StarterTorque": 200000,
+   "curve": "SmallBlock",
+   "name": "AMC_F4_Beetle1600"
+  },
+  "AMC_I6_Barra40": {
+   "FrictionCoulombCoeff": 300000,
+   "FrictionViscosityCoeff": 700,
+   "FuelConsumption": 260,
+   "FuelType": "Petrol",
+   "IdleThrottle": 0.0045,
+   "Inertia": 2200,
+   "MaxRPM": 6300,
+   "MaxRegenTorqueRatio": null,
+   "MaxTorque": 3830000,
+   "MotorMaxPower": null,
+   "MotorMaxVoltage": null,
+   "StarterTorque": 200000,
+   "curve": "Barra",
+   "name": "AMC_I6_Barra40"
+  },
+  "AMC_Radial8_CrossCorners": {
+   "FrictionCoulombCoeff": 600000,
+   "FrictionViscosityCoeff": 1200,
+   "FuelConsumption": 500,
+   "FuelType": "Petrol",
+   "IdleThrottle": 0.0017,
+   "Inertia": 6000,
+   "MaxRPM": 12000,
+   "MaxRegenTorqueRatio": null,
+   "MaxTorque": 6400000,
+   "MotorMaxPower": null,
+   "MotorMaxVoltage": null,
+   "StarterTorque": 200000,
+   "curve": "V12",
+   "name": "AMC_Radial8_CrossCorners"
+  },
+  "AMC_V6_Ecoshed3800": {
+   "FrictionCoulombCoeff": 600000,
+   "FrictionViscosityCoeff": 1200,
+   "FuelConsumption": 500,
+   "FuelType": "Petrol",
+   "IdleThrottle": 0.0017,
+   "Inertia": 3000,
+   "MaxRPM": 5500,
+   "MaxRegenTorqueRatio": null,
+   "MaxTorque": 3200000,
+   "MotorMaxPower": null,
+   "MotorMaxVoltage": null,
+   "StarterTorque": 200000,
+   "curve": "V12",
+   "name": "AMC_V6_Ecoshed3800"
+  },
+  "Test_13bV6_180HP": {
+   "FrictionCoulombCoeff": 260000,
+   "FrictionViscosityCoeff": 650,
+   "FuelConsumption": 180,
+   "FuelType": "Petrol",
+   "IdleThrottle": 0.0017,
+   "Inertia": 2600,
+   "MaxRPM": 9000,
+   "MaxRegenTorqueRatio": null,
+   "MaxTorque": 2338101,
+   "MotorMaxPower": null,
+   "MotorMaxVoltage": null,
+   "StarterTorque": 200000,
+   "curve": "Rotary",
+   "name": "Test_13bV6_180HP"
+  },
+  "Test_330Kart_330HP": {
+   "FrictionCoulombCoeff": 2940000,
+   "FrictionViscosityCoeff": 6000,
+   "FuelConsumption": 330,
+   "FuelType": "Diesel",
+   "IdleThrottle": 0.017,
+   "Inertia": 40000,
+   "MaxRPM": 3500,
+   "MaxRegenTorqueRatio": null,
+   "MaxTorque": 12526316,
+   "MotorMaxPower": null,
+   "MotorMaxVoltage": null,
+   "StarterTorque": 3000000,
+   "curve": "DieselTruck",
+   "name": "Test_330Kart_330HP"
+  },
+  "Test_AMC_I4Sounder": {
+   "FrictionCoulombCoeff": 200000,
+   "FrictionViscosityCoeff": 500,
+   "FuelConsumption": 90,
+   "FuelType": "Petrol",
+   "IdleThrottle": 0.005,
+   "Inertia": 1200,
+   "MaxRPM": 8500,
+   "MaxRegenTorqueRatio": null,
+   "MaxTorque": 593000,
+   "MotorMaxPower": null,
+   "MotorMaxVoltage": null,
+   "StarterTorque": 200000,
+   "curve": "SmallBlock",
+   "name": "Test_AMC_I4Sounder"
+  },
+  "Test_AMC_TruckSounder": {
+   "FrictionCoulombCoeff": 5033400,
+   "FrictionViscosityCoeff": 8000,
+   "FuelConsumption": 580,
+   "FuelType": "Diesel",
+   "IdleThrottle": 0.017,
+   "Inertia": 77000,
+   "MaxRPM": 2850,
+   "MaxRegenTorqueRatio": null,
+   "MaxTorque": 40451760,
+   "MotorMaxPower": null,
+   "MotorMaxVoltage": null,
+   "StarterTorque": 5033400,
+   "curve": "DieselTruck",
+   "name": "Test_AMC_TruckSounder"
+  },
+  "Test_Thumper_Lugger": {
+   "FrictionCoulombCoeff": 2500000,
+   "FrictionViscosityCoeff": 6000,
+   "FuelConsumption": 300,
+   "FuelType": "Diesel",
+   "IdleThrottle": 0.017,
+   "Inertia": 32000,
+   "MaxRPM": 1800,
+   "MaxRegenTorqueRatio": null,
+   "MaxTorque": 30000000,
+   "MotorMaxPower": null,
+   "MotorMaxVoltage": null,
+   "StarterTorque": 4500000,
+   "curve": "Thumper",
+   "name": "Test_Thumper_Lugger"
+  },
+  "Test_VTEC_I6_9K": {
+   "FrictionCoulombCoeff": 290000,
+   "FrictionViscosityCoeff": 720,
+   "FuelConsumption": 180,
+   "FuelType": "Petrol",
+   "IdleThrottle": 0.003,
+   "Inertia": 3000,
+   "MaxRPM": 9000,
+   "MaxRegenTorqueRatio": null,
+   "MaxTorque": 2800000,
+   "MotorMaxPower": null,
+   "MotorMaxVoltage": null,
+   "StarterTorque": 200000,
+   "curve": "I6Vtec",
+   "name": "Test_VTEC_I6_9K"
   }
  },
  "parts": {
