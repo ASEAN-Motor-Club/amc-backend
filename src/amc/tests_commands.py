@@ -2535,6 +2535,57 @@ class CommandsTestCase(TestCase):
         self.assertEqual(labels.get("PD_SC_Pursuit"), "ASEAN Police Force")
         self.assertEqual(labels.get("RallyTire"), "More Tuning")
 
+    def test_load_known_mod_parts_hams_engines(self):
+        """The AMC Hams Engines pack ships its own registry entry covering the
+        10 engine rows its Engines DataTable adds on top of the 38 vanilla
+        rows, so /check_parts labels them [AMC Hams Engines]."""
+        registry = load_known_mod_parts()
+        self.assertIn("hams-engines", registry)
+        hams = registry["hams-engines"]
+        self.assertEqual(hams["label"], "AMC Hams Engines")
+        self.assertEqual(len(hams["keys"]), 10)
+        # keys are the Engines DataTable ROW names (the part ids the client
+        # sends), not the engine asset names
+        for key in (
+            "amcengine_barra40",
+            "amcengine_ecoshed3800",
+            "amcengine_beetlef4",
+            "amcengine_radial8",
+            "testengine_vtec_i6_9k",
+            "testengine_thumper",
+            "testengine_moad",
+        ):
+            self.assertIn(key, hams["keys"])
+
+    def test_match_known_mod_parts_hams_engines(self):
+        """Hams engines label [AMC Hams Engines]; a vanilla engine key stays
+        unlabeled (no cross-entry grab)."""
+        parts = [
+            {"key": "AMCEngine_Barra40", "slot": "Engine", "slot_value": 2},
+            {"key": "TestEngine_VTEC_I6_9K", "slot": "Engine", "slot_value": 2},
+            {"key": "V6Sport_200HP", "slot": "Engine", "slot_value": 2},
+        ]
+        matched = match_known_mod_parts(parts)
+        labels = {p["key"]: label for p, label in matched}
+        self.assertEqual(labels.get("AMCEngine_Barra40"), "AMC Hams Engines")
+        self.assertEqual(labels.get("TestEngine_VTEC_I6_9K"), "AMC Hams Engines")
+        self.assertNotIn("V6Sport_200HP", labels)
+
+    def test_match_known_mod_parts_exact_key_beats_prefix(self):
+        """An exact key wins over another entry's broad prefix: GATE's `amc_`
+        prefix must not swallow the AMC Hams Engines `AMC_*` keys, while the
+        prefix still catches GATE's own tuning variants."""
+        parts = [
+            {"key": "AMCEngine_Radial8", "slot": "Engine", "slot_value": 2},
+            {"key": "AMC_Sport", "slot": "Wheel0Front", "slot_value": 14},
+            {"key": "AMC_Sport_65", "slot": "Wheel0Front", "slot_value": 14},
+        ]
+        matched = match_known_mod_parts(parts)
+        labels = {p["key"]: label for p, label in matched}
+        self.assertEqual(labels.get("AMCEngine_Radial8"), "AMC Hams Engines")
+        self.assertEqual(labels.get("AMC_Sport"), "GATE's AMC Parts")
+        self.assertEqual(labels.get("AMC_Sport_65"), "GATE's AMC Parts")
+
     def test_match_known_mod_parts_case_insensitive(self):
         """Matching lowercases both sides; non-registry unknowns stay out."""
         parts = [

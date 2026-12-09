@@ -298,7 +298,9 @@ def match_known_mod_parts(parts: list[dict]) -> list[tuple[dict, str]]:
     in original case) — only parts the stock catalogue doesn't know can be
     mod parts. Returns [(part, mod_label), ...] in input order; unmatched
     parts are simply absent. Matching is case-insensitive on exact keys,
-    plus optional per-mod key prefixes.
+    plus optional per-mod key prefixes; an EXACT key always wins over another
+    entry's prefix, so a broad prefix (e.g. GATE's ``amc_``) cannot swallow
+    another pack's exact key of the same shape.
     """
     registry = load_known_mod_parts()
     if not registry or not parts:
@@ -308,12 +310,21 @@ def match_known_mod_parts(parts: list[dict]) -> list[tuple[dict, str]]:
         key = str(part.get("key") or "").lower()
         if not key:
             continue
-        for entry in registry.values():
-            if key in entry["keys"] or (
-                entry["prefixes"] and key.startswith(entry["prefixes"])
-            ):
-                matched.append((part, entry["label"]))
-                break
+        label = next(
+            (entry["label"] for entry in registry.values() if key in entry["keys"]),
+            None,
+        )
+        if label is None:
+            label = next(
+                (
+                    entry["label"]
+                    for entry in registry.values()
+                    if entry["prefixes"] and key.startswith(entry["prefixes"])
+                ),
+                None,
+            )
+        if label is not None:
+            matched.append((part, label))
     return matched
 
 
