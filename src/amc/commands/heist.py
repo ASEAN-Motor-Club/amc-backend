@@ -50,12 +50,11 @@ async def _refuse_if_disabled(ctx) -> bool:
     """
     if HEIST_ENABLED:
         return False
-    await ctx.reply(
-        _(
-            "<Title>Bank Heist</>\n"
-            "<Secondary>Only enabled on the test server for now.</>"
-        )
-    )
+    # Silent on purpose: a server with the heist switched off should be
+    # indistinguishable from one that never shipped it. Replying "test server
+    # only" advertised a farmable 120k to anyone who typed the command, which is
+    # exactly what happened on main.
+    logger.debug("heist: command ignored, HEIST_ENABLED is off")
     return True
 
 
