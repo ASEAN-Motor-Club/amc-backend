@@ -1,6 +1,9 @@
+import asyncio
 from datetime import timedelta
 
+import aiohttp
 from asgiref.sync import sync_to_async
+from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Avg, BigIntegerField, Max, Sum
 from django.db.models.expressions import RawSQL
@@ -332,6 +335,49 @@ async def character_sessions(
         }
         async for s in sessions
     ]
+
+
+@characters_router.get("/guid/{guid}/parts/")
+async def character_parts(request, guid: str, mode: str = "parts"):
+    """Read-only parts/mod report for the in-game overlay's report window.
+
+    Same content as the ``/check_parts`` and ``/check_mods`` popups, in a shape
+    the client can render (see :mod:`amc.parts_report`). Keyed by character
+    GUID because that is what the client mod has; there is no caller identity,
+    so the police-duty whitelist is not applied and the footer says so.
+    """
+    from amc.mod_server import get_player_last_vehicle, get_player_last_vehicle_parts
+    from amc.parts_report import MODE_MODS, MODE_PARTS, build_document
+
+    if mode not in (MODE_PARTS, MODE_MODS):
+        raise HttpError(400, "mode must be 'parts' or 'mods'")
+
+    character = await Character.objects.filter(guid=guid).afirst()
+    if character is None:
+        raise HttpError(404, "Unknown character")
+
+    async with aiohttp.ClientSession(base_url=settings.MOD_SERVER_API_URL) as session:
+        try:
+            last_vehicle, parts_data = await asyncio.gather(
+                get_player_last_vehicle(session, str(character.guid)),
+                get_player_last_vehicle_parts(
+                    session, str(character.guid), complete=False
+                ),
+            )
+        except Exception:
+            raise HttpError(503, "Mod server unavailable")
+
+    vehicle = last_vehicle.get("vehicle")
+    if not vehicle:
+        raise HttpError(404, "No active vehicle for this character (offline?)")
+
+    return await asyncio.to_thread(
+        build_document,
+        character_name=character.name,
+        vehicle_full_name=vehicle["fullName"],
+        parts=parts_data.get("parts", []),
+        mode=mode,
+    )
 
 
 # ── Vehicle Catalog & Enums ──────────────────────────────────────────
