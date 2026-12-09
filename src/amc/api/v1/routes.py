@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from datetime import timedelta
 
 import aiohttp
@@ -364,7 +365,15 @@ async def character_parts(request, guid: str, mode: str = "parts"):
                     session, str(character.guid), complete=False
                 ),
             )
-        except Exception:
+        except Exception as exc:
+            # The mod answers 400 "Invalid player controller" when the character
+            # is not connected and 404 when they have no last vehicle (the helper
+            # maps 404 to an empty payload). Neither means the mod is down.
+            if "(400)" in str(exc) or "(404)" in str(exc):
+                raise HttpError(404, "No active vehicle for this character (offline?)")
+            logging.getLogger(__name__).exception(
+                "parts report: mod server fetch failed for %s", guid
+            )
             raise HttpError(503, "Mod server unavailable")
 
     vehicle = last_vehicle.get("vehicle")

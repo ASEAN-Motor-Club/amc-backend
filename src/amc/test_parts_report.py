@@ -175,3 +175,15 @@ class TestPartsEndpoint(TestCase):
         ):
             response = await self.client.get(f"/guid/{self.character.guid}/parts/")
         assert response.status_code == 503
+
+    async def test_offline_player_is_404_not_503(self):
+        # The mod reports a disconnected character as 400 "Invalid player
+        # controller"; that is "offline", not "mod server unavailable". Verified
+        # against a live staging server: /player_vehicles/<guid>/last -> 400.
+        with patch(
+            "amc.mod_server.get_player_last_vehicle",
+            side_effect=Exception("Failed to get player last vehicle (400)"),
+        ):
+            response = await self.client.get(f"/guid/{self.character.guid}/parts/")
+        assert response.status_code == 404
+        assert "offline" in response.json()["detail"]
