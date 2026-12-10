@@ -389,6 +389,38 @@ async def character_parts(request, guid: str, mode: str = "parts"):
     )
 
 
+# ── Live players ─────────────────────────────────────────────────────
+
+players_router = Router()
+
+
+@players_router.get("/")
+async def online_players(request):
+    """The mod's live player table, for the in-game overlay's player picker.
+
+    The client cannot call the mod's HTTP API itself: it listens on the game
+    server's loopback (``modApiUrl`` defaults to ``http://127.0.0.1:5001``), so
+    a player's overlay asking it directly gets "Connection Failed" and falls
+    back to a one-entry list. This proxies the same ``/players`` table —
+    ``PlayerName`` and ``CharacterGuid``, which is what the parts report and the
+    moderation commands key on — through the backend the client can reach.
+
+    Returns the mod's envelope unchanged (``{"data": [...]}``) so the client
+    parses one shape whether it talks to the mod directly (a server-local
+    build) or through here.
+    """
+    from amc.mod_server import get_players
+
+    async with aiohttp.ClientSession(base_url=settings.MOD_SERVER_API_URL) as session:
+        try:
+            players = await get_players(session)
+        except Exception:
+            logging.getLogger(__name__).exception("players: mod server fetch failed")
+            raise HttpError(503, "Mod server unavailable")
+
+    return {"data": players or []}
+
+
 # ── Vehicle Catalog & Enums ──────────────────────────────────────────
 
 vehicles_router = Router()
