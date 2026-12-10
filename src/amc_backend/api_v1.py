@@ -10,6 +10,7 @@ api_v1 = NinjaAPI(
 api_v1.add_router("/economy/", "amc.api.v1.routes.economy_router")
 api_v1.add_router("/deliverypoints/", "amc.api.v1.routes.storage_router")
 api_v1.add_router("/characters/", "amc.api.v1.routes.characters_router")
+api_v1.add_router("/players/", "amc.api.v1.routes.players_router")
 api_v1.add_router("/vehicles/", "amc.api.v1.routes.vehicles_router")
 
 # Phase 5: Events & Competition
