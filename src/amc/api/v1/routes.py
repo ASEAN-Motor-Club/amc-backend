@@ -348,14 +348,23 @@ async def character_parts(request, guid: str, mode: str = "parts"):
     so the police-duty whitelist is not applied and the footer says so.
     """
     from amc.mod_server import get_player_last_vehicle, get_player_last_vehicle_parts
-    from amc.parts_report import MODE_MODS, MODE_PARTS, build_document
+    from amc.parts_report import (
+        MODE_MODS,
+        MODE_PARTS,
+        build_document,
+        no_vehicle_document,
+        unknown_character_document,
+    )
 
     if mode not in (MODE_PARTS, MODE_MODS):
         raise HttpError(400, "mode must be 'parts' or 'mods'")
 
-    character = await Character.objects.filter(guid=guid).afirst()
+    # Case-insensitive: the GUID arrives from the game's player table, whose
+    # casing is not the store's. A mismatch here used to read as "Unknown
+    # character" and looked like a missing character.
+    character = await Character.objects.filter(guid__iexact=guid).afirst()
     if character is None:
-        raise HttpError(404, "Unknown character")
+        return await asyncio.to_thread(unknown_character_document, guid)
 
     async with aiohttp.ClientSession(base_url=settings.MOD_SERVER_API_URL) as session:
         try:
@@ -370,7 +379,7 @@ async def character_parts(request, guid: str, mode: str = "parts"):
             # is not connected and 404 when they have no last vehicle (the helper
             # maps 404 to an empty payload). Neither means the mod is down.
             if "(400)" in str(exc) or "(404)" in str(exc):
-                raise HttpError(404, "No active vehicle for this character (offline?)")
+                return await asyncio.to_thread(no_vehicle_document, character.name)
             logging.getLogger(__name__).exception(
                 "parts report: mod server fetch failed for %s", guid
             )
@@ -378,7 +387,7 @@ async def character_parts(request, guid: str, mode: str = "parts"):
 
     vehicle = last_vehicle.get("vehicle")
     if not vehicle:
-        raise HttpError(404, "No active vehicle for this character (offline?)")
+        return await asyncio.to_thread(no_vehicle_document, character.name)
 
     return await asyncio.to_thread(
         build_document,

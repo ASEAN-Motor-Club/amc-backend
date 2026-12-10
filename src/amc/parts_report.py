@@ -138,3 +138,36 @@ def build_document(
         "sections": sections,
         "footer": " ".join(notes),
     }
+
+
+def no_vehicle_document(character_name: str) -> dict:
+    """The report for a character with no vehicle on record.
+
+    Not an error: a player on foot, or one who has not driven since the server
+    started, is a normal state. Returning a document instead of a 404 means the
+    overlay renders it like any other report instead of an error banner, and a
+    404 stays what it should be — a wrong URL.
+    """
+    return {
+        "title": f"{character_name} — no active vehicle",
+        "subtitle": "On foot or not connected",
+        "sections": [],
+        "footer": (
+            "No vehicle on record for this character: they are on foot, or have "
+            "not driven since the server started. The report fills in once they "
+            "get into a vehicle."
+        ),
+    }
+
+
+def unknown_character_document(guid: str) -> dict:
+    """The report for a GUID the server has never seen."""
+    return {
+        "title": "Unknown character",
+        "subtitle": str(guid),
+        "sections": [],
+        "footer": (
+            "No character with this GUID has joined this server — the client is "
+            "most likely holding a stale ID from an older session."
+        ),
+    }

@@ -145,15 +145,39 @@ class TestPartsEndpoint(TestCase):
         assert payload["sections"]
         assert all({"heading", "lines"} <= set(s) for s in payload["sections"])
 
-    async def test_unknown_character_is_404(self):
+    async def test_unknown_character_still_returns_a_document(self):
+        # A wrong GUID is not a wrong URL: the panel renders the document and
+        # says what happened instead of showing "status code 404".
         response = await self.client.get(f"/guid/{uuid.uuid4()}/parts/")
-        assert response.status_code == 404
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["title"] == "Unknown character"
+        assert payload["sections"] == []
+        assert "stale ID" in payload["footer"]
+
+    async def test_guid_lookup_ignores_case(self):
+        # The GUID in the game's player table does not share the store's casing.
+        with (
+            patch(
+                "amc.mod_server.get_player_last_vehicle",
+                return_value={"vehicle": {"fullName": "Elisa2_C Default__Elisa2"}},
+            ),
+            patch(
+                "amc.mod_server.get_player_last_vehicle_parts",
+                return_value={"parts": _stock_parts()},
+            ),
+        ):
+            response = await self.client.get(
+                f"/guid/{self.character.guid.upper()}/parts/?mode=parts"
+            )
+        assert response.status_code == 200
+        assert response.json()["title"] != "Unknown character"
 
     async def test_bad_mode_is_400(self):
         response = await self.client.get(f"/guid/{self.character.guid}/parts/?mode=x")
         assert response.status_code == 400
 
-    async def test_no_active_vehicle_is_404(self):
+    async def test_no_active_vehicle_returns_a_document(self):
         with (
             patch(
                 "amc.mod_server.get_player_last_vehicle",
@@ -165,8 +189,11 @@ class TestPartsEndpoint(TestCase):
             ),
         ):
             response = await self.client.get(f"/guid/{self.character.guid}/parts/")
-        assert response.status_code == 404
-        assert "No active vehicle" in response.json()["detail"]
+        assert response.status_code == 200
+        payload = response.json()
+        assert "no active vehicle" in payload["title"]
+        assert payload["sections"] == []
+        assert set(payload) == {"title", "subtitle", "sections", "footer"}
 
     async def test_mod_server_failure_is_503(self):
         with patch(
@@ -176,7 +203,7 @@ class TestPartsEndpoint(TestCase):
             response = await self.client.get(f"/guid/{self.character.guid}/parts/")
         assert response.status_code == 503
 
-    async def test_offline_player_is_404_not_503(self):
+    async def test_offline_player_returns_a_document_not_503(self):
         # The mod reports a disconnected character as 400 "Invalid player
         # controller"; that is "offline", not "mod server unavailable". Verified
         # against a live staging server: /player_vehicles/<guid>/last -> 400.
@@ -185,5 +212,5 @@ class TestPartsEndpoint(TestCase):
             side_effect=Exception("Failed to get player last vehicle (400)"),
         ):
             response = await self.client.get(f"/guid/{self.character.guid}/parts/")
-        assert response.status_code == 404
-        assert "offline" in response.json()["detail"]
+        assert response.status_code == 200
+        assert "no active vehicle" in response.json()["title"]
