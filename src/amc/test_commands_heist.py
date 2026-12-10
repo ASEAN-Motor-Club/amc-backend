@@ -268,14 +268,19 @@ def test_flag_parsing_is_case_and_shape_tolerant():
 
 
 @pytest.mark.asyncio
-async def test_disabled_server_refuses_every_entry_point(monkeypatch):
-    """Flag off: all four commands answer "test server only" and start nothing."""
+async def test_disabled_server_is_silent_and_starts_nothing(monkeypatch):
+    """Flag off: the commands exist but answer nothing at all.
+
+    A switched-off server must be indistinguishable from one that never shipped
+    the heist. The old stub replied "only enabled on the test server", which
+    advertised a no-cooldown 120k to anyone who typed /heist on main.
+    """
     monkeypatch.setattr(heist, "HEIST_ENABLED", False)
 
     for command in ("/hh", "/heist crew", "/heist start", "/heist abort"):
         ctx = make_ctx(location=at_bank())
         assert await registry.execute(command, ctx) is True
-        assert "test server" in replies(ctx)[-1]
+        assert replies(ctx) == []
 
     assert heist.active_run() is None
 
