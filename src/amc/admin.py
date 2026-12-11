@@ -2047,8 +2047,8 @@ class GuildCharacterAchievementAdmin(admin.ModelAdmin):
 
 @admin.register(HousingLicense)
 class HousingLicenseAdmin(admin.ModelAdmin):
-    list_display = ["character", "house_key", "rebate_pct", "note"]
-    list_filter = ["rebate_pct"]
+    list_display = ["character", "house_key", "rebate_pct", "subsidy_pct", "note"]
+    list_filter = ["rebate_pct", "subsidy_pct"]
     search_fields = [
         "character__name",
         "character__player__unique_id",

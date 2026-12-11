@@ -2219,6 +2219,16 @@ class HousingLicense(models.Model):
         validators=[MinValueValidator(0), MaxValueValidator(100)],
         help_text="Rebate percentage (0–100)",
     )
+    subsidy_pct = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text=(
+            "Guaranteed rebate percentage (0–100) granted regardless of delivery "
+            "earnings. The larger of this and the earnings-based rebate applies."
+        ),
+    )
     note = models.CharField(max_length=200, blank=True, default="")
 
     class Meta:
@@ -2226,7 +2236,11 @@ class HousingLicense(models.Model):
             models.CheckConstraint(
                 condition=Q(rebate_pct__gte=0) & Q(rebate_pct__lte=100),
                 name="housing_license_rebate_pct_between_0_100",
-            )
+            ),
+            models.CheckConstraint(
+                condition=Q(subsidy_pct__gte=0) & Q(subsidy_pct__lte=100),
+                name="housing_license_subsidy_pct_between_0_100",
+            ),
         ]
 
     def __str__(self):

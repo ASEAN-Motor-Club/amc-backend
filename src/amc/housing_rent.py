@@ -12,7 +12,8 @@ The formula (unchanged from the Discord commands):
     full rent      = base_cost × market_multiplier
     per-day rent   = int(base_cost / MaxHousingPlotRentalDays)
     effective_cost = int(rent_cost × license.rebate_pct / 100)   [if licensed]
-    rebate         = min(delivery earnings in the lookback window, effective_cost)
+    rebate         = max(min(delivery earnings, effective_cost),
+                         int(rent_cost × license.subsidy_pct / 100))  [subsidy]
     net_cost       = max(0, rent_cost − rebate)
 """
 
@@ -61,6 +62,26 @@ async def resolve_base_cost(house_key: str, rent_info: dict) -> int | None:
         return None
 
 
+def licence_rebate(rent_cost: int, earnings: int, license) -> int:
+    """Rebate a licence grants against ``rent_cost`` for ``earnings``.
+
+    ``license.rebate_pct`` caps how much of the rent the earnings may offset;
+    ``license.subsidy_pct`` is a guaranteed offset that ignores earnings
+    entirely. The larger rebate wins and the result never exceeds the rent.
+    """
+    if license is None:
+        effective_cost = rent_cost
+    else:
+        effective_cost = int(rent_cost * license.rebate_pct / 100)
+
+    rebate = min(int(earnings), effective_cost)
+
+    if license is not None and license.subsidy_pct:
+        rebate = max(rebate, int(rent_cost * license.subsidy_pct / 100))
+
+    return max(0, min(rebate, rent_cost))
+
+
 async def compute_rebate(character, house_guid: str | None, rent_cost: int) -> int:
     """Delivery-earnings rebate, capped by the best applicable license."""
     cutoff = timezone.now() - timedelta(days=settings.RENT_REBATE_LOOKBACK_DAYS)
@@ -83,12 +104,7 @@ async def compute_rebate(character, house_guid: str | None, rent_cost: int) -> i
             .afirst()
         )
 
-    if license:
-        effective_cost = int(rent_cost * license.rebate_pct / 100)
-    else:
-        effective_cost = rent_cost
-
-    return min(int(total_earnings), effective_cost)
+    return licence_rebate(rent_cost, int(total_earnings), license)
 
 
 def _quote(rent_cost: int, rebate: int, max_days: int, extend_days: float) -> RentQuote:
