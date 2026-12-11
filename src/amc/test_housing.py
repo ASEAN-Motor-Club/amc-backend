@@ -18,6 +18,7 @@ from django.utils import timezone
 from amc.factories import CharacterFactory, PlayerFactory
 from amc.models import Delivery, HousingLicense, ServerStatus
 from amc_cogs.housing import CharacterSelect, ExtendConfirmView
+from amc.housing_rent import licence_rebate
 from amc_cogs.housing_market import get_market_multiplier
 
 
@@ -865,3 +866,53 @@ class MarketMultiplierTests(TestCase):
         m2, b2 = await get_market_multiplier(houses, 15, cache_timeout=3600)
         self.assertEqual(m1, m2)
         self.assertEqual(b1, b2)
+
+
+class LicenceSubsidyTests(TestCase):
+    """``HousingLicense.subsidy_pct`` — a flat discount that ignores earnings.
+
+    The earnings-based rebate (``rebate_pct``) leaves a permit holder who did no
+    deliveries that fortnight paying full rent. ``subsidy_pct`` is a guaranteed
+    percentage off the rent; the larger of the two rebates wins, and the rebate
+    can never exceed the rent itself.
+    """
+
+    @staticmethod
+    def _licence(rebate_pct="100", subsidy_pct="0"):
+        return HousingLicense(
+            rebate_pct=Decimal(rebate_pct), subsidy_pct=Decimal(subsidy_pct)
+        )
+
+    def test_no_licence_is_earnings_limited(self):
+        self.assertEqual(licence_rebate(1000, 250, None), 250)
+
+    def test_earnings_capped_by_earnings_window(self):
+        self.assertEqual(licence_rebate(1000, 5000, None), 1000)
+
+    def test_plain_licence_is_still_earnings_limited(self):
+        licence = self._licence(rebate_pct="100", subsidy_pct="0")
+        self.assertEqual(licence_rebate(1000, 250, licence), 250)
+
+    def test_subsidy_pays_with_no_earnings(self):
+        licence = self._licence(rebate_pct="100", subsidy_pct="90")
+        self.assertEqual(licence_rebate(1000, 0, licence), 900)
+
+    def test_earnings_win_when_larger_than_subsidy(self):
+        licence = self._licence(rebate_pct="100", subsidy_pct="25")
+        self.assertEqual(licence_rebate(1000, 600, licence), 600)
+
+    def test_subsidy_beats_a_low_earnings_cap(self):
+        licence = self._licence(rebate_pct="10", subsidy_pct="80")
+        self.assertEqual(licence_rebate(1000, 1000, licence), 800)
+
+    def test_full_subsidy_makes_rent_free(self):
+        licence = self._licence(rebate_pct="100", subsidy_pct="100")
+        self.assertEqual(licence_rebate(1000, 0, licence), 1000)
+
+    def test_rebate_never_exceeds_rent(self):
+        licence = self._licence(rebate_pct="100", subsidy_pct="100")
+        self.assertEqual(licence_rebate(777, 999_999, licence), 777)
+
+    def test_zero_rent_is_zero_rebate(self):
+        licence = self._licence(rebate_pct="100", subsidy_pct="100")
+        self.assertEqual(licence_rebate(0, 500, licence), 0)

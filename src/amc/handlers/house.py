@@ -29,7 +29,7 @@ from django.db.models import F, Sum
 from django.utils import timezone
 
 from amc.handlers import register
-from amc.housing_rent import quote_buy, quote_extend
+from amc.housing_rent import licence_rebate, quote_buy, quote_extend
 from amc.mod_server import (
     extend_house_rent,
     get_houses,
@@ -487,12 +487,7 @@ async def handle_rent_extend(event, player, character, ctx):
     if license is None:
         license = await general.order_by("-rebate_pct").afirst()
 
-    if license:
-        effective_cost = int(rent_cost * license.rebate_pct / 100)
-    else:
-        effective_cost = rent_cost
-
-    rebate = min(total_earnings, effective_cost)
+    rebate = licence_rebate(rent_cost, int(total_earnings), license)
     if rebate > 0 and ctx.http_client_mod:
         try:
             await transfer_money(
