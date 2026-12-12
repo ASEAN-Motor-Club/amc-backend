@@ -228,18 +228,39 @@ async def _auto_pay_rent(*, mode, data, player, character, ctx, rent_info=None):
         days_added = float(max_days)
     else:
         pre_grant = data.get("RentLeftSeconds")
-        if pre_grant is None:
-            pre_grant = rent_info.get("Net_RentLeftTimeSeconds", 0)
-            logger.warning(
-                "ServerRentExtendHouse event for character=%s carried no "
-                "RentLeftSeconds (mod build predates it); falling back to live "
-                "rent_info, which may already be topped up",
-                character.guid,
-            )
-        # Downstream quoting reads rent_info, which now shows the topped-up
-        # plot; restore the pre-grant figure so the capped extend is priced.
-        rent_info["Net_RentLeftTimeSeconds"] = pre_grant
-        days_added = days_to_top_up(pre_grant, max_days)
+        if pre_grant is not None and pre_grant >= 0:
+            rent_info["Net_RentLeftTimeSeconds"] = pre_grant
+            days_added = days_to_top_up(pre_grant, max_days)
+        else:
+            # Mod build without the pre-grant field. The client computed
+            # Seconds before the RPC, so it is pre-grant by construction and
+            # beats live rent_info, which the game has already topped up.
+            requested = float(data.get("Seconds", 0) or 0)
+            if requested > 0:
+                days_added = min(requested / 86400.0, float(max_days))
+                rent_info["Net_RentLeftTimeSeconds"] = (
+                    max_days - days_added
+                ) * 86400.0
+                logger.info(
+                    "ServerRentExtendHouse for character=%s carried no "
+                    "RentLeftSeconds (mod predates it); pricing %.2f days from "
+                    "the client's Seconds",
+                    character.guid,
+                    days_added,
+                )
+            else:
+                rent_info["Net_RentLeftTimeSeconds"] = rent_info.get(
+                    "Net_RentLeftTimeSeconds", 0
+                )
+                days_added = days_to_top_up(
+                    rent_info.get("Net_RentLeftTimeSeconds", 0), max_days
+                )
+                logger.warning(
+                    "ServerRentExtendHouse for character=%s carried neither "
+                    "RentLeftSeconds nor Seconds; falling back to live "
+                    "rent_info, which may already be topped up",
+                    character.guid,
+                )
 
     if mode == "buy":
         quote = await quote_buy(

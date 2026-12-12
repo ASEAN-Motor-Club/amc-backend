@@ -120,6 +120,29 @@ class BlockedExtendTests(_Base):
         self.assertEqual(self.transfer_money.await_args.args[1], 3334)
         self.extend_house_rent.assert_awaited_once()
 
+    async def test_old_mod_falls_back_to_client_seconds(self):
+        """Without RentLeftSeconds the client's Seconds still beats live state.
+
+        Deploying the backend ahead of the mod must not regress production into
+        the "no rent left to buy" abort while the wallet is already charged.
+        """
+        await self._fixtures()
+        topped_up = dict(RENT_INFO)
+        topped_up["Net_RentLeftTimeSeconds"] = 15 * 86400
+        self.get_rent_info.return_value = topped_up
+
+        await handle_rent_extend(
+            self.extend_event(), self.player, self.character, self.ctx
+        )  # no RentLeftSeconds in the payload
+
+        self.register_player_withdrawal.assert_awaited_once()
+        self.assertEqual(
+            self.register_player_withdrawal.await_args.args[0], 3330
+        )
+        self.transfer_money.assert_awaited_once()
+        self.assertEqual(self.transfer_money.await_args.args[1], 3334)
+        self.extend_house_rent.assert_awaited_once()
+
     async def test_happy_path_pays_net_and_floats_full_rent(self):
         await self._fixtures()
         await handle_rent_extend(
