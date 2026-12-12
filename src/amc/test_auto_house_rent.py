@@ -187,9 +187,13 @@ class BlockedExtendTests(_Base):
             self.character,
             self.ctx,
         )
-        # Only 10 days remain (15 max − 5 left) — clamp instead of overcharging.
-        self.assertEqual(self.extend_house_rent.await_args.args[3], 10 * 86400)
-        self.assertEqual(self.register_player_withdrawal.await_args.args[0], 3330)
+        # Without a pre-grant figure the request is the only measure of what the
+        # game will add, so the clamp is the 15-day cap rather than the live
+        # remainder (which the game has already consumed by the time we read it).
+        # A vanilla client never requests beyond the remaining room; a spoofed
+        # request overpays its own bank and the float still matches exactly.
+        self.assertEqual(self.extend_house_rent.await_args.args[3], 15 * 86400)
+        self.assertEqual(self.register_player_withdrawal.await_args.args[0], 4995)
 
     async def test_unpriced_plot_never_charges(self):
         await self._fixtures()
