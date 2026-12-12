@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from amc.factories import CharacterFactory, PlayerFactory
 from amc.models import Delivery, HousingLicense, ServerStatus
+from amc.housing_rent import days_to_top_up, game_rent_price
 from amc_cogs.housing import CharacterSelect, ExtendConfirmView
 from amc_cogs.housing_market import get_market_multiplier
 
@@ -865,3 +866,52 @@ class MarketMultiplierTests(TestCase):
         m2, b2 = await get_market_multiplier(houses, 15, cache_timeout=3600)
         self.assertEqual(m1, m2)
         self.assertEqual(b1, b2)
+
+
+class WalletChargeTests(TestCase):
+    """The price the GAME deducts from the wallet, and the top-up duration.
+
+    Measured on staging 2026-12-12 against a real plot (Cost 200,000, ratio 0.01,
+    max 15 days): extending from 5 days topped the rental up to 15 and charged
+    1,334 — i.e. ``ceil(200000 x 0.01 / 15 x 10)``. Passing ``Money`` or
+    ``Seconds`` changed nothing, which is why every rent surface must float this
+    amount instead of the market quote.
+    """
+
+    def test_staging_ten_days_charges_1334(self):
+        self.assertEqual(game_rent_price(200_000, 0.01, 15, 10), 1334)
+
+    def test_staging_eleven_days_charges_1467(self):
+        self.assertEqual(game_rent_price(200_000, 0.01, 15, 11), 1467)
+
+    def test_production_full_period_is_the_plot_cost(self):
+        # prod runs HousingPlotRentalPriceRatio = 1.0
+        self.assertEqual(game_rent_price(250_000, 1.0, 15, 15), 250_000)
+
+    def test_rounding_is_ceiling(self):
+        # 200000 / 15 = 13333.33 -> 13334, truncation would give 13333
+        self.assertEqual(game_rent_price(200_000, 1.0, 15, 1), 13334)
+
+    def test_zero_days_costs_nothing(self):
+        self.assertEqual(game_rent_price(200_000, 1.0, 15, 0), 0)
+
+    def test_zero_cost_or_ratio_costs_nothing(self):
+        self.assertEqual(game_rent_price(0, 1.0, 15, 15), 0)
+        self.assertEqual(game_rent_price(200_000, 0, 15, 15), 0)
+
+    def test_top_up_of_a_fresh_plot_is_the_full_period(self):
+        self.assertEqual(days_to_top_up(0, 15), 15.0)
+
+    def test_top_up_of_partial_rent_is_the_remainder(self):
+        self.assertAlmostEqual(days_to_top_up(5 * 86400, 15), 10.0)
+
+    def test_top_up_of_maxed_plot_is_zero(self):
+        self.assertEqual(days_to_top_up(15 * 86400, 15), 0.0)
+
+    def test_top_up_of_expired_plot_is_the_full_period(self):
+        self.assertEqual(days_to_top_up(-1, 15), 15.0)
+
+    def test_top_up_never_exceeds_max_days(self):
+        self.assertEqual(days_to_top_up(0, 15), 15.0)
+        self.assertEqual(days_to_top_up(-999_999, 15), 15.0)
+

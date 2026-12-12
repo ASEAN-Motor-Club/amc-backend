@@ -14,6 +14,11 @@ The formula (unchanged from the Discord commands):
     effective_cost = int(rent_cost × license.rebate_pct / 100)   [if licensed]
     rebate         = min(delivery earnings in the lookback window, effective_cost)
     net_cost       = max(0, rent_cost − rebate)
+
+That is the *bank* leg. Executing the rent through the mod also makes the game
+deduct its own price from the player's wallet — ``game_rent_price()`` — which no
+licence, rebate or multiplier reaches. Every surface must float that amount into
+the wallet first so the game charge is neutral; otherwise the player pays twice.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import timedelta
+from decimal import ROUND_CEILING, Decimal
 
 from django.conf import settings
 from django.db.models import F, Sum
@@ -89,6 +95,55 @@ async def compute_rebate(character, house_guid: str | None, rent_cost: int) -> i
         effective_cost = rent_cost
 
     return min(int(total_earnings), effective_cost)
+
+
+def days_to_top_up(rent_left_seconds: float | None, max_days: int) -> float:
+    """Days a rent/extension will actually add.
+
+    The native rent call ignores the duration we pass: it tops the rental up to
+    ``MaxHousingPlotRentalDays``. Price and float must use this, not the
+    ``Seconds`` we asked for.
+    """
+    remaining = float(max_days) - float(rent_left_seconds or 0) / SECONDS_PER_DAY
+    return max(0.0, min(float(max_days), remaining))
+
+
+def game_rent_price(base_cost: int, ratio, max_days: int, days_added: float) -> int:
+    """Exact amount the game deducts from the player's in-game wallet.
+
+    The native call computes its own price and ignores the ``Money`` argument we
+    pass — measured on staging: base 200,000, ratio 0.01, 15 max days, 10 days
+    added charged 1,334, i.e. ``ceil(base × ratio ÷ max_days × days_added)``.
+    No licence, rebate or market multiplier reaches it.
+
+    The wallet is charged in full for whatever the game grants, so every rent
+    surface must credit this amount to the wallet before executing, or the
+    player pays the bank *and* their own cash for the same renewal.
+    """
+    if base_cost <= 0 or max_days <= 0 or days_added <= 0:
+        return 0
+    try:
+        ratio_dec = Decimal(str(ratio))
+    except Exception:
+        return 0
+    if ratio_dec <= 0:
+        return 0
+    amount = (
+        Decimal(int(base_cost)) * ratio_dec * Decimal(str(days_added))
+    ) / Decimal(int(max_days))
+    return int(amount.to_integral_value(rounding=ROUND_CEILING))
+
+
+async def compute_game_charge(
+    house_key: str, rent_info: dict, days_added: float
+) -> int:
+    """``game_rent_price`` with the base cost and ratio resolved from live data."""
+    base_cost = await resolve_base_cost(house_key, rent_info)
+    if base_cost is None:
+        return 0
+    ratio = rent_info.get("HousingPlotRentalPriceRatio", DEFAULT_HOUSING_RATIO)
+    max_days = rent_info.get("MaxHousingPlotRentalDays", DEFAULT_MAX_DAYS)
+    return game_rent_price(base_cost, ratio, max_days, days_added)
 
 
 def _quote(rent_cost: int, rebate: int, max_days: int, extend_days: float) -> RentQuote:

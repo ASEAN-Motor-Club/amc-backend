@@ -29,7 +29,12 @@ from django.db.models import F, Sum
 from django.utils import timezone
 
 from amc.handlers import register
-from amc.housing_rent import quote_buy, quote_extend
+from amc.housing_rent import (
+    compute_game_charge,
+    days_to_top_up,
+    quote_buy,
+    quote_extend,
+)
 from amc.mod_server import (
     extend_house_rent,
     get_houses,
@@ -38,7 +43,7 @@ from amc.mod_server import (
     show_popup,
     transfer_money,
 )
-from amc.models import Delivery, House, HousingLicense
+from amc.models import Delivery, HousingLicense
 from amc_cogs.housing_market import get_market_multiplier
 from amc_finance.loans import get_player_bank_balance
 from amc_finance.services import (
@@ -107,36 +112,26 @@ def _plot_label(rent_info, house_guid):
     return rent_info.get("HousegKey") or house_guid or "unknown"
 
 
-async def _compute_rent_cost(http_client_mod, house_guid, rent_info=None):
-    """Compute the rent cost for a house from the mod's server config + House model."""
+async def _game_charge_for_new_rent(http_client_mod, house_guid, rent_info=None):
+    """What the game itself charges the wallet for a fresh rental.
+
+    Not the backend's quote: the native call prices the plot off its own config
+    (``Cost × ratio ÷ max_days × days``), ignoring licences, rebates and the
+    market multiplier. This is the amount to refund a blocked in-game rent and
+    the amount to float before executing one.
+    """
     if not house_guid:
         return 0
 
     if rent_info is None:
         rent_info = await _fetch_rent_info(http_client_mod, house_guid)
 
-    ratio = rent_info.get("HousingPlotRentalPriceRatio", DEFAULT_HOUSING_RATIO)
-    max_days = rent_info.get("MaxHousingPlotRentalDays", 15)
     house_key = rent_info.get("HousegKey", "")
     if not house_key:
         return 0
 
-    try:
-        house_obj = await House.objects.aget(key=house_key)
-    except House.DoesNotExist:
-        logger.warning("House model not found for key=%s (guid=%s)", house_key, house_guid)
-        return 0
-
-    base_cost = int(house_obj.cost * ratio)
-
-    try:
-        houses = await get_houses(http_client_mod)
-        multiplier, _ = await get_market_multiplier(houses, max_days)
-    except Exception:
-        logger.warning("Failed to compute market multiplier, using 1.0", exc_info=True)
-        multiplier = 1.0
-
-    return int(base_cost * multiplier)
+    max_days = rent_info.get("MaxHousingPlotRentalDays", 15)
+    return await compute_game_charge(house_key, rent_info, float(max_days))
 
 
 async def _popup(ctx, character, message):
@@ -161,22 +156,23 @@ async def _market_multiplier(http_client_mod, rent_info):
         return 1.0
 
 
-async def _reverse_wallet_float(ctx, player, character, quote, reason):
+async def _reverse_wallet_float(ctx, player, character, amount, reason):
     """Best-effort reversal of the wallet float when execution fails."""
+    if amount <= 0:
+        return
     try:
         await transfer_money(
             ctx.http_client_mod,
-            -quote.rent_cost,
+            -amount,
             "House Rent Reversal",
             str(player.unique_id),
         )
     except Exception:
-        logger.error(
+        logger.exception(
             "Could not claw back wallet float of %d for %s (%s) — reconcile manually",
-            quote.rent_cost,
+            amount,
             character.guid,
             reason,
-            exc_info=True,
         )
 
 
@@ -188,12 +184,11 @@ async def _refund_bank(character, player, quote, reason):
             quote.net_cost, character, player, description="House Rent Reversal"
         )
     except Exception:
-        logger.error(
+        logger.exception(
             "Could not refund bank withdrawal of %d for %s (%s) — reconcile manually",
             quote.net_cost,
             character.guid,
             reason,
-            exc_info=True,
         )
 
 
@@ -290,14 +285,25 @@ async def _auto_pay_rent(*, mode, data, player, character, ctx, rent_info=None):
             )
             return
 
-    # Float the wallet the FULL rent so the game-side charge cannot fail on a
-    # low wallet balance. It is consumed by the charge itself, so the wallet
-    # ends up whole; the player's real payment is the bank withdrawal.
+    # Float the wallet the amount the GAME will charge — not the quote. The
+    # native call prices the plot itself (base × ratio ÷ max_days × days added)
+    # and ignores licences, rebate and market multiplier, so floating
+    # quote.rent_cost leaves the player short whenever the multiplier is < 1.
+    days_added = (
+        float(quote.max_days)
+        if mode == "buy"
+        else days_to_top_up(
+            rent_info.get("Net_RentLeftTimeSeconds", 0), quote.max_days
+        )
+    )
+    wallet_charge = await compute_game_charge(
+        rent_info.get("HousegKey", ""), rent_info, days_added
+    )
     floated = False
     try:
         await transfer_money(
             ctx.http_client_mod,
-            quote.rent_cost,
+            wallet_charge,
             "House Rent",
             str(player.unique_id),
         )
@@ -305,7 +311,7 @@ async def _auto_pay_rent(*, mode, data, player, character, ctx, rent_info=None):
     except Exception:
         logger.warning(
             "Failed to float wallet rent of %d for %s",
-            quote.rent_cost,
+            wallet_charge,
             character.guid,
             exc_info=True,
         )
@@ -343,7 +349,9 @@ async def _auto_pay_rent(*, mode, data, player, character, ctx, rent_info=None):
             exc_info=True,
         )
         if floated:
-            await _reverse_wallet_float(ctx, player, character, quote, str(exc))
+            await _reverse_wallet_float(
+                ctx, player, character, wallet_charge, str(exc)
+            )
         await _refund_bank(character, player, quote, str(exc))
         await _popup(
             ctx,
@@ -405,7 +413,7 @@ async def handle_rent(event, player, character, ctx):
 
     # The blocked in-game rent already charged the wallet; refund it before the
     # automatic path re-executes the rental with a controlled float.
-    rent_cost = await _compute_rent_cost(
+    rent_cost = await _game_charge_for_new_rent(
         ctx.http_client_mod, house_guid, rent_info=rent_info
     )
     if rent_cost > 0:
