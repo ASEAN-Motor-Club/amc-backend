@@ -94,6 +94,32 @@ class _Base(TestCase):
 
 
 class BlockedExtendTests(_Base):
+    async def test_pre_grant_rent_left_drives_the_charge(self):
+        """The live rent_info is already topped up by the time the event lands.
+
+        Reading it would report 0 days to add and abort the payment, so the
+        float and the bank charge must come from the hook's pre-grant figure.
+        """
+        await self._fixtures()
+        topped_up = dict(RENT_INFO)
+        topped_up["Net_RentLeftTimeSeconds"] = 15 * 86400
+        self.get_rent_info.return_value = topped_up
+
+        await handle_rent_extend(
+            self.extend_event(RentLeftSeconds=5 * 86400),
+            self.player,
+            self.character,
+            self.ctx,
+        )
+
+        # 10 days added either way: 3330 bank, 3334 float.
+        self.register_player_withdrawal.assert_awaited_once()
+        args = self.register_player_withdrawal.await_args.args
+        self.assertEqual(args[0], 3330)
+        self.transfer_money.assert_awaited_once()
+        self.assertEqual(self.transfer_money.await_args.args[1], 3334)
+        self.extend_house_rent.assert_awaited_once()
+
     async def test_happy_path_pays_net_and_floats_full_rent(self):
         await self._fixtures()
         await handle_rent_extend(

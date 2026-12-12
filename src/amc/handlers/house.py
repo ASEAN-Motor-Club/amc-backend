@@ -217,6 +217,30 @@ async def _auto_pay_rent(*, mode, data, player, character, ctx, rent_info=None):
         return
 
     multiplier = await _market_multiplier(ctx.http_client_mod, rent_info)
+
+    # The native call tops the plot up to max_days and charges the wallet while
+    # the RPC is being handled — the mod's blocked branch only zeroes the
+    # parameters, which the game ignores. So by the time this event reaches us
+    # rent_info already shows the topped-up plot, and days_to_top_up() would
+    # read zero. The hook reports the pre-grant figure for exactly this reason.
+    max_days = int(rent_info.get("MaxHousingPlotRentalDays", 15) or 15)
+    if mode == "buy":
+        days_added = float(max_days)
+    else:
+        pre_grant = data.get("RentLeftSeconds")
+        if pre_grant is None:
+            pre_grant = rent_info.get("Net_RentLeftTimeSeconds", 0)
+            logger.warning(
+                "ServerRentExtendHouse event for character=%s carried no "
+                "RentLeftSeconds (mod build predates it); falling back to live "
+                "rent_info, which may already be topped up",
+                character.guid,
+            )
+        # Downstream quoting reads rent_info, which now shows the topped-up
+        # plot; restore the pre-grant figure so the capped extend is priced.
+        rent_info["Net_RentLeftTimeSeconds"] = pre_grant
+        days_added = days_to_top_up(pre_grant, max_days)
+
     if mode == "buy":
         quote = await quote_buy(
             character,
@@ -232,7 +256,10 @@ async def _auto_pay_rent(*, mode, data, player, character, ctx, rent_info=None):
             house_key=rent_info.get("HousegKey", ""),
             rent_info=rent_info,
             multiplier=multiplier,
-            seconds=float(data.get("Seconds", 0) or 0),
+            # Charge the bank for what the game actually grants, not for what
+            # the client asked for: the game always tops up to max, so a
+            # partial request would otherwise be a free ride on the bank leg.
+            seconds=days_added * 86400.0,
         )
 
     if quote is None:
@@ -289,13 +316,6 @@ async def _auto_pay_rent(*, mode, data, player, character, ctx, rent_info=None):
     # native call prices the plot itself (base × ratio ÷ max_days × days added)
     # and ignores licences, rebate and market multiplier, so floating
     # quote.rent_cost leaves the player short whenever the multiplier is < 1.
-    days_added = (
-        float(quote.max_days)
-        if mode == "buy"
-        else days_to_top_up(
-            rent_info.get("Net_RentLeftTimeSeconds", 0), quote.max_days
-        )
-    )
     wallet_charge = await compute_game_charge(
         rent_info.get("HousegKey", ""), rent_info, days_added
     )
