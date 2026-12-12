@@ -800,6 +800,33 @@ async def spawn_assets(session, assets):
             raise Exception("Failed to spawn asset")
 
 
+async def set_asset_transform(
+    session, tag, *, location=None, rotation=None, scale=None
+):
+    """Move/rotate/scale a spawned actor, found by its tag.
+
+    Only the parts given are set, and each is the WHOLE new value — never a
+    step — so a reordered or retried line cannot leave an object half-moved.
+    Returns False when no actor carries the tag (spawned before a restart, or
+    already despawned): the caller's `WorldObject` row is still the durable
+    record, so that is a note, not a failure.
+    """
+    await _write_limiter.acquire()
+    data = {"Tag": tag}
+    if location is not None:
+        data["Location"] = location
+    if rotation is not None:
+        data["Rotation"] = rotation
+    if scale is not None:
+        data["Scale"] = scale
+    async with session.post("/assets/transform", json=data) as resp:
+        if resp.status == 404:
+            return False
+        if resp.status != 204:
+            raise Exception(f"Failed to transform asset (HTTP {resp.status})")
+        return True
+
+
 async def despawn_by_tag(session, tag):
     await _write_limiter.acquire()
     data = {"Tag": tag, "Tags": []}

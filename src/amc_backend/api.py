@@ -106,3 +106,6 @@ api.add_router("/shortcut_zones/", "amc.api.routes.shortcut_zones_router")
 
 # Economy management — subsidy rules and job posting config (internal, Tailscale-only)
 api.add_router("/economy/", "amc.api.economy_routes.router")
+
+# Static props: what /spawn_object placed, for the client overlay's edit panel
+api.add_router("/world_objects/", "amc.api.world_object_routes.world_objects_router")

@@ -8,6 +8,7 @@ from amc.command_framework import registry, CommandContext
 from amc.mod_server import (
     show_popup,
     despawn_by_tag,
+    set_asset_transform,
     spawn_garage,
     get_player,
     spawn_assets,
@@ -36,7 +37,12 @@ from amc.models import (
     TeleportPoint,
 )
 from amc.enums import VehicleKey, VehicleKeyByLabel
-from amc.spawnable_objects import SPAWNABLE_OBJECT_CATEGORIES, SPAWNABLE_OBJECTS
+from amc.spawnable_objects import (
+    SPAWNABLE_OBJECT_CATEGORIES,
+    SPAWNABLE_OBJECTS,
+    SpawnableObject,
+)
+from amc import static_props
 from django.contrib.gis.geos import Point
 from django.utils import timezone
 from django.utils.translation import gettext as _, gettext_lazy
@@ -973,6 +979,122 @@ async def cmd_spawn_asset(ctx: CommandContext, asset_path: str):
     )
 
 
+# ---------------------------------------------------------------- static props
+#
+# The Static props panel in the overlay (egui) spawns through these three
+# commands. Every object it places is a `WorldObject` row, and that row's pk is
+# the `<id>` the transform and delete commands take: the actor in game carries
+# `amcobj_<id>` as a tag, so the mod can find it again, and the row is what a
+# restart re-creates. See `amc/static_props.py` for the tag and row shapes.
+
+
+def _static_prop_reply_id(row) -> str:
+    return f"#{row.pk}"
+
+
+async def _static_prop_row(obj_id: int):
+    """The spawned static prop with this id, or None.
+
+    Scoped to tagged rows: `/delete_object 7` must not reach a house or a
+    garage that happens to share the pk.
+    """
+    return await WorldObject.objects.filter(
+        pk=obj_id, tag__startswith=static_props.TAG_PREFIX
+    ).afirst()
+
+
+async def _spawn_object_at(
+    ctx: CommandContext,
+    obj: SpawnableObject,
+    loc: dict,
+    rot: dict,
+):
+    """Create the row, tag it, then spawn the actor from the row.
+
+    Row first because the tag carries the pk, and the tag has to reach the
+    actor at spawn time or the object cannot be moved or deleted afterwards.
+    Spawning through `generate_asset_data()` keeps one description of an object
+    shared by this command and the restart task.
+    """
+    world_obj = await WorldObject.objects.acreate(
+        asset_path=obj.asset_path,
+        location_x=loc["X"],
+        location_y=loc["Y"],
+        location_z=loc["Z"],
+        yaw=rot.get("Yaw", 0.0),
+        pitch=rot.get("Pitch", 0.0),
+        roll=rot.get("Roll", 0.0),
+        scale=1.0,
+        scale_x=1.0,
+        scale_y=1.0,
+        scale_z=1.0,
+    )
+    world_obj.tag = static_props.tag_for(world_obj.pk)
+    await world_obj.asave(update_fields=["tag"])
+    await spawn_assets(ctx.http_client_mod, [world_obj.generate_asset_data()])
+    return world_obj
+
+
+@registry.register(
+    "/spawn_object",
+    description=gettext_lazy(
+        "Spawn a garage/world object by alias at a point, in game coordinates"
+    ),
+    category="Admin",
+)
+async def cmd_spawn_object_at(
+    ctx: CommandContext, alias: str, x: int, y: int, z: int
+):
+    """`/spawn_object <alias> <x> <y> <z>` — the overlay panel's form.
+
+    Registered BEFORE the bare form so an argument count that matches neither
+    (`/spawn_object cone 1 2`) reports this usage line, which is the form that
+    carries coordinates.
+    """
+    if not ctx.player_info or not ctx.player_info.get("bIsAdmin"):
+        await ctx.reply(_("Admin-only"))
+        return
+
+    obj = SPAWNABLE_OBJECTS.get(alias.strip().lower())
+    if obj is None:
+        await ctx.reply(
+            _(
+                "<Title>Unknown Alias</>\n\n"
+                "No spawnable object named {alias}.\n"
+                "Use /spawn_object to list available aliases."
+            ).format(alias=alias)
+        )
+        return
+
+    try:
+        player_data = await get_player(
+            ctx.http_client_mod, str(ctx.player.unique_id), force_refresh=True
+        )
+    except Exception:  # a failed yaw fetch must not abort the spawn
+        logger.warning("spawn_object: get_player failed, falling back", exc_info=True)
+        player_data = None
+    rot = player_data.get("Rotation", {}) if player_data else {}
+
+    # The point is on a surface (the crosshair hit, or the caller's own feet),
+    # and the actor's origin goes exactly there: the object sits ON the
+    # surface, with no height offset of the kind a camera position needs.
+    loc = {"X": float(x), "Y": float(y), "Z": float(z)}
+    world_obj = await _spawn_object_at(ctx, obj, loc, rot)
+    await ctx.reply(
+        _(
+            "<Title>Object Spawned</>\n\n"
+            "{desc} (<Bold>{alias}</>) spawned at {x}, {y}, {z} ({id})."
+        ).format(
+            desc=obj.description,
+            alias=obj.alias,
+            x=x,
+            y=y,
+            z=z,
+            id=_static_prop_reply_id(world_obj),
+        )
+    )
+
+
 @registry.register(
     "/spawn_object",
     description=gettext_lazy(
@@ -983,6 +1105,21 @@ async def cmd_spawn_asset(ctx: CommandContext, asset_path: str):
 async def cmd_spawn_object(ctx: CommandContext, alias: str | None = None):
     if not ctx.player_info or not ctx.player_info.get("bIsAdmin"):
         await ctx.reply(_("Admin-only"))
+        return
+
+    # The framework's last string argument swallows the rest of the line, so a
+    # malformed coordinate form (`/spawn_object cone 1 2`) lands here instead of
+    # falling through to the usage reply. An alias is one token: anything longer
+    # is numbers the caller meant to place the object with.
+    if alias and len(alias.split()) != 1:
+        await ctx.reply(
+            _(
+                "<Title>Usage</>\n\n"
+                "/spawn_object <alias> [x y z]\n\n"
+                "Either the alias alone, to place it at your crosshair, or the "
+                "alias and a point in game coordinates."
+            )
+        )
         return
 
     if not alias:
@@ -1028,23 +1165,132 @@ async def cmd_spawn_object(ctx: CommandContext, alias: str | None = None):
             "Z": ctx.player_info["Location"]["Z"] - 30,
         }
     rot = player_data.get("Rotation", {}) if player_data else {}
-    yaw = rot.get("Yaw", 0.0)
 
-    await spawn_assets(
-        ctx.http_client_mod,
-        [{"AssetPath": obj.asset_path, "Location": loc, "Rotation": rot}],
-    )
-
-    world_obj = await WorldObject.objects.acreate(
-        asset_path=obj.asset_path,
-        location_x=loc["X"],
-        location_y=loc["Y"],
-        location_z=loc["Z"],
-        yaw=yaw,
-    )
+    world_obj = await _spawn_object_at(ctx, obj, loc, rot)
     await ctx.reply(
-        _("<Title>Object Spawned</>\n\n{desc} (<Bold>{alias}</>) spawned (#{id}).").format(
-            desc=obj.description, alias=obj.alias, id=world_obj.pk
+        _("<Title>Object Spawned</>\n\n{desc} (<Bold>{alias}</>) spawned ({id}).").format(
+            desc=obj.description,
+            alias=obj.alias,
+            id=_static_prop_reply_id(world_obj),
+        )
+    )
+
+
+@registry.register(
+    "/transform_object",
+    description=gettext_lazy(
+        "Move, rotate or scale a spawned object: /transform_object <id> "
+        "pos|rot|scale <a> <b> <c> (Admin)"
+    ),
+    category="Admin",
+)
+async def cmd_transform_object(
+    ctx: CommandContext,
+    obj_id: int,
+    mode: str,
+    a: float,
+    b: float,
+    c: float,
+):
+    r"""`/transform_object <id> pos|rot|scale <a> <b> <c>`.
+
+    One registration for all three modes, with float arguments: the framework
+    captures a mode word with `\S+`, so three separate registrations would each
+    match the other's lines and the first one would reject a valid mode.
+    Each call carries the WHOLE new value, never a step, so a dropped line
+    cannot leave an object half-moved.
+    """
+    if not ctx.player_info or not ctx.player_info.get("bIsAdmin"):
+        await ctx.reply(_("Admin-only"))
+        return
+
+    mode = mode.strip().lower()
+    if mode not in static_props.MODES:
+        await ctx.reply(
+            _("<Title>Usage</>\n\n/transform_object <id> pos|rot|scale <a> <b> <c>")
+        )
+        return
+
+    row = await _static_prop_row(obj_id)
+    if row is None:
+        await ctx.reply(
+            _("<Title>No Object</>\n\nNo object #{id}.").format(id=obj_id)
+        )
+        return
+
+    fields: list[str] = []
+    if mode == "pos":
+        row.location_x, row.location_y, row.location_z = a, b, c
+        fields = ["location_x", "location_y", "location_z"]
+        body = {"location": {"X": a, "Y": b, "Z": c}}
+        detail = f"{a:.0f}, {b:.0f}, {c:.0f}"
+        heading = _("Object Moved")
+    elif mode == "rot":
+        row.yaw, row.pitch, row.roll = a, b, c
+        fields = ["yaw", "pitch", "roll"]
+        body = {"rotation": {"Yaw": a, "Pitch": b, "Roll": c}}
+        detail = f"{a:.0f}°, {b:.0f}°, {c:.0f}°"
+        heading = _("Object Rotated")
+    else:
+        sx = static_props.clamp_scale(a)
+        sy = static_props.clamp_scale(b)
+        sz = static_props.clamp_scale(c)
+        row.scale_x, row.scale_y, row.scale_z = sx, sy, sz
+        fields = ["scale_x", "scale_y", "scale_z"]
+        body = {"scale": {"X": sx, "Y": sy, "Z": sz}}
+        detail = f"{sx:.2f} × {sy:.2f} × {sz:.2f}"
+        heading = _("Object Scaled")
+
+    # The row is the durable record: save it even when the actor is not in the
+    # game right now (spawned before a restart, or already despawned), so the
+    # next restore brings it back at the new transform.
+    await row.asave(update_fields=fields)
+    actor_found = True
+    try:
+        actor_found = await set_asset_transform(ctx.http_client_mod, row.tag, **body)
+    except Exception as e:  # noqa: BLE001 - the row is saved; say the actor is not
+        logger.warning("transform_object: mod rejected the transform: %s", e)
+        actor_found = False
+
+    alias = static_props.alias_for_asset_path(row.asset_path) or row.asset_path
+    note = "" if actor_found else _("\n\nSaved; it is not spawned right now.")
+    await ctx.reply(
+        _("<Title>{heading}</>\n\n<Bold>{alias}</> #{id} → {detail}{note}").format(
+            heading=heading, alias=alias, id=obj_id, detail=detail, note=note
+        )
+    )
+
+
+@registry.register(
+    "/delete_object",
+    description=gettext_lazy("Delete a spawned object by id (Admin)"),
+    category="Admin",
+)
+async def cmd_delete_object(ctx: CommandContext, obj_id: int):
+    if not ctx.player_info or not ctx.player_info.get("bIsAdmin"):
+        await ctx.reply(_("Admin-only"))
+        return
+
+    row = await _static_prop_row(obj_id)
+    if row is None:
+        await ctx.reply(
+            _("<Title>No Object</>\n\nNo object #{id}.").format(id=obj_id)
+        )
+        return
+
+    alias = static_props.alias_for_asset_path(row.asset_path) or row.asset_path
+    tag = row.tag
+    # Delete the row first: the durable record going away is what stops a
+    # restart from bringing the object back. The actor despawn is best-effort.
+    await row.adelete()
+    try:
+        await despawn_by_tag(ctx.http_client_mod, tag)
+    except Exception as e:  # noqa: BLE001 - a gone actor is not a failed delete
+        logger.warning("delete_object: despawn by tag failed: %s", e)
+
+    await ctx.reply(
+        _("<Title>Object Removed</>\n\n<Bold>{alias}</> #{id} deleted.").format(
+            alias=alias, id=obj_id
         )
     )
 

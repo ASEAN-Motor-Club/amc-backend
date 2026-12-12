@@ -3540,6 +3540,13 @@ class WorldObject(models.Model):
     # Orientation and Scale
     yaw = models.FloatField(default=0.0, help_text="Rotation in degrees (0=X+, 90=Y+)")
     scale = models.FloatField(default=1.0, help_text="Uniform scale factor")
+    # Per-axis transform, written by /transform_object. NULL means "not set",
+    # which keeps every row written before these existed on yaw + uniform scale.
+    pitch = models.FloatField(null=True, blank=True, help_text="Rotation in degrees")
+    roll = models.FloatField(null=True, blank=True, help_text="Rotation in degrees")
+    scale_x = models.FloatField(null=True, blank=True, help_text="Length scale factor")
+    scale_y = models.FloatField(null=True, blank=True, help_text="Width scale factor")
+    scale_z = models.FloatField(null=True, blank=True, help_text="Height scale factor")
 
     tag = models.CharField(max_length=256, null=True, blank=True)
     notes = models.TextField(blank=True)
@@ -3550,12 +3557,21 @@ class WorldObject(models.Model):
             "X": self.location_x,
             "Y": self.location_y,
         }
+        # The per-axis fields win when they exist; the uniform `scale` and yaw
+        # stay the fallback for rows that predate them.
+        sx = self.scale_x if self.scale_x is not None else self.scale
+        sy = self.scale_y if self.scale_y is not None else self.scale
+        sz = self.scale_z if self.scale_z is not None else self.scale
         data = {
             "AssetPath": self.asset_path,
             "decal": {"DecalLayers": {}},
             "Location": current_location,
-            "scale": {"X": self.scale, "Z": self.scale, "Y": self.scale},
-            "Rotation": {"Roll": 0, "Pitch": 0, "Yaw": self.yaw},
+            "scale": {"X": sx, "Z": sz, "Y": sy},
+            "Rotation": {
+                "Roll": self.roll if self.roll is not None else 0,
+                "Pitch": self.pitch if self.pitch is not None else 0,
+                "Yaw": self.yaw,
+            },
         }
         if self.tag:
             data["tag"] = self.tag
