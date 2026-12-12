@@ -3,8 +3,8 @@
 A player renting or extending rent in game is blocked by the mod hook, which
 emits a ``Blocked = true`` event over SSE. The backend pays the rent itself:
 verify the Discord link, price it (market multiplier + license rebate), check
-the bank, withdraw the net cost, float the FULL rent into the wallet so the
-game-side charge cannot fail, then re-execute through the mod webserver.
+the bank, withdraw the net cost, float the GAME's own price into the wallet (the
+quote is not what the wallet loses), then re-execute through the mod webserver.
 """
 
 from decimal import Decimal
@@ -106,10 +106,11 @@ class BlockedExtendTests(_Base):
         self.assertEqual(args[0], 3330)
         self.assertEqual(args[1], self.character)
 
-        # Wallet floated with the FULL rent, not the discounted amount.
+        # Floated with the GAME's price, not the quote: ceil(1000 × 5.0 ÷ 15 ×
+        # 10 days) = 3334, while the backend's quote rounds per-day to 3330.
         self.transfer_money.assert_awaited_once()
         t_args = self.transfer_money.await_args.args
-        self.assertEqual(t_args[1], 3330)
+        self.assertEqual(t_args[1], 3334)
         self.assertEqual(t_args[3], str(self.player.unique_id))
 
         # Executed with the requested duration AND the matching wallet charge.
@@ -140,6 +141,22 @@ class BlockedExtendTests(_Base):
         # Only 10 days remain (15 max − 5 left) — clamp instead of overcharging.
         self.assertEqual(self.extend_house_rent.await_args.args[3], 10 * 86400)
         self.assertEqual(self.register_player_withdrawal.await_args.args[0], 3330)
+
+    async def test_unpriced_plot_never_charges(self):
+        await self._fixtures()
+        unpriced = dict(RENT_INFO)
+        unpriced.pop("Cost")
+        unpriced["HousegKey"] = "No_Such_Plot_99"
+        self.get_rent_info.return_value = unpriced
+
+        await handle_rent_extend(
+            self.extend_event(), self.player, self.character, self.ctx
+        )
+
+        self.register_player_withdrawal.assert_not_awaited()
+        self.transfer_money.assert_not_awaited()
+        self.extend_house_rent.assert_not_awaited()
+        self.record_treasury_rent_income.assert_not_awaited()
 
     async def test_unverified_player_is_blocked_without_charging(self):
         await self._fixtures()
@@ -196,8 +213,8 @@ class BlockedExtendTests(_Base):
 
         # effective = 3330 * 50% = 1665 → rebate 1665 → net 1665
         self.assertEqual(self.register_player_withdrawal.await_args.args[0], 1665)
-        # The wallet float is still the full rent, so the game charge succeeds.
-        self.assertEqual(self.transfer_money.await_args.args[1], 3330)
+        # The wallet float is still the game's full price, so the charge lands.
+        self.assertEqual(self.transfer_money.await_args.args[1], 3334)
         self.assertEqual(self.record_treasury_rent_income.await_args.args[0], 1665)
 
     async def test_execution_failure_reverses_float_and_bank(self):
@@ -210,7 +227,7 @@ class BlockedExtendTests(_Base):
 
         # Second transfer is the negative clawback of the float.
         self.assertEqual(self.transfer_money.await_count, 2)
-        self.assertEqual(self.transfer_money.await_args.args[1], -3330)
+        self.assertEqual(self.transfer_money.await_args.args[1], -3334)
         self.register_player_deposit.assert_awaited_once()
         self.assertEqual(self.register_player_deposit.await_args.args[0], 3330)
         self.record_treasury_rent_income.assert_not_awaited()

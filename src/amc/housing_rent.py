@@ -136,11 +136,21 @@ def game_rent_price(base_cost: int, ratio, max_days: int, days_added: float) -> 
 
 async def compute_game_charge(
     house_key: str, rent_info: dict, days_added: float
-) -> int:
-    """``game_rent_price`` with the base cost and ratio resolved from live data."""
+) -> int | None:
+    """``game_rent_price`` with the base cost and ratio resolved from live data.
+
+    Returns ``None`` when the plot cannot be priced — the caller must then
+    refuse to execute rather than float 0, which would leave the game's charge
+    landing on the player a second time.
+    """
     base_cost = await resolve_base_cost(house_key, rent_info)
     if base_cost is None:
-        return 0
+        logger.error(
+            "Cannot price the game-side rent charge: house_key=%r missing from "
+            "amc_house and rentinfo carries no Cost",
+            house_key,
+        )
+        return None
     ratio = rent_info.get("HousingPlotRentalPriceRatio", DEFAULT_HOUSING_RATIO)
     max_days = rent_info.get("MaxHousingPlotRentalDays", DEFAULT_MAX_DAYS)
     return game_rent_price(base_cost, ratio, max_days, days_added)

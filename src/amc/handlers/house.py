@@ -299,14 +299,27 @@ async def _auto_pay_rent(*, mode, data, player, character, ctx, rent_info=None):
     wallet_charge = await compute_game_charge(
         rent_info.get("HousegKey", ""), rent_info, days_added
     )
+    if wallet_charge is None:
+        # Executing without the float would charge the player twice. Refuse.
+        await _refund_bank(character, player, quote, "plot cannot be priced")
+        await _popup(
+            ctx,
+            character,
+            RENT_FAILED_POPUP.format(
+                plot=plot, reason="The plot could not be priced. Nothing was charged."
+            ),
+        )
+        return
+
     floated = False
     try:
-        await transfer_money(
-            ctx.http_client_mod,
-            wallet_charge,
-            "House Rent",
-            str(player.unique_id),
-        )
+        if wallet_charge > 0:
+            await transfer_money(
+                ctx.http_client_mod,
+                wallet_charge,
+                "House Rent",
+                str(player.unique_id),
+            )
         floated = True
     except Exception:
         logger.warning(
@@ -416,7 +429,17 @@ async def handle_rent(event, player, character, ctx):
     rent_cost = await _game_charge_for_new_rent(
         ctx.http_client_mod, house_guid, rent_info=rent_info
     )
-    if rent_cost > 0:
+    if rent_cost is None:
+        # We cannot know what the game took, so refunding a guess would be
+        # wrong in either direction. Log loudly for manual reconciliation.
+        logger.error(
+            "Blocked in-game rent on an unpriced plot: player=%s character=%s "
+            "house=%s — wallet was charged by the game, refund not issued",
+            player.unique_id,
+            character.guid,
+            house_guid,
+        )
+    elif rent_cost > 0:
         try:
             await transfer_money(
                 ctx.http_client_mod,

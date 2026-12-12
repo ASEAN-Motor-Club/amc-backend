@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from amc.factories import CharacterFactory, PlayerFactory
 from amc.models import Delivery, HousingLicense, ServerStatus
-from amc.housing_rent import days_to_top_up, game_rent_price
+from amc.housing_rent import compute_game_charge, days_to_top_up, game_rent_price
 from amc_cogs.housing import CharacterSelect, ExtendConfirmView
 from amc_cogs.housing_market import get_market_multiplier
 
@@ -48,8 +48,10 @@ class ExtendConfirmViewConfirmTests(TestCase):
       2. Call extend_house_rent to extend the rent on the game server
       3. Record net_cost as treasury income
 
-    It should NOT:
-      - Send any money back to the player (no transfer_money / send_fund_to_player_wallet)
+    It should NOT send any money back to the player as a rebate cashback.
+
+    It SHOULD credit the wallet with the price the game itself will charge
+    (``wallet_charge``) before executing, so that charge is neutral.
     """
 
     def _make_view(
@@ -60,6 +62,7 @@ class ExtendConfirmViewConfirmTests(TestCase):
         rent_cost=1000,
         rebate=0,
         net_cost=1000,
+        wallet_charge=0,
     ):
         return ExtendConfirmView(
             character=character,
@@ -72,6 +75,7 @@ class ExtendConfirmViewConfirmTests(TestCase):
             rebate=rebate,
             net_cost=net_cost,
             mod_session=AsyncMock(),
+            wallet_charge=wallet_charge,
         )
 
     @patch("amc_cogs.housing.transfer_money", new_callable=AsyncMock)
@@ -230,22 +234,32 @@ class ExtendConfirmViewConfirmTests(TestCase):
     @patch("amc_cogs.housing.record_treasury_rent_income", new_callable=AsyncMock)
     @patch("amc_cogs.housing.register_player_withdrawal", new_callable=AsyncMock)
     @patch("amc_cogs.housing.get_player_bank_balance", new_callable=AsyncMock)
+    @patch("amc_cogs.housing.transfer_money", new_callable=AsyncMock)
     async def test_extend_failure_no_treasury_record(
-        self, mock_balance, mock_withdrawal, mock_treasury, mock_extend
+        self, mock_transfer, mock_balance, mock_withdrawal, mock_treasury, mock_extend
     ):
-        """If extend_house_rent fails, treasury should not record income."""
+        """If extend_house_rent fails, treasury records nothing and the float is
+        clawed back."""
         player = await sync_to_async(PlayerFactory)()
         character = await sync_to_async(CharacterFactory)(player=player)
         mock_balance.return_value = Decimal("5000")
 
         view = self._make_view(
-            character, player, rent_cost=1000, rebate=800, net_cost=200
+            character,
+            player,
+            rent_cost=1000,
+            rebate=800,
+            net_cost=200,
+            wallet_charge=1467,
         )
         interaction = AsyncMock()
         await view.confirm.callback(interaction)
 
         mock_withdrawal.assert_called_once()  # already happened before extend
         mock_treasury.assert_not_called()  # not reached
+        # float, then its reversal
+        amounts = [call.args[1] for call in mock_transfer.await_args_list]
+        self.assertEqual(amounts, [1467, -1467])
         msg = interaction.followup.send.call_args[0][0]
         self.assertIn("Failed", msg)
 
@@ -360,8 +374,13 @@ class HandleBuyZeroNetCostTests(TestCase):
 
         # net_cost = 0 → no bank movement at all
         mock_withdraw.assert_not_called()
-        mock_transfer.assert_not_called()
         mock_treasury.assert_not_called()
+        # ...but the game still charges the wallet when the rental executes, so
+        # its price is floated first: 1000 base x 5.0 ratio, full 15-day period
+        # = 5000. A 100% rebate covers the BANK leg only, never this charge.
+        mock_transfer.assert_called_once()
+        self.assertEqual(mock_transfer.call_args[0][1], 5000)
+        self.assertEqual(mock_transfer.call_args[0][2], "House Rent")
         # The house is still rented
         mock_rent.assert_called_once()
         # Success embed, not a "Bank error" message
@@ -915,3 +934,130 @@ class WalletChargeTests(TestCase):
         self.assertEqual(days_to_top_up(0, 15), 15.0)
         self.assertEqual(days_to_top_up(-999_999, 15), 15.0)
 
+    async def test_unpriced_plot_returns_none_not_zero(self):
+        """An unknown plot must be unpriced, never priced at zero.
+
+        Zero would be indistinguishable from a genuinely free plot, and the
+        caller would execute the rent with no float — charging the player twice.
+        """
+        self.assertIsNone(
+            await compute_game_charge("No_Such_Plot_99", {}, 15.0)
+        )
+
+
+class WalletFloatContractTests(TestCase):
+    """Every rent surface credits the game's own price before executing.
+
+    The wallet is charged by the game on execution with no licence, rebate or
+    market multiplier, so the float must be ``game_rent_price`` — and it must be
+    in the wallet before the mod call, or the player pays twice.
+    """
+
+    def _view(self, character, player, wallet_charge, net_cost=200):
+        return ExtendConfirmView(
+            character=character,
+            player=player,
+            house_guid="g" * 32,
+            house_key="TestHouse_01",
+            extend_seconds=86400,
+            extend_days=11,
+            rent_cost=1000,
+            rebate=800,
+            net_cost=net_cost,
+            mod_session=AsyncMock(),
+            wallet_charge=wallet_charge,
+        )
+
+    async def test_float_precedes_execution(self):
+        player = await sync_to_async(PlayerFactory)()
+        character = await sync_to_async(CharacterFactory)(player=player)
+        order = []
+        with (
+            patch(
+                "amc_cogs.housing.get_player_bank_balance", new_callable=AsyncMock
+            ) as balance,
+            patch(
+                "amc_cogs.housing.register_player_withdrawal", new_callable=AsyncMock
+            ),
+            patch(
+                "amc_cogs.housing.record_treasury_rent_income", new_callable=AsyncMock
+            ),
+            patch("amc_cogs.housing.transfer_money", new_callable=AsyncMock) as transfer,
+            patch("amc_cogs.housing.extend_house_rent", new_callable=AsyncMock) as extend,
+        ):
+            balance.return_value = Decimal("5000")
+            transfer.side_effect = lambda *a, **k: order.append(("float", a[1]))
+            extend.side_effect = lambda *a, **k: order.append(("extend", None))
+
+            await self._view(character, player, 1467).confirm.callback(AsyncMock())
+
+        self.assertEqual([step for step, _ in order], ["float", "extend"])
+        self.assertEqual(order[0][1], 1467)
+
+    async def test_float_failure_aborts_and_refunds_the_bank(self):
+        player = await sync_to_async(PlayerFactory)()
+        character = await sync_to_async(CharacterFactory)(player=player)
+        with (
+            patch(
+                "amc_cogs.housing.get_player_bank_balance", new_callable=AsyncMock
+            ) as balance,
+            patch(
+                "amc_cogs.housing.register_player_withdrawal", new_callable=AsyncMock
+            ) as withdrawal,
+            patch(
+                "amc_cogs.housing.record_treasury_rent_income", new_callable=AsyncMock
+            ) as treasury,
+            patch(
+                "amc_cogs.housing.register_player_deposit", new_callable=AsyncMock
+            ) as deposit,
+            patch(
+                "amc_cogs.housing.transfer_money",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("mod down"),
+            ),
+            patch("amc_cogs.housing.extend_house_rent", new_callable=AsyncMock) as extend,
+        ):
+            balance.return_value = Decimal("5000")
+            interaction = AsyncMock()
+
+            await self._view(character, player, 1467).confirm.callback(interaction)
+
+        withdrawal.assert_called_once_with(200, character, player)
+        extend.assert_not_called()
+        treasury.assert_not_called()
+        deposit.assert_called_once_with(
+            200, character, player, description="House Rent Reversal"
+        )
+
+    async def test_execution_failure_reverses_the_float(self):
+        player = await sync_to_async(PlayerFactory)()
+        character = await sync_to_async(CharacterFactory)(player=player)
+        with (
+            patch(
+                "amc_cogs.housing.get_player_bank_balance", new_callable=AsyncMock
+            ) as balance,
+            patch(
+                "amc_cogs.housing.register_player_withdrawal", new_callable=AsyncMock
+            ),
+            patch(
+                "amc_cogs.housing.record_treasury_rent_income", new_callable=AsyncMock
+            ),
+            patch(
+                "amc_cogs.housing.register_player_deposit", new_callable=AsyncMock
+            ) as deposit,
+            patch("amc_cogs.housing.transfer_money", new_callable=AsyncMock) as transfer,
+            patch(
+                "amc_cogs.housing.extend_house_rent",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("boom"),
+            ),
+        ):
+            balance.return_value = Decimal("5000")
+
+            await self._view(character, player, 1467).confirm.callback(AsyncMock())
+
+        amounts = [call.args[1] for call in transfer.await_args_list]
+        self.assertEqual(amounts, [1467, -1467])
+        deposit.assert_called_once_with(
+            200, character, player, description="House Rent Reversal"
+        )

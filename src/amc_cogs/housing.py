@@ -169,33 +169,37 @@ class CharacterSelect(ui.Select):
         # multiplier. Credit exactly that first, otherwise the player pays the
         # bank and their own cash for the same rental.
         wallet_charge = game_rent_price(cost, ratio, max_days, float(max_days))
-        try:
-            await transfer_money(
-                mod_session, wallet_charge, "House Rent", str(player.unique_id)
-            )
-        except Exception:
-            logger.warning(
-                "Failed to float wallet rent of %d for %s",
-                wallet_charge,
-                character.guid,
-                exc_info=True,
-            )
-            if net_cost > 0:
-                try:
-                    await register_player_deposit(
-                        net_cost, character, player, description="House Rent Reversal"
-                    )
-                except Exception:
-                    logger.exception(
-                        "Could not refund bank withdrawal of %d for %s",
-                        net_cost,
-                        character.guid,
-                    )
-            await interaction.followup.send(
-                "Could not credit your wallet for the rent, so nothing was rented.",
-                ephemeral=True,
-            )
-            return
+        if wallet_charge > 0:
+            try:
+                await transfer_money(
+                    mod_session, wallet_charge, "House Rent", str(player.unique_id)
+                )
+            except Exception:
+                logger.warning(
+                    "Failed to float wallet rent of %d for %s",
+                    wallet_charge,
+                    character.guid,
+                    exc_info=True,
+                )
+                if net_cost > 0:
+                    try:
+                        await register_player_deposit(
+                            net_cost,
+                            character,
+                            player,
+                            description="House Rent Reversal",
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Could not refund bank withdrawal of %d for %s",
+                            net_cost,
+                            character.guid,
+                        )
+                await interaction.followup.send(
+                    "Could not credit your wallet for the rent, so nothing was rented.",
+                    ephemeral=True,
+                )
+                return
 
         try:
             await rent_house(mod_session, house_guid, character.guid)
@@ -455,12 +459,13 @@ class ExtendConfirmView(ui.View):
         # grants (a top-up to max days), ignoring licence, rebate and market
         # multiplier. Credit it first so the wallet ends where it started.
         try:
-            await transfer_money(
-                self.mod_session,
-                self.wallet_charge,
-                "House Rent",
-                str(self.player.unique_id),
-            )
+            if self.wallet_charge > 0:
+                await transfer_money(
+                    self.mod_session,
+                    self.wallet_charge,
+                    "House Rent",
+                    str(self.player.unique_id),
+                )
         except Exception:
             logger.warning(
                 "Failed to float wallet rent of %d for %s",
