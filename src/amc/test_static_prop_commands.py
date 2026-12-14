@@ -440,3 +440,20 @@ def test_every_alias_has_a_unique_asset_path():
     sharing one path would report the wrong prop to the panel."""
     paths = [o.asset_path for o in SPAWNABLE_OBJECTS.values()]
     assert len(paths) == len(set(paths))
+
+
+@pytest.mark.django_db
+def test_route_is_mounted_on_the_public_v1_api():
+    """The overlay fetches https://server.aseanmotorclub.com/api/v1/... — every
+    endpoint it uses is on `api_v1`, mounted at `api/v1/` in urls.py.
+
+    Registering this router on the internal `api` instead (mounted at `api/`)
+    builds, passes every unit test, deploys green, and leaves the panel dead:
+    the client's URL 404s. Only a request through urls.py catches that, so this
+    test goes through the real URLconf rather than the router.
+    """
+    from django.test import Client
+
+    resp = Client().get("/api/v1/world_objects/spawned/")
+    assert resp.status_code == 200
+    assert resp.json() == {"objects": []}

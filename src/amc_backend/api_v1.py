@@ -24,3 +24,10 @@ api_v1.add_router("/teleports/", "amc.api.v1.routes.teleport_router")
 
 # Phase 7: Treasury
 api_v1.add_router("/treasury/", "amc_finance.api.v1.routes.treasury_router")
+
+# Phase 8: Static props — what /spawn_object placed, for the client overlay's
+# edit panel. Must live on the PUBLIC api: the panel runs on a player's PC and
+# fetches https://server.aseanmotorclub.com/api/v1/... (all overlay endpoints
+# use that host). The internal `api` mount is /api/, which the client never
+# asks for.
+api_v1.add_router("/world_objects/", "amc.api.world_object_routes.world_objects_router")
