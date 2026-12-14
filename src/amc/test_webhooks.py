@@ -2460,10 +2460,9 @@ class OnPlayerProfitTests(TestCase):
         # Loan repayment should be called with actual_income=10_000 (NOT 20_000)
         mock_repay_loan.assert_called_once_with(character, 10_000, session)
 
-        # Savings = actual_income - repayment = 10_000 - 5_000 = 5_000
-        mock_savings.assert_called_once()
-        savings_amount = mock_savings.call_args[0][1]
-        self.assertEqual(savings_amount, 5_000)
+        # The subsidy never enters the savings sweep — it stays in the wallet,
+        # so a subsidy-only profit sweeps nothing.
+        mock_savings.assert_not_called()
 
     @patch("amc.pipeline.profit.set_aside_player_savings", new_callable=AsyncMock)
     @patch("amc.pipeline.profit.repay_loan_for_profit", new_callable=AsyncMock)
