@@ -8,13 +8,15 @@ Pins the validated physics so nobody can silently change it:
 No DB needed -- pure computation over the committed snapshot.
 """
 
+import itertools
+
 import pytest
 
 from powercalc import compute_setup, data_version, model_version, provenance, search
 from powercalc import data as pdata
 from powercalc.data import intake_part, turbo_part
 from powercalc.model import W_PER_HP, intake_multiplier, rich_eval, turbo_spool
-from powercalc.vehicle_setup import compute_popup_lines, resolve
+from powercalc.vehicle_setup import compute_curve, compute_popup_lines, resolve
 
 DYNO = provenance()["validation"]
 
@@ -256,6 +258,65 @@ def test_vehicle_setup_resolve_flags():
     assert not vs.is_ev
     ev = resolve([{"Slot": 2, "Key": "Electric_300HP"}])
     assert ev.is_ev and ev.engine_known
+
+
+# --- vehicle_setup.compute_curve: the plotted sweep (admin overlay graph) ---
+
+
+def test_compute_curve_peaks_match_compute_setup():
+    curve = compute_curve(_parts("SmallBlock_240HP", "201", "Turbocharger_Stage1"))
+    res = compute_setup(
+        "SmallBlock_240HP", intake_part="201", turbo_part="Turbocharger_Stage1"
+    )
+    assert curve["available"] is True
+    assert curve["peak_power_hp"] == round(res.peak_power_hp, 1)
+    assert curve["peak_power_rpm"] == round(res.peak_power_rpm)
+    assert curve["peak_torque_nm"] == round(res.peak_torque_nm, 1)
+    assert curve["peak_torque_rpm"] == round(res.peak_torque_rpm)
+    assert curve["engine_part"] == "SmallBlock_240HP"
+    assert curve["intake_part"] == "201"
+    assert curve["turbo_part"] == "Turbocharger_Stage1"
+    pts = curve["points"]
+    assert 2 < len(pts) <= 121
+    assert pts[0]["rpm"] == 0
+    assert pts[-1]["rpm"] == curve["max_rpm"] == res.max_rpm
+    assert all(b["rpm"] > a["rpm"] for a, b in itertools.pairwise(pts))
+    # Sweep values are nm + hp (the Discord chart units), not raw kw.
+    assert max(p["power_hp"] for p in pts) == pytest.approx(res.peak_power_hp, abs=0.5)
+    assert max(p["torque_nm"] for p in pts) == pytest.approx(res.peak_torque_nm, abs=0.5)
+    assert curve["note"] == ""
+
+
+def test_compute_curve_unmodelled_parts_note_but_still_plot():
+    curve = compute_curve(
+        _parts("SmallBlock_240HP", "MysteryIntake_9", "NotARealTurbo_Stage9")
+    )
+    assert curve["available"] is True
+    assert "Unmodelled intake" in curve["note"]
+    assert "Unmodelled turbo" in curve["note"]
+
+
+def test_compute_curve_ev_is_fixed_rating():
+    curve = compute_curve([{"Slot": 2, "Key": "Electric_300HP"}])
+    asset = pdata.engine_asset("Electric_300HP")
+    hp = (asset["MotorMaxPower"] / 10.0) / W_PER_HP
+    assert curve["available"] is False
+    assert curve["is_ev"] is True
+    assert curve["reason"] == f"Electric motor — fixed rating {hp:.0f} hp, no RPM curve."
+
+
+def test_compute_curve_unknown_and_missing_engine_are_explicit():
+    ghost = compute_curve(_parts("Ghost_Engine_999"))
+    assert ghost["available"] is False
+    assert "Ghost_Engine_999" in ghost["reason"]
+    assert compute_curve([])["available"] is False
+    assert compute_curve(_parts(intake="201"))["available"] is False
+
+
+def test_compute_curve_case_insensitive_key():
+    curve = compute_curve(_parts("smallblock_240hp", "201"))
+    assert curve["available"] is True
+    assert curve["engine_part"] == "SmallBlock_240HP"
 
 
 # --- teh's engine pack (2026-09-10): 16 community engines + 9 curves baked ---

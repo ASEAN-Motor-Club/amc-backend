@@ -4,7 +4,8 @@ The overlay cannot render a chat reply, so ``/check_parts`` and ``/check_mods``
 are unusable from a panel button. This module renders the SAME content the
 popups produce, as a document the client can display:
 
-    {"title": ..., "subtitle": ..., "sections": [{"heading", "lines"}], "footer"}
+    {"title": ..., "subtitle": ..., "sections": [{"heading", "lines"}], "footer": ...,
+     "curve": {"available": bool, "points": [{"rpm", "torque_nm", "power_hp"}], ...}}
 
 :func:`build_document` is pure (parts in, document out) so it is unit-testable
 without a database, and it reuses the exact functions the popups call —
@@ -18,6 +19,11 @@ Deliberate differences from the interactive commands:
 * No caller. The police-duty whitelist (``apf_``/``pd_`` part prefixes) depends
   on who is asking, which an unauthenticated read cannot know, so the report is
   computed without it and the footer states that.
+
+The ``curve`` key carries the torque/power sweep from the same powercalc
+resolution as the Power line (``compute_curve``), so the overlay can draw the
+dyno graph the Discord ``/power setup show_curve`` chart plots without
+reimplementing the model client-side.
 """
 
 from amc.enums import VehiclePartSlot
@@ -32,6 +38,7 @@ from amc.vehicles import (
     format_vehicle_name,
     format_vehicle_part_game,
 )
+from powercalc.vehicle_setup import compute_curve
 
 #: Rendered when `mode` asks for the mod-only view.
 MODE_PARTS = "parts"
@@ -132,11 +139,23 @@ def build_document(
     if not parts:
         notes.insert(0, "No installed parts reported for this vehicle.")
 
+    # The torque/power sweep for the SAME resolution the Power line above uses
+    # (powercalc.vehicle_setup.compute_curve), so the overlay can draw the dyno
+    # graph without reimplementing the model.
+    try:
+        curve = compute_curve(parts)
+    except Exception:  # noqa: BLE001 — a report must never 500 on bad gamedata
+        curve = {
+            "available": False,
+            "reason": "Power curve unavailable (gamedata not loaded).",
+        }
+
     return {
         "title": f"{vehicle_name} — {character_name}",
         "subtitle": " · ".join(bits) if bits else "No modded parts detected",
         "sections": sections,
         "footer": " ".join(notes),
+        "curve": curve,
     }
 
 

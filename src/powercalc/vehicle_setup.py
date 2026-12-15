@@ -21,7 +21,7 @@ from dataclasses import dataclass
 
 from powercalc import PartNotFound, compute_setup, data_version, model_version
 from powercalc import data as pdata
-from powercalc.model import W_PER_HP
+from powercalc.model import KW_TO_HP, W_PER_HP
 
 SLOT_ENGINE = 2
 SLOT_INTAKE = 5
@@ -177,3 +177,90 @@ def compute_popup_lines(parts: list[dict]) -> list[str]:
     if result.mass_kg:
         lines[1] += f" · engine {result.mass_kg:.0f} kg"
     return lines
+
+
+#: Sample count for a plotted curve (~1000 sweep points is far more than a
+#: chart can show; 121 keeps the payload ~4 KB and the shape exact).
+CURVE_SAMPLE_POINTS = 121
+
+
+def compute_curve(
+    parts: list[dict], *, max_points: int = CURVE_SAMPLE_POINTS
+) -> dict:
+    """Torque/power curve for the installed setup, as a plot-ready dict.
+
+    Same resolution and model as :func:`compute_popup_lines` (so a graph can
+    never disagree with the ``/check_parts`` Power line), returning the
+    sampled sweep instead of rendered text. Always returns a dict and never
+    raises: an EV, an unknown engine, or a vehicle with no engine slot gets
+    ``available=False`` plus a readable ``reason`` rather than fabricated
+    points.
+    """
+    vs = resolve(parts)
+    if not vs.engine_key:
+        return {"available": False, "reason": "No engine installed — nothing to plot."}
+    if not vs.engine_known:
+        return {
+            "available": False,
+            "reason": f"Unknown engine {vs.engine_key} — the model has no curve for it.",
+        }
+    try:
+        if vs.is_ev:
+            asset = pdata.engine_asset(vs.engine_key)
+            hp = ((asset.get("MotorMaxPower") or 0.0) / 10.0) / W_PER_HP
+            return {
+                "available": False,
+                "is_ev": True,
+                "reason": f"Electric motor — fixed rating {hp:.0f} hp, no RPM curve.",
+            }
+        result = compute_setup(
+            vs.engine_key,
+            vs.intake_key if vs.intake_known else None,
+            vs.turbo_key if vs.turbo_known else None,
+            True,
+        )
+    except PartNotFound:
+        return {"available": False, "reason": "Power model unavailable for this engine."}
+
+    points = _sample_curve(result.curve_points, max_points)
+    note = ""
+    if not vs.intake_known:
+        note += "Unmodelled intake — stock baseline. "
+    if not vs.turbo_known:
+        note += "Unmodelled turbo — NA baseline. "
+    if not points:
+        return {"available": False, "reason": "No curve points produced for this engine."}
+    return {
+        "available": True,
+        "engine_part": result.engine_part,
+        "engine_asset": result.engine_asset,
+        "intake_part": result.intake_part,
+        "turbo_part": result.turbo_part,
+        "max_rpm": points[-1]["rpm"],
+        "peak_power_hp": round(result.peak_power_hp, 1),
+        "peak_power_rpm": round(result.peak_power_rpm),
+        "peak_torque_nm": round(result.peak_torque_nm, 1),
+        "peak_torque_rpm": round(result.peak_torque_rpm),
+        "points": points,
+        "note": note.strip(),
+    }
+
+
+def _sample_curve(points: list, max_points: int) -> list[dict]:
+    """Downsample (rpm, nm, kw) sweep tuples, always keeping both ends."""
+    if not points:
+        return []
+    n = len(points)
+    if max_points < 2 or n <= max_points:
+        idx = range(n)
+    else:
+        step = (n - 1) / (max_points - 1)
+        idx = sorted({round(i * step) for i in range(max_points)})
+    return [
+        {
+            "rpm": round(points[i][0]),
+            "torque_nm": round(points[i][1], 1),
+            "power_hp": round(points[i][2] * KW_TO_HP, 1),
+        }
+        for i in idx
+    ]
