@@ -105,6 +105,27 @@ class TestBuildDocument:
         assert "[MODS] name tag" in doc["footer"]
         assert "whitelist" in doc["footer"]
 
+    async def test_document_carries_the_power_curve(self):
+        doc = build_document(
+            character_name="Yuyou",
+            vehicle_full_name="Elisa2_C Default__Elisa2",
+            parts=_stock_parts(),
+        )
+        curve = doc["curve"]
+        assert curve["available"] is True
+        assert curve["engine_part"] == "SmallBlock_240HP"
+        assert len(curve["points"]) > 10
+        assert {"rpm", "torque_nm", "power_hp"} <= set(curve["points"][0])
+
+    async def test_curve_is_unavailable_without_an_engine(self):
+        doc = build_document(
+            character_name="Yuyou",
+            vehicle_full_name="Elisa2_C Default__Elisa2",
+            parts=[],
+        )
+        assert doc["curve"]["available"] is False
+        assert doc["curve"]["reason"]
+
 
 class _DummySession:
     """Stand-in for aiohttp.ClientSession; the mod calls are patched out."""
@@ -141,9 +162,10 @@ class TestPartsEndpoint(TestCase):
             )
         assert response.status_code == 200
         payload = response.json()
-        assert set(payload) == {"title", "subtitle", "sections", "footer"}
+        assert set(payload) == {"title", "subtitle", "sections", "footer", "curve"}
         assert payload["sections"]
         assert all({"heading", "lines"} <= set(s) for s in payload["sections"])
+        assert payload["curve"]["available"] is True
 
     async def test_unknown_character_still_returns_a_document(self):
         # A wrong GUID is not a wrong URL: the panel renders the document and
