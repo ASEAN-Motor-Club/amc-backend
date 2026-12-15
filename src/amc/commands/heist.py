@@ -87,6 +87,10 @@ PHASE_FORMING = "forming"
 PHASE_APPROACH = "approach"
 PHASE_SCORE = "score"
 PHASE_ESCAPE = "escape"
+# Terminal phase for a crew-called abort.  It has to be a phase, not just
+# "forget the run": the driver task holds its own reference to the run, so the
+# only way to stop its loops is to flip the phase it watches.
+PHASE_ABORTED = "aborted"
 
 
 @dataclass
@@ -473,6 +477,9 @@ async def _drive_run(ctx: CommandContext, run: HeistRun):
         announced_reason = ""
         while run.phase == PHASE_SCORE and time.monotonic() < run.deadline:
             players = await mod_server.get_players(ctx.http_client_mod) or []
+            if run.phase != PHASE_SCORE:
+                # Aborted while the poll was in flight.
+                return
             _inside, _drivers, reason = await evaluate_score(
                 run, players, ctx.http_client_mod
             )
@@ -506,6 +513,10 @@ async def _drive_run(ctx: CommandContext, run: HeistRun):
                 break
             await asyncio.sleep(TICK_SECONDS)
 
+        if run.phase == PHASE_ABORTED:
+            # The crew called it off during the hold; nothing more to say or do.
+            return
+
         if run.progress < 100.0:
             await _tell_crew(
                 ctx,
@@ -516,14 +527,14 @@ async def _drive_run(ctx: CommandContext, run: HeistRun):
                 ).format(reason=_(run.blocked_by or "out of time")),
                 players,
             )
-            _end_run("out of time")
+            _end_run(run, "out of time")
             return
 
         await _trip_alarm(ctx, run)
         await _escape(ctx, run)
     except Exception:
         logger.exception("heist: run crashed")
-        _end_run("crashed")
+        _end_run(run, "crashed")
 
 
 async def _trip_alarm(ctx: CommandContext, run: HeistRun):
@@ -558,7 +569,7 @@ async def _escape(ctx: CommandContext, run: HeistRun):
             guid: name for guid, name in run.members.items() if guid in by_guid
         }
         if not run.members:
-            _end_run("crew gone")
+            _end_run(run, "crew gone")
             return
         await asyncio.sleep(TICK_SECONDS)
 
@@ -591,7 +602,7 @@ async def _pay_out(ctx: CommandContext, run: HeistRun):
         except Exception:  # noqa: BLE001
             logger.warning("heist: payout failed for %s", guid)
 
-    _end_run("paid")
+    _end_run(run, "paid")
     await ctx.announce(
         _("<Title>Bank heist complete</>")
         + _("\n<Small>{n} crew paid {share:,} each.</>").format(
@@ -600,10 +611,17 @@ async def _pay_out(ctx: CommandContext, run: HeistRun):
     )
 
 
-def _end_run(reason: str) -> None:
+def _end_run(run: HeistRun, reason: str) -> None:
+    """Clear the active run — but only if it is still THIS run.
+
+    A run that was already superseded (an aborted run still unwinding, or a
+    finished task whose replacement has started) must never wipe a newer run's
+    state out from under it.
+    """
     global _run
     logger.info("heist: run ended (%s)", reason)
-    _run = None
+    if _run is run:
+        _run = None
 
 
 @registry.register(
@@ -631,7 +649,8 @@ async def cmd_heist_abort(ctx: CommandContext):
         )
         return
 
-    _end_run("aborted")
+    _run.phase = PHASE_ABORTED
+    _end_run(_run, "aborted")
     await ctx.reply(
         _("<Title>Bank Heist</>\n<Small>Called off. No cooldown.</>")
     )

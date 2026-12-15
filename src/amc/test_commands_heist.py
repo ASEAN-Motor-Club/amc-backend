@@ -369,3 +369,101 @@ async def test_run_speaks_in_every_phase_and_names_the_failure(monkeypatch):
     assert "no one in the vault" in texts
     assert "Vault never opened" in texts
     assert heist.active_run() is None
+
+
+@pytest.mark.asyncio
+async def test_abort_during_approach_stops_the_run(monkeypatch):
+    """An abort must actually end the run the background task is driving.
+
+    The abort used to clear the module global only, leaving ``run.phase``
+    untouched — so the driver task woke from the approach countdown and walked
+    straight on into the score phase, and past it to the alarm and payout.
+    """
+    monkeypatch.setattr(heist, "APPROACH_SECONDS", 0.3)
+    monkeypatch.setattr(heist, "SCORE_SECONDS", 0.3)
+    monkeypatch.setattr(heist, "TICK_SECONDS", 0.01)
+    tell = AsyncMock()
+    monkeypatch.setattr(heist, "_tell_crew", tell)
+    monkeypatch.setattr(heist, "_trip_alarm", AsyncMock())
+    monkeypatch.setattr(heist, "_has_getaway_license", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        heist, "evaluate_score", AsyncMock(return_value=([], [], "no one in the vault"))
+    )
+    monkeypatch.setattr(heist.mod_server, "get_players", AsyncMock(return_value=[]))
+
+    creator = make_ctx(guid="CHAR-A", location=at_bank())
+    mate = make_ctx(guid="CHAR-B", location=at_bank())
+    await registry.execute("/heist_crew", creator)
+    await registry.execute("/heist_crew", mate)
+    await registry.execute("/heist_start", creator)
+    run = heist.active_run()
+    assert run is not None
+
+    await asyncio.sleep(0.05)  # still inside the approach countdown
+    await registry.execute("/heist_abort", creator)
+    assert heist.active_run() is None
+
+    await asyncio.sleep(0.6)  # the driver task would have scored by now
+    assert run.phase == heist.PHASE_ABORTED
+    assert tell.await_args_list == []
+
+
+@pytest.mark.asyncio
+async def test_abort_during_score_freezes_the_bar_and_skips_the_alarm(monkeypatch):
+    """Aborting mid-hold stops the tick loop before it can pay out."""
+    monkeypatch.setattr(heist, "APPROACH_SECONDS", 0)
+    monkeypatch.setattr(heist, "SCORE_SECONDS", 2.0)
+    monkeypatch.setattr(heist, "TICK_SECONDS", 0.01)
+    tell = AsyncMock()
+    monkeypatch.setattr(heist, "_tell_crew", tell)
+    alarm = AsyncMock()
+    monkeypatch.setattr(heist, "_trip_alarm", alarm)
+    monkeypatch.setattr(heist, "_has_getaway_license", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        heist, "evaluate_score", AsyncMock(return_value=(["CHAR-A"], ["CHAR-B"], ""))
+    )
+    monkeypatch.setattr(heist.mod_server, "get_players", AsyncMock(return_value=[]))
+
+    creator = make_ctx(guid="CHAR-A", location=at_bank())
+    mate = make_ctx(guid="CHAR-B", location=at_bank())
+    await registry.execute("/heist_crew", creator)
+    await registry.execute("/heist_crew", mate)
+    await registry.execute("/heist_start", creator)
+    run = heist.active_run()
+    assert run is not None
+
+    for _ in range(200):
+        await asyncio.sleep(0.01)
+        if run.phase == heist.PHASE_SCORE and run.progress > 0:
+            break
+    assert run.phase == heist.PHASE_SCORE
+
+    await registry.execute("/heist_abort", creator)
+    assert heist.active_run() is None
+
+    await asyncio.sleep(0.05)  # let any in-flight tick settle
+    frozen_progress = run.progress
+    frozen_tells = len(tell.await_args_list)
+    await asyncio.sleep(0.3)
+    assert run.progress == frozen_progress
+    assert len(tell.await_args_list) == frozen_tells
+    assert alarm.await_count == 0
+
+
+@pytest.mark.asyncio
+async def test_a_superseded_run_cannot_clear_a_newer_run(monkeypatch):
+    """A task from an earlier run finishing must not wipe the current one."""
+    a_ctx = make_ctx(guid="CHAR-A", location=at_bank())
+    await registry.execute("/heist_crew", a_ctx)
+    run_a = heist.active_run()
+    assert run_a is not None
+    await registry.execute("/heist_abort", a_ctx)
+    assert heist.active_run() is None
+
+    b_ctx = make_ctx(guid="CHAR-B", location=at_bank())
+    await registry.execute("/heist_crew", b_ctx)
+    run_b = heist.active_run()
+    assert run_b is not None and run_b is not run_a
+
+    heist._end_run(run_a, "stale")
+    assert heist.active_run() is run_b
