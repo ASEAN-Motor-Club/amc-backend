@@ -10,7 +10,8 @@ assembled):
   meters, Y-up, origin = actor root). Its base-color textures are externalised as
   `tex-<hash>.webp` files (`EXT_texture_webp`), shared across every building that uses them.
 - `GET /api/houses/textures/{name}` — those shared `tex-<sha16>.webp` texture files.
-- `GET /api/houses/ground/{color|normal}.png` — the Jeju landscape grass the plot sits on.
+- `GET /api/houses/ground/{color|normal}.webp` — the Jeju landscape grass the plot sits on
+  (opaque lossy WebP, no alpha).
 
 Both asset routes are static per game version, so they answer `immutable` for a year; the `?v=`
 carries `HOUSE_MODELS_VERSION` and is what actually invalidates them after a regenerate.
@@ -55,7 +56,7 @@ _world_cache: tuple[float, dict] | None = None
 # Published model names (`<buildingKey>_<step>`), keyed by the models dir's mtime.
 _models_cache: tuple[float, set[str]] | None = None
 
-# Models and ground PNGs only change when the set is republished, and every URL carries
+# Models and ground textures only change when the set is republished, and every URL carries
 # `?v=<HOUSE_MODELS_VERSION>`, so let browsers keep them for a year instead of re-downloading
 # up to 76 MB per view. Bumping the version is the only way to evict them.
 ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable"
@@ -155,16 +156,16 @@ def get_texture(request, name: str):
     return response
 
 
-@house_router.get("/ground/{kind}.png")
+@house_router.get("/ground/{kind}.webp")
 def get_ground(request, kind: str):
     if kind not in GROUND_KINDS:
         raise Http404()
 
-    path = Path(settings.HOUSE_MODELS_PATH) / f"ground_{kind}.png"
+    path = Path(settings.HOUSE_MODELS_PATH) / f"ground_{kind}.webp"
     if not path.is_file():
         raise Http404()
 
-    response = FileResponse(path.open("rb"), content_type="image/png")
+    response = FileResponse(path.open("rb"), content_type="image/webp")
     response["Cache-Control"] = ASSET_CACHE_CONTROL
     return response
 

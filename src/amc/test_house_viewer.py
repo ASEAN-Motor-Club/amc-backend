@@ -88,12 +88,12 @@ class HouseViewerAPITest(TestCase):
         self.assertEqual(house["buildingStep"], 0)
         self.assertEqual(house["rotation"]["yaw"], 91.4501953125)
         self.assertEqual(
-            house["modelUrl"], "/api/houses/models/SmallHouse_01/0.glb?v=4"
+            house["modelUrl"], "/api/houses/models/SmallHouse_01/0.glb?v=5"
         )
         # A non-zero building step is part of the model identity.
         self.assertEqual(sofa["buildingStep"], 2)
         self.assertEqual(
-            sofa["modelUrl"], "/api/houses/models/Furniture_Sofa_01A/2.glb?v=4"
+            sofa["modelUrl"], "/api/houses/models/Furniture_Sofa_01A/2.glb?v=5"
         )
 
     @patch("amc.api.house_routes.load_world")
@@ -227,19 +227,20 @@ class HouseViewerAssetsTest(TestCase):
         self.assertEqual(self.client.get("/textures/tex-0123456789ABCDEF.webp").status_code, 404)
 
     def test_serves_the_ground_textures(self):
-        self._publish("ground_color.png", b"png")
+        self._publish("ground_color.webp", b"webp")
 
-        response = self.client.get("/ground/color.png")
+        response = self.client.get("/ground/color.webp")
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/webp")
         self.assertEqual(
-            b"".join(house_routes.get_ground(None, "color").streaming_content), b"png"
+            b"".join(house_routes.get_ground(None, "color").streaming_content), b"webp"
         )
         self.assertEqual(
-            self.client.get("/ground/color.png")["Cache-Control"],
+            self.client.get("/ground/color.webp")["Cache-Control"],
             "public, max-age=31536000, immutable",
         )
-        self.assertEqual(self.client.get("/ground/normal.png").status_code, 404)
-        self.assertEqual(self.client.get("/ground/nope.png").status_code, 404)
+        self.assertEqual(self.client.get("/ground/normal.webp").status_code, 404)
+        self.assertEqual(self.client.get("/ground/nope.webp").status_code, 404)
 
     @patch("amc.api.house_routes.load_world")
     def test_buildings_without_a_published_model_are_dropped(self, mock_world):
