@@ -62,10 +62,17 @@ async def _refuse_if_disabled(ctx) -> bool:
 # Sign at (-220210, 142264), doors at z -20278, vault 32.4 m behind the doors.
 BANK_DOOR = (-220230.0, 142214.0)
 VAULT = (-220256.0, 138979.0)
+# The fence: Oedo village (외도마을) — the island across the water south-west of
+# the bank.  Point sampled on 외도마을 중앙로 (village main road, z ~ -21680);
+# ~2.7 km straight from the bank doors, ~4 km by road, so the six-minute escape
+# leaves room to be chased.  World coordinates are CENTIMETRES (2.7 km is
+# 270_000), not metres.
+FENCE = (-141721.0, -115155.0)
 
 VAULT_RADIUS_CM = 1000.0  # the vault room
 DRIVER_ZONE_CM = 4000.0  # forecourt around the front doors
 CREW_RADIUS_CM = 5000.0  # you have to be at the bank to join
+FENCE_RADIUS_CM = 5000.0  # the Oedo village pull-off that counts as "made it"
 PROXIMITY_HINT_CM = 15000.0  # "bank heist available" nudge
 
 # Any tier of the Escorts-tab licence satisfies the getaway role: the cheapest
@@ -102,6 +109,8 @@ class HeistRun:
     deadline: float = 0.0
     # The last thing that stopped the bar, so /heist can say WHY it froze.
     blocked_by: str = ""
+    # Character guids that reached the fence during the escape window.
+    at_fence: set[str] = field(default_factory=set)
 
     def share(self, count: int) -> int:
         return HEIST_POT // max(count, 1)
@@ -249,7 +258,9 @@ def _next_step(run: HeistRun, guid: str) -> str:
     return ""
 
 
-def _status_card(run: HeistRun | None, guid: str) -> str:
+def _status_card(
+    run: HeistRun | None, guid: str, player_info: dict | None = None
+) -> str:
     if run is None:
         return _(
             "<Title>Bank Heist</>"
@@ -288,10 +299,16 @@ def _status_card(run: HeistRun | None, guid: str) -> str:
 
     if run.phase == PHASE_ESCAPE:
         left = max(0, int(run.deadline - time.monotonic()))
+        pos = _where(player_info or {})
+        if pos is None:
+            return _(
+                "<Title>Bank Heist — escape</>"
+                "\n<Small>{left}s to reach the fence</>"
+            ).format(left=left)
         return _(
             "<Title>Bank Heist — escape</>"
-            "\n<Small>{left}s to reach the fence</>"
-        ).format(left=left)
+            "\n<Small>{left}s · fence {metres} m away</>"
+        ).format(left=left, metres=int(_dist2d(pos, FENCE) / 100))
 
     return _("<Title>Bank Heist</>\n<Small>Counting down.</>")
 
@@ -305,7 +322,9 @@ def _status_card(run: HeistRun | None, guid: str) -> str:
 async def cmd_heist(ctx: CommandContext):
     if await _refuse_if_disabled(ctx):
         return
-    await ctx.reply(_status_card(_run, _norm_guid(ctx.character.guid)))
+    await ctx.reply(
+        _status_card(_run, _norm_guid(ctx.character.guid), ctx.player_info)
+    )
 
 
 @registry.register(
@@ -562,6 +581,14 @@ async def _trip_alarm(ctx: CommandContext, run: HeistRun):
 
 
 async def _escape(ctx: CommandContext, run: HeistRun):
+    """The getaway: every crew member still online at the fence when the window
+    closes keeps a share.
+
+    Reaching the fence ends the phase early once everyone still in the crew is
+    there; the timer running out with nobody there pays nothing.  Dropping
+    offline forfeits a share (same treatment as an arrest), and the jail check
+    happens at payout against ``jailed_until``.
+    """
     while run.phase == PHASE_ESCAPE and time.monotonic() < run.deadline:
         players = await mod_server.get_players(ctx.http_client_mod) or []
         by_guid = _players_by_guid(players)
@@ -571,26 +598,97 @@ async def _escape(ctx: CommandContext, run: HeistRun):
         if not run.members:
             _end_run(run, "crew gone")
             return
+
+        for guid in list(run.members):
+            if guid in run.at_fence:
+                continue
+            player = by_guid.get(guid) or {}
+            pos = _where(player)
+            if pos is None or _dist2d(pos, FENCE) > FENCE_RADIUS_CM:
+                continue
+            run.at_fence.add(guid)
+            try:
+                await mod_server.show_popup(
+                    ctx.http_client_mod,
+                    _(
+                        "<Title>Bank Heist</>\n<Small>You made the fence — stay"
+                        " clear until the payout.</>"
+                    ),
+                    character_guid=guid,
+                    player_id=str(player.get("UniqueID") or ""),
+                )
+            except Exception:  # noqa: BLE001
+                logger.warning("heist: could not message %s", guid)
+
+        if run.at_fence >= set(run.members):
+            break
         await asyncio.sleep(TICK_SECONDS)
 
     await _pay_out(ctx, run)
 
 
-async def _pay_out(ctx: CommandContext, run: HeistRun):
-    """Split the pot across whoever is still standing.
+def payout_eligible(run: HeistRun, jailed_until: dict, now) -> list[str]:
+    """Guids that get a share: at the fence, still in the crew, not jailed.
 
-    Ledger first (treasury expense), wallet second — the same pair the fee
-    commands use, in the direction that pays the player.
+    Pure — ``jailed_until`` maps a guid to the character's ``jailed_until``
+    value (or ``None``) so the caller does the fetching and this decides.
     """
+    eligible: list[str] = []
+    for guid in run.members:
+        if guid not in run.at_fence:
+            continue
+        until = jailed_until.get(guid)
+        if until is not None and until > now:
+            continue
+        eligible.append(guid)
+    return eligible
+
+
+async def _pay_out(ctx: CommandContext, run: HeistRun):
+    """Split the pot across the crew that reached the fence and stayed free.
+
+    A member jailed during the escape (``jailed_until`` still in the future)
+    forfeits, and the pot is re-split across whoever actually qualifies so a
+    forfeited share is not burned.  Ledger first (treasury expense), wallet
+    second — the same pair the fee commands use, in the direction that pays the
+    player.
+    """
+    from django.utils import timezone
+
     from amc.models import Character
 
-    paid = 0
-    share = run.share(len(run.members))
+    now = timezone.now()
+    jailed: dict = {}
+    characters = {}
     for guid in list(run.members):
+        if guid not in run.at_fence:
+            continue
         try:
             character = await Character.objects.select_related("player").aget(
                 guid=guid
             )
+        except Exception:  # noqa: BLE001
+            logger.warning("heist: payout lookup failed for %s", guid)
+            continue
+        characters[guid] = character
+        jailed[guid] = character.jailed_until
+
+    eligible = [
+        guid for guid in payout_eligible(run, jailed, now) if guid in characters
+    ]
+    if not eligible:
+        _end_run(run, "no one reached the fence")
+        await ctx.announce(
+            _("<Title>Bank heist failed</>")
+            + _("\n<Small>Nobody reached the fence with the loot.</>")
+        )
+        return
+
+    paid = 0
+    share = run.share(len(eligible))
+    for guid in eligible:
+        character = characters[guid]
+        try:
             await send_fund_to_player_wallet(share, character, _("Bank Heist"))
             await mod_server.transfer_money(
                 ctx.http_client_mod,
