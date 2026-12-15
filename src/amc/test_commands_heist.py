@@ -1,6 +1,7 @@
 """Tests for the bank heist command surface."""
 
 import asyncio
+import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -467,3 +468,215 @@ async def test_a_superseded_run_cannot_clear_a_newer_run(monkeypatch):
 
     heist._end_run(run_a, "stale")
     assert heist.active_run() is run_b
+
+
+@pytest.mark.asyncio
+async def test_escape_marks_fence_arrivals_and_skips_members_elsewhere(monkeypatch):
+    """The escape marks whoever is at the fence and leaves the rest unpaid."""
+    monkeypatch.setattr(heist, "TICK_SECONDS", 0.01)
+    run = heist.HeistRun(
+        creator="CHAR-A",
+        members={"CHAR-A": "Hamster", "CHAR-B": "Meehoi"},
+        phase=heist.PHASE_ESCAPE,
+        deadline=time.monotonic() + 0.3,
+    )
+    players = [
+        {
+            "CharacterGuid": "CHAR-A",
+            "UniqueID": "7656119",
+            "Location": {
+                "X": heist.FENCE[0],
+                "Y": heist.FENCE[1],
+                "Z": -20290,
+            },
+        },
+        {
+            "CharacterGuid": "CHAR-B",
+            "UniqueID": "7656118",
+            "Location": {
+                "X": heist.BANK_DOOR[0],
+                "Y": heist.BANK_DOOR[1],
+                "Z": -20278,
+            },
+        },
+    ]
+    monkeypatch.setattr(
+        heist.mod_server, "get_players", AsyncMock(return_value=players)
+    )
+    popup = AsyncMock()
+    monkeypatch.setattr(heist.mod_server, "show_popup", popup)
+    pay = AsyncMock()
+    monkeypatch.setattr(heist, "_pay_out", pay)
+
+    ctx = make_ctx()
+    await heist._escape(ctx, run)
+
+    assert run.at_fence == {"CHAR-A"}
+    assert "CHAR-B" in run.members
+    assert pay.await_count == 1
+    assert "fence" in popup.await_args.args[1]
+
+
+@pytest.mark.asyncio
+async def test_escape_ends_early_once_everyone_is_at_the_fence(monkeypatch):
+    run = heist.HeistRun(
+        creator="CHAR-A",
+        members={"CHAR-A": "Hamster", "CHAR-B": "Meehoi"},
+        phase=heist.PHASE_ESCAPE,
+        deadline=time.monotonic() + 30.0,
+    )
+    players = [
+        {
+            "CharacterGuid": guid,
+            "UniqueID": "7656119",
+            "Location": {
+                "X": heist.FENCE[0],
+                "Y": heist.FENCE[1],
+                "Z": -20290,
+            },
+        }
+        for guid in ("CHAR-A", "CHAR-B")
+    ]
+    monkeypatch.setattr(
+        heist.mod_server, "get_players", AsyncMock(return_value=players)
+    )
+    monkeypatch.setattr(heist.mod_server, "show_popup", AsyncMock())
+    monkeypatch.setattr(heist, "_pay_out", AsyncMock())
+
+    started = time.monotonic()
+    await heist._escape(make_ctx(), run)
+    assert time.monotonic() - started < 2.0
+    assert run.at_fence == {"CHAR-A", "CHAR-B"}
+
+
+@pytest.mark.asyncio
+async def test_escape_timeout_with_nobody_at_the_fence_pays_nothing(monkeypatch):
+    monkeypatch.setattr(heist, "TICK_SECONDS", 0.01)
+    run = heist.HeistRun(
+        creator="CHAR-A",
+        members={"CHAR-A": "Hamster", "CHAR-B": "Meehoi"},
+        phase=heist.PHASE_ESCAPE,
+        deadline=time.monotonic() + 0.05,
+    )
+    players = [
+        {
+            "CharacterGuid": guid,
+            "UniqueID": "7656119",
+            "Location": {
+                "X": heist.BANK_DOOR[0],
+                "Y": heist.BANK_DOOR[1],
+                "Z": -20278,
+            },
+        }
+        for guid in ("CHAR-A", "CHAR-B")
+    ]
+    monkeypatch.setattr(
+        heist.mod_server, "get_players", AsyncMock(return_value=players)
+    )
+    monkeypatch.setattr(heist.mod_server, "show_popup", AsyncMock())
+    fund = AsyncMock()
+    monkeypatch.setattr(heist, "send_fund_to_player_wallet", fund)
+    transfer = AsyncMock()
+    monkeypatch.setattr(heist.mod_server, "transfer_money", transfer)
+
+    ctx = make_ctx()
+    await heist._escape(ctx, run)
+
+    assert run.at_fence == set()
+    assert fund.await_count == 0
+    assert transfer.await_count == 0
+    texts = " | ".join(call.args[0] for call in ctx.announce.await_args_list)
+    assert "Bank heist failed" in texts
+
+
+def test_payout_eligible_skips_jailed_and_absent_members():
+    from datetime import datetime, timedelta, timezone as dt_timezone
+
+    now = datetime(2026, 12, 15, tzinfo=dt_timezone.utc)
+    run = heist.HeistRun(
+        creator="A",
+        members={"A": "a", "B": "b", "C": "c", "D": "d"},
+        at_fence={"A", "B", "C"},
+    )
+    jailed = {
+        "A": None,
+        "B": now + timedelta(minutes=5),
+        "C": now - timedelta(minutes=1),
+    }
+    # D never reached the fence; B is still jailed; A and C qualify.
+    assert heist.payout_eligible(run, jailed, now) == ["A", "C"]
+
+
+@pytest.mark.asyncio
+async def test_payout_splits_the_pot_only_across_the_escaped_member(monkeypatch):
+    run = heist.HeistRun(
+        creator="CHAR-A",
+        members={"CHAR-A": "Hamster", "CHAR-B": "Meehoi"},
+        phase=heist.PHASE_ESCAPE,
+        at_fence={"CHAR-A"},
+    )
+    char_a = MagicMock()
+    char_a.jailed_until = None
+    char_a.player.unique_id = "7656119"
+    char_b = MagicMock()
+    char_b.jailed_until = None
+    char_b.player.unique_id = "7656118"
+
+    queryset = MagicMock()
+
+    async def _aget(guid=None):
+        return {"CHAR-A": char_a, "CHAR-B": char_b}[guid]
+
+    queryset.aget = AsyncMock(side_effect=_aget)
+    monkeypatch.setattr(
+        "amc.models.Character.objects.select_related",
+        MagicMock(return_value=queryset),
+    )
+    fund = AsyncMock()
+    monkeypatch.setattr(heist, "send_fund_to_player_wallet", fund)
+    transfer = AsyncMock()
+    monkeypatch.setattr(heist.mod_server, "transfer_money", transfer)
+    heist._run = run
+
+    ctx = make_ctx()
+    await heist._pay_out(ctx, run)
+
+    assert fund.await_count == 1
+    assert fund.await_args.args[0] == heist.HEIST_POT
+    assert transfer.await_count == 1
+    assert heist.active_run() is None
+    assert queryset.aget.await_args_list[0].kwargs == {"guid": "CHAR-A"}
+
+
+@pytest.mark.asyncio
+async def test_escape_card_reports_the_distance_to_the_fence():
+    run = heist.HeistRun(
+        creator="CHAR-A",
+        members={"CHAR-A": "Hamster", "CHAR-B": "Meehoi"},
+        phase=heist.PHASE_ESCAPE,
+        deadline=time.monotonic() + 100,
+    )
+    heist._run = run
+    ctx = make_ctx(
+        guid="CHAR-A",
+        location={
+            "X": heist.BANK_DOOR[0],
+            "Y": heist.BANK_DOOR[1],
+            "Z": -20278,
+        },
+    )
+    await registry.execute("/hh", ctx)
+    card = replies(ctx)[0]
+    assert "escape" in card
+    assert "m away" in card
+
+def test_fence_is_a_point_across_the_map_not_a_radius_around_the_bank():
+    """World coords are centimetres: the fence must be kilometres away.
+
+    An earlier draft placed the fence ~5_000 units from the bank thinking the
+    units were metres — it was 51 m, i.e. still outside the bank.  This pins
+    the geographic intent (Oedo island across the water) against that slip.
+    """
+    distance = heist._dist2d(heist.BANK_DOOR, heist.FENCE)
+    assert distance > 100_000  # at least 1 km away
+    assert heist.FENCE_RADIUS_CM * 10 < distance
