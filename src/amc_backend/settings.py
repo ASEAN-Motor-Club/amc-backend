@@ -296,7 +296,7 @@ HOUSE_MODELS_PATH = os.environ.get(
     os.path.join(os.environ.get("DATA_PATH", "/srv/www"), "house-models"),
 )
 HOUSE_MODELS_URL = os.environ.get("HOUSE_MODELS_URL", "/api/houses")
-HOUSE_MODELS_VERSION = int(os.environ.get("HOUSE_MODELS_VERSION", "1"))
+HOUSE_MODELS_VERSION = int(os.environ.get("HOUSE_MODELS_VERSION", "2"))
 
 # Pinned banner pushed to Motor Town after every server start. The banner is
 # runtime-only game state (GameState.Net_ServerConfig.PinnedAnnounce) — the
