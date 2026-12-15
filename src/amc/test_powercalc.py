@@ -8,6 +8,8 @@ Pins the validated physics so nobody can silently change it:
 No DB needed -- pure computation over the committed snapshot.
 """
 
+import itertools
+
 import pytest
 
 from powercalc import compute_setup, data_version, model_version, provenance, search
@@ -278,7 +280,7 @@ def test_compute_curve_peaks_match_compute_setup():
     assert 2 < len(pts) <= 121
     assert pts[0]["rpm"] == 0
     assert pts[-1]["rpm"] == curve["max_rpm"] == res.max_rpm
-    assert all(b["rpm"] > a["rpm"] for a, b in zip(pts, pts[1:]))
+    assert all(b["rpm"] > a["rpm"] for a, b in itertools.pairwise(pts))
     # Sweep values are nm + hp (the Discord chart units), not raw kw.
     assert max(p["power_hp"] for p in pts) == pytest.approx(res.peak_power_hp, abs=0.5)
     assert max(p["torque_nm"] for p in pts) == pytest.approx(res.peak_torque_nm, abs=0.5)
