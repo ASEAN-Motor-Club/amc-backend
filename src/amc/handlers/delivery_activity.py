@@ -106,6 +106,7 @@ async def record_activity(
     receiver_guid: Optional[str] = None,
     payment: Optional[int] = None,
     weight: Optional[float] = None,
+    num_cargos: Optional[int] = None,
     data: Optional[dict[str, Any]] = None,
 ) -> Optional[DeliveryActivityLog]:
     """Write one activity row, enriching it from the live delivery snapshot.
@@ -154,7 +155,11 @@ async def record_activity(
         payment=payment,
         weight=weight,
         job=job,
-        data={**(data or {}), "telemetry": telemetry},
+        data={
+            **(data or {}),
+            "telemetry": telemetry,
+            "num_cargos": num_cargos,
+        },
     )
 
 
@@ -178,6 +183,13 @@ async def record_accept_delivery(event, player, character) -> None:
         if duplicate:
             return
 
+    num_cargos_raw = payload.get("NumCargos")
+    num_cargos = (
+        int(num_cargos_raw)
+        if isinstance(num_cargos_raw, (int, float)) and num_cargos_raw > 0
+        else None
+    )
+
     await record_activity(
         kind=KIND_ACCEPTED,
         timestamp=parse_event_timestamp(event),
@@ -187,6 +199,7 @@ async def record_accept_delivery(event, player, character) -> None:
         cargo_key=_optional_str(payload.get("CargoKey")),
         sender_guid=_optional_str(payload.get("SenderPoint")),
         receiver_guid=_optional_str(payload.get("ReceiverPoint")),
+        num_cargos=num_cargos,
         data={"raw": payload},
     )
 
