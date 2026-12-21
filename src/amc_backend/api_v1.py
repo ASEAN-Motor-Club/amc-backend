@@ -31,3 +31,7 @@ api_v1.add_router("/treasury/", "amc_finance.api.v1.routes.treasury_router")
 # use that host). The internal `api` mount is /api/, which the client never
 # asks for.
 api_v1.add_router("/world_objects/", "amc.api.world_object_routes.world_objects_router")
+
+# Live in-game chat (one-way SSE), consumed by the egui client overlay's admin
+# panel — so it has to be on the PUBLIC api like the other overlay endpoints.
+api_v1.add_router("/chat/", "amc.api.v1.routes.chat_router")
