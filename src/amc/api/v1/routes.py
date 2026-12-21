@@ -1,17 +1,21 @@
 import asyncio
+import json
 import logging
 from datetime import timedelta
 
 import aiohttp
+import redis.asyncio as aioredis
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Avg, BigIntegerField, Max, Sum
 from django.db.models.expressions import RawSQL
+from django.http import StreamingHttpResponse
 from django.utils import timezone
 from ninja import Router
 from ninja.errors import HttpError
 
+from amc.api.bot_events import BOT_EVENTS_CHANNEL, _get_redis_url
 from amc.api.v1.schema import (
     CharacterDeliverySchema,
     CharacterProfileSchema,
@@ -35,6 +39,7 @@ from amc.api.v1.schema import (
     TeleportPointSchema,
     VehicleCatalogSchema,
 )
+from amc.chat_translation import resolve_chat_target, translate_texts
 from amc.enums import VEHICLE_DATA, CargoKey, VehicleKey
 from amc.models import (
     Character,
@@ -704,3 +709,130 @@ async def list_public_teleport_points(request):
         }
         async for tp in teleport_points
     ]
+
+
+# ═══════════════════════════════════════════════════════════════
+# Live chat (SSE) — the overlay admin panel's one-way feed
+# ═══════════════════════════════════════════════════════════════
+
+chat_router = Router()
+
+# A quiet Redis poll waits this long, then a keep-alive heartbeat goes out.
+_CHAT_STREAM_POLL_S = 10.0
+# One translation call must not stall the feed behind a slow LLM.
+_CHAT_TRANSLATION_TIMEOUT_S = 8.0
+
+
+def _is_public_chat(text: str) -> bool:
+    """Hide slash-command traffic; the feed is a conversation, not a log."""
+    return bool(text.strip()) and not text.lstrip().startswith("/")
+
+
+def _translated_fields(text: str, translations: dict) -> dict:
+    translation = translations.get(text.strip())
+    if translation is None or not translation.translated:
+        return {"translated_text": None, "detected_language": None}
+    return {
+        "translated_text": translation.text,
+        "detected_language": translation.source_language or None,
+    }
+
+
+def _chat_event_payload(event: dict, text: str, translations: dict) -> dict:
+    return {
+        "type": "chat",
+        "timestamp": event.get("timestamp") or timezone.now().isoformat(),
+        "player_name": event.get("player_name") or "Unknown",
+        "player_id": event.get("player_id"),
+        "message": text,
+        **_translated_fields(text, translations),
+    }
+
+
+@chat_router.get(
+    "/stream/",
+    summary="Live public in-game chat as Server-Sent Events",
+)
+async def chat_stream(request, target: str = "en"):
+    """One-way SSE feed of in-game public chat with the server's translation.
+
+    Every ``data:`` line is one JSON event::
+
+        {"type": "chat", "timestamp": ..., "player_name": ..., "message": ...,
+         "translated_text": ...|null, "detected_language": ...|null}
+
+    and an idle connection receives ``{"type": "heartbeat"}`` every ~10 s.
+    ``?target=`` selects the translation target (default ``en``; ``off``
+    streams the original text). Translations are cached per line, so every
+    subscriber of the same line shares one LLM call.
+    """
+    effective_target = resolve_chat_target(target)
+
+    async def event_stream():
+        logger = logging.getLogger(__name__)
+        redis_client = aioredis.from_url(_get_redis_url())
+        pubsub = redis_client.pubsub()
+        await pubsub.subscribe(BOT_EVENTS_CHANNEL)
+        try:
+            while True:
+                try:
+                    message = await asyncio.wait_for(
+                        pubsub.get_message(
+                            ignore_subscribe_messages=True,
+                            timeout=_CHAT_STREAM_POLL_S,
+                        ),
+                        timeout=_CHAT_STREAM_POLL_S + 5.0,
+                    )
+                except TimeoutError:
+                    message = None
+
+                event = None
+                if message and message["type"] == "message":
+                    data = message["data"]
+                    if isinstance(data, bytes):
+                        data = data.decode()
+                    try:
+                        parsed = json.loads(data)
+                    except (TypeError, ValueError):
+                        parsed = None
+                    if not isinstance(parsed, dict):
+                        parsed = None
+                    elif parsed.get("type") == "chat_message":
+                        text = str(parsed.get("message", ""))
+                        if _is_public_chat(text):
+                            event = (parsed, text)
+
+                if event is None:
+                    heartbeat = {
+                        "type": "heartbeat",
+                        "timestamp": timezone.now().isoformat(),
+                    }
+                    yield f"data: {json.dumps(heartbeat)}\n\n"
+                    continue
+
+                parsed, text = event
+                translations = {}
+                if effective_target != "off":
+                    try:
+                        translations = await asyncio.wait_for(
+                            translate_texts([text], effective_target),
+                            timeout=_CHAT_TRANSLATION_TIMEOUT_S,
+                        )
+                    except Exception:
+                        logger.warning(
+                            "chat stream translation failed; sending raw text",
+                            exc_info=True,
+                        )
+                payload = _chat_event_payload(parsed, text, translations)
+                yield f"data: {json.dumps(payload)}\n\n"
+        finally:
+            try:
+                await pubsub.unsubscribe(BOT_EVENTS_CHANNEL)
+            finally:
+                await pubsub.aclose()
+                await redis_client.aclose()
+
+    response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
+    response["Cache-Control"] = "no-cache"
+    response["X-Accel-Buffering"] = "no"
+    return response
