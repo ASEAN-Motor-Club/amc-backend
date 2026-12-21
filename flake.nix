@@ -105,6 +105,40 @@
         environmentFile = lib.mkOption {
           type = lib.types.path;
         };
+        errorReportPrune = lib.mkOption {
+          type = lib.types.submodule {
+            options = {
+              enable = lib.mkEnableOption "scheduled surgical prune of duplicate error-report pages";
+              schedule = lib.mkOption {
+                type = lib.types.str;
+                default = "*-*-* 21:15:00 UTC"; # 04:15 +07
+                description = "systemd OnCalendar for the prune timer";
+              };
+              stateDir = lib.mkOption {
+                type = lib.types.str;
+                default = "/var/lib/amc/error-report-prune";
+                description = "Directory for daily prune manifests (owned by the service user)";
+              };
+              maxDelete = lib.mkOption {
+                type = lib.types.int;
+                default = 20000;
+                description = "Maximum files unlinked per run";
+              };
+              maxFiles = lib.mkOption {
+                type = lib.types.int;
+                default = 25000;
+                description = "Dir file-count cap the plan tries to reach";
+              };
+              maxBytes = lib.mkOption {
+                type = lib.types.int;
+                default = 4 * 1024 * 1024 * 1024;
+                description = "Dir byte cap the plan tries to reach";
+              };
+            };
+          };
+          default = {};
+          description = "Daily `prune_error_reports --apply` timer for the Django error-report dir";
+        };
       };
     };
   in
@@ -475,6 +509,48 @@
               script = ''
                 ${self.packages.x86_64-linux.default}/bin/arq amc_backend.worker.WorkerSettings
               '';
+            };
+
+            # Scheduled surgical cleanup of /var/lib/amc/error-reports (plan:
+            # amc-server #835, command: prune_error_reports). Off by default;
+            # prod-only enable. Bounds the dir to the signature-aware keep set
+            # after the handler-side 4xx/dedupe/cap guards (amc-backend #510).
+            systemd.tmpfiles.rules = lib.mkIf cfg.errorReportPrune.enable [
+              "d ${cfg.errorReportPrune.stateDir} 0755 ${cfg.user} ${cfg.group} -"
+            ];
+            systemd.services.amc-error-report-prune = lib.mkIf cfg.errorReportPrune.enable {
+              description = "Prune duplicate Django error-report HTML pages";
+              environment = {
+                inherit (mkPostgisDeps pkgs) GEOS_LIBRARY_PATH GDAL_LIBRARY_PATH;
+                DJANGO_SETTINGS_MODULE = "amc_backend.settings";
+              };
+              serviceConfig = {
+                Type = "oneshot";
+                User = cfg.user;
+                Group = cfg.group;
+                EnvironmentFile = cfg.environmentFile;
+                Nice = 15;
+                IOSchedulingClass = "idle";
+                TimeoutStartSec = "1h";
+              };
+              script = ''
+                ${self.packages.x86_64-linux.default}/bin/amc-manage prune_error_reports \
+                  --apply \
+                  --max-delete ${toString cfg.errorReportPrune.maxDelete} \
+                  --max-files ${toString cfg.errorReportPrune.maxFiles} \
+                  --max-bytes ${toString cfg.errorReportPrune.maxBytes} \
+                  --manifest "${cfg.errorReportPrune.stateDir}/manifest-$(date -u +%Y%m%d).jsonl"
+              '';
+            };
+            systemd.timers.amc-error-report-prune = lib.mkIf cfg.errorReportPrune.enable {
+              description = "Daily surgical prune of duplicate error-report pages";
+              wantedBy = ["timers.target"];
+              timerConfig = {
+                OnCalendar = cfg.errorReportPrune.schedule;
+                Persistent = true;
+                RandomizedDelaySec = "5m";
+                Unit = "amc-error-report-prune.service";
+              };
             };
 
             systemd.services.dummy-server = {
