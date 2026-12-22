@@ -1,6 +1,6 @@
 {
-"game_version": "0.7.20",
-"source": "VehicleParts (0.7.20 parsed DataTable)",
+"game_version": "0.7.21",
+"source": "VehicleParts (0.7.21 parsed DataTable)",
 "parts": {
 "301": {
 "types": [
@@ -70,6 +70,99 @@
 "types": [
 "Pickup",
 "Small"
+]
+},
+"Albatros_01": {
+"classes": [
+"HeavyDuty",
+"MediumDuty"
+],
+"types": [
+"Bus",
+"Motorhome",
+"Pickup",
+"SemiTractor",
+"SemiTrailer",
+"Truck"
+]
+},
+"Albatros_02": {
+"classes": [
+"HeavyDuty",
+"MediumDuty"
+],
+"types": [
+"Bus",
+"Motorhome",
+"Pickup",
+"SemiTractor",
+"SemiTrailer",
+"Truck"
+]
+},
+"Albatros_FrontBumper_01": {
+"keys": [
+"Albatros"
+]
+},
+"Albatros_FrontBumper_02": {
+"keys": [
+"Albatros"
+]
+},
+"Albatros_FrontBumper_03": {
+"keys": [
+"Albatros"
+]
+},
+"Albatros_FrontBumper_04": {
+"keys": [
+"Albatros"
+]
+},
+"Albatros_FrontBumper_05": {
+"keys": [
+"Albatros"
+]
+},
+"Albatros_FrontBumper_06": {
+"keys": [
+"Albatros"
+]
+},
+"Albatros_FrontBumper_07": {
+"keys": [
+"Albatros"
+]
+},
+"Albatros_FrontBumper_08": {
+"keys": [
+"Albatros"
+]
+},
+"Albatros_SideSkirt_01": {
+"keys": [
+"Albatros"
+]
+},
+"AntFront": {
+"keys": [
+"Ant"
+]
+},
+"AntRear": {
+"keys": [
+"Ant"
+]
+},
+"Ant_1Speed": {
+"keys": [
+"Ant"
+]
+},
+"Ant_50HP": {
+"keys": [
+"Ant"
 ]
 },
 "Atlas": {
@@ -486,6 +579,7 @@
 "types": [
 "Bike",
 "Bus",
+"Caravan",
 "Kart",
 "Pickup",
 "Racecar",
@@ -794,6 +888,7 @@
 },
 "Dinky": {
 "types": [
+"Caravan",
 "Pickup",
 "Small",
 "SmallTrailer"
@@ -876,6 +971,7 @@
 "MediumDuty"
 ],
 "types": [
+"Caravan",
 "Pickup",
 "SemiTrailer",
 "Small",
@@ -908,8 +1004,13 @@
 ]
 },
 "Duro": {
-"keys": [
-"Duro"
+"classes": [
+"MediumDuty"
+],
+"types": [
+"Motorhome",
+"Pickup",
+"Truck"
 ]
 },
 "Duro_Bonnet_01": {
@@ -1551,6 +1652,7 @@
 "MediumDuty"
 ],
 "types": [
+"Motorhome",
 "Pickup",
 "Truck"
 ]
@@ -1982,6 +2084,12 @@
 "Longhorn_Semi_SideSkirt_04": {
 "keys": [
 "Longhorn_Semi"
+]
+},
+"Lowline3SpeedAutomatic_01": {
+"types": [
+"Pickup",
+"Small"
 ]
 },
 "Magis": {
@@ -2703,8 +2811,202 @@
 "Truck"
 ]
 },
+"Rocco_BedCap_01": {
+"keys": [
+"Rocco"
+]
+},
+"Rocco_Bonnet_01": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_Bonnet_02": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_Bonnet_03": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_Bonnet_04": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_Bonnet_05": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_Bonnet_06": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_Fender_01": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_Fender_02": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_Fender_03": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_FrontBumper_01": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_FrontBumper_02": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_FrontBumper_03": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_FrontBumper_04": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_RearBumper_01": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_RearBumper_02": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_RearBumper_03": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_RearWing_01": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_RearWing_02": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_RearWing_03": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_RearWing_04": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_RearWing_05": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_RearWing_06": {
+"keys": [
+"Rocco"
+],
+"classes": [
+"LightDuty"
+]
+},
+"Rocco_Wheel_01": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Rocco_Wheel_02": {
+"types": [
+"Pickup",
+"Small"
+]
+},
 "SPT1": {
 "types": [
+"Caravan",
 "SmallTrailer"
 ]
 },
@@ -2860,6 +3162,7 @@
 },
 "SmallTrailer_01": {
 "types": [
+"Caravan",
 "SmallTrailer"
 ]
 },
@@ -3028,6 +3331,81 @@
 "Trailer_Tanko40"
 ]
 },
+"TavanRV_01": {
+"classes": [
+"MediumDuty"
+],
+"types": [
+"Motorhome",
+"Pickup",
+"Truck"
+]
+},
+"TavanRV_Bonnet02": {
+"keys": [
+"TavanRV"
+]
+},
+"TavanRV_Bonnet03": {
+"keys": [
+"TavanRV"
+]
+},
+"TavanRV_Bonnet04": {
+"keys": [
+"TavanRV"
+]
+},
+"TavanRV_Bullbar01": {
+"keys": [
+"TavanRV"
+]
+},
+"TavanRV_Bullbar02": {
+"keys": [
+"TavanRV"
+]
+},
+"TavanRV_Bullbar03": {
+"keys": [
+"TavanRV"
+]
+},
+"TavanRV_Fender01": {
+"keys": [
+"TavanRV"
+]
+},
+"TavanRV_FrontBumper02": {
+"keys": [
+"TavanRV"
+]
+},
+"TavanRV_FrontBumper03": {
+"keys": [
+"TavanRV"
+]
+},
+"TavanRV_FrontBumper04": {
+"keys": [
+"TavanRV"
+]
+},
+"TavanRV_RearBumper01": {
+"keys": [
+"TavanRV"
+]
+},
+"TavanRV_SideSkirt01": {
+"keys": [
+"TavanRV"
+]
+},
+"TavanRV_Storage01": {
+"keys": [
+"TavanRV"
+]
+},
 "Tavan_01": {
 "types": [
 "Pickup",
@@ -3043,6 +3421,7 @@
 "Tavan_Bonnet_01": {
 "keys": [
 "Tavan",
+"TavanRV",
 "Tavan_Ambulance"
 ]
 },
@@ -3055,12 +3434,14 @@
 "Tavan_FrontBumper_01": {
 "keys": [
 "Tavan",
+"TavanRV",
 "Tavan_Ambulance"
 ]
 },
 "Tavan_FrontWindowSunVisor_01": {
 "keys": [
 "Tavan",
+"TavanRV",
 "Tavan_Ambulance"
 ]
 },
@@ -3130,7 +3511,8 @@
 },
 "TrailerHitch_Adjustable1": {
 "keys": [
-"Duro"
+"Duro",
+"TavanRV"
 ],
 "classes": [
 "LightDuty",
@@ -3259,6 +3641,11 @@
 "Trailer_Hobber_Rear_RearBumper_04": {
 "keys": [
 "Trailer_Hobber_Rear"
+]
+},
+"Trailer_Maru_SideStorage": {
+"keys": [
+"Trailer_Maru"
 ]
 },
 "Trailer_Taber_Rear_RearBumper_01": {
@@ -3553,6 +3940,209 @@
 "types": [
 "Pickup",
 "Small"
+]
+},
+"Ventura_01": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Ventura_02": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Ventura_03": {
+"types": [
+"Pickup",
+"Small"
+]
+},
+"Ventura_Bonnet01": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_Fender01": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_Fender02": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_Fender03": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_Fender04": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_Fender05": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_Fender06": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_FrontBumper01": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_FrontBumper02": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_FrontBumper03": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_FrontBumper04": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_FrontBumper05": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_FrontBumper06": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_FrontSpoiler01": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_Grille01": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_Grille02": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_HeadlightCover01": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_HeadlightCover02": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_HeadlightCover03": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RearBumper01": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RearBumper02": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RearBumper03": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RearSpoiler01": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RearSpoiler08": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RearWindowLouvers01": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RearWing01": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RearWing02": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RearWing03": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RearWing04": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RearWing05": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RearWing06": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RearWing07": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_RoofRack01": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_TrunkLip01": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_TrunkLip02": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_TrunkLip03": {
+"keys": [
+"Ventura"
+]
+},
+"Ventura_TrunkLip04": {
+"keys": [
+"Ventura"
 ]
 },
 "Vista": {
