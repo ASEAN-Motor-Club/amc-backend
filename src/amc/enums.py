@@ -289,6 +289,13 @@ class VehicleKey(models.TextChoices):
     Atlas_6x2_Flatbed = "Atlas_6x2_Flatbed", "Atlas 6x2 Flatbed"
     Trailer_Tippa = "Trailer_Tippa", "Tippa"
     Trailer_Drover_Van = "Trailer_Drover_Van", "Drover Van"
+    # 0.7.21 additions
+    Albatros = "Albatros", "Albatros"
+    Ant = "Ant", "Ant"
+    Rocco = "Rocco", "Rocco"
+    TavanRV = "TavanRV", "Tavan Camper"
+    Trailer_Maru = "Trailer_Maru", "Maru"
+    Ventura = "Ventura", "Ventura"
 
 
 VehicleKeyByLabel = {label: value for value, label in VehicleKey.choices}
@@ -1194,6 +1201,37 @@ VEHICLE_DATA = {
         "asset_path": "/Game/Cars/Models/Trailer_Drover_Van/Trailer_Drover_Van.Trailer_Drover_Van_C",
         "object_name": "Trailer_Drover_Van_C",
         "cost": 100000,
+    },
+    # 0.7.21 additions (paths verified against the 0.7.21 client PAK)
+    "Albatros": {
+        "asset_path": "/Game/Cars/Models/Albatros/Albatros.Albatros_C",
+        "object_name": "Albatros_C",
+        "cost": 200000,
+    },
+    "Ant": {
+        "asset_path": "/Game/Cars/Models/Ant/Ant.Ant_C",
+        "object_name": "Ant_C",
+        "cost": 35000,
+    },
+    "Rocco": {
+        "asset_path": "/Game/Cars/Models/Rocco/Rocco.Rocco_C",
+        "object_name": "Rocco_C",
+        "cost": 60000,
+    },
+    "TavanRV": {
+        "asset_path": "/Game/Cars/Models/TavanRV/TavanRV.TavanRV_C",
+        "object_name": "TavanRV_C",
+        "cost": 120000,
+    },
+    "Trailer_Maru": {
+        "asset_path": "/Game/Cars/Models/CaravanTrailer/CaravanTrailer.CaravanTrailer_C",
+        "object_name": "CaravanTrailer_C",
+        "cost": 18000,
+    },
+    "Ventura": {
+        "asset_path": "/Game/Cars/Models/Ventura/Ventura.Ventura_C",
+        "object_name": "Ventura_C",
+        "cost": 12000,
     },
 }
 
