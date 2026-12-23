@@ -16,7 +16,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from amc.factories import CharacterFactory, PlayerFactory
-from amc.models import Delivery, HousingLicense, ServerStatus
+from amc.models import Delivery, House, HousingLicense, ServerStatus
 from amc.housing_rent import compute_game_charge, days_to_top_up, game_rent_price
 from amc_cogs.housing import CharacterSelect, ExtendConfirmView
 from amc_cogs.housing_market import get_market_multiplier
@@ -1061,3 +1061,18 @@ class WalletFloatContractTests(TestCase):
         deposit.assert_called_once_with(
             200, character, player, description="House Rent Reversal"
         )
+
+
+class HouseDataCoverageTests(TestCase):
+    """Every plot the game exposes must have a House row with its cost.
+
+    0.7.21 added Ara_02 and Dasa_01. Without their rows an in-game rent on the
+    plot is unpriced: the game charges the wallet and the backend cannot quote
+    it or refund the charge.
+    """
+
+    def test_0721_plots_have_house_rows(self):
+        for key, cost in (("Ara_02", 200000), ("Dasa_01", 150000)):
+            with self.subTest(key=key):
+                house = House.objects.get(key=key)
+                self.assertEqual(house.cost, cost)
