@@ -23,7 +23,7 @@ DYNO = provenance()["validation"]
 
 def test_versions_present():
     assert model_version() == "1.1.0"
-    assert data_version() == "2026.12.1"
+    assert data_version() == "2026.12.2"
 
 
 def test_golden_dyno_case():
@@ -60,6 +60,14 @@ def test_rating_0720_new_engines():
     assert res.peak_torque_nm == pytest.approx(1550.8, abs=2.0)
     res = compute_setup("V6Sport_200HP")
     assert res.peak_power_hp == pytest.approx(206.5, abs=1.0)
+
+
+def test_rating_0721_new_engine():
+    """0.7.21 added Ant_50HP (asset AntEngine50HP, new AntTorqueCurve); reproduces its nameplate."""
+    res = compute_setup("Ant_50HP")
+    assert res.peak_power_hp == pytest.approx(50.0, abs=0.5)
+    assert res.peak_power_rpm == pytest.approx(2400, abs=5)
+    assert res.peak_torque_nm == pytest.approx(162.0, abs=1.0)
 
 
 def test_rating_mt_tuned_engine():
@@ -391,8 +399,8 @@ def test_teh_engine_pack_mt_rows_untouched():
     # engines added by 0.7.20 (MediumDuty_290HP, V6Sport_200HP) = 206 / 203,
     # +10 AMC Hams Engines = 216 / 213
     snap = pdata._snapshot()
-    assert len(snap["engines"]) == 216
-    assert len(snap["engine_parts"]) == 213
+    assert len(snap["engines"]) == 217
+    assert len(snap["engine_parts"]) == 214
 
 
 def test_teh_engine_pack_popup_lines():

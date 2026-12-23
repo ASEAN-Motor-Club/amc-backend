@@ -1,5 +1,70 @@
 {
  "curves": {
+  "AntTorqueCurve": [
+   [
+    0,
+    0.55,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.25,
+    0.7,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.34615386,
+    0.8,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.46153846,
+    0.9,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.6923077,
+    1,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.8076923,
+    0.98,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.9230769,
+    0.916587,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    0.96153843,
+    0.82,
+    "RCIM_Linear",
+    0,
+    0
+   ],
+   [
+    1,
+    0.5,
+    "RCIM_Linear",
+    0,
+    0
+   ]
+  ],
   "Bike_i4": [
    [
     0,
@@ -1273,6 +1338,33 @@
     "_StructType": "MTVehiclePartIntake"
    },
    "mass_kg": 47,
+   "name": null,
+   "truck_classes": [],
+   "turbocharger": {
+    "BaseTorqueMultiplier": 1,
+    "FuelConsumptionMultiplier": 1,
+    "HeatingMultiplier": 1,
+    "IntakePressureMultiplier": 1,
+    "TorqueMultiplier": 1,
+    "TurbineAspectRatio": 1,
+    "TurbineWeight": 1,
+    "bIsValid": false
+   },
+   "type": "Engine",
+   "vehicle_types": []
+  },
+  "Ant_50HP": {
+   "category": "car",
+   "cost": 1000,
+   "engine_asset": "AntEngine50HP",
+   "engine_asset_raw": "AntEngine50HP",
+   "intake": {
+    "BaseRPMRatio": 0.5,
+    "IntakeSpeedEfficencyMultiplier": 1,
+    "Slope": 0,
+    "_StructType": "MTVehiclePartIntake"
+   },
+   "mass_kg": 110,
    "name": null,
    "truck_classes": [],
    "turbocharger": {
@@ -6625,6 +6717,22 @@
   }
  },
  "engines": {
+  "AntEngine50HP": {
+   "FrictionCoulombCoeff": 200000,
+   "FrictionViscosityCoeff": 500,
+   "FuelConsumption": 90,
+   "FuelType": "Petrol",
+   "IdleThrottle": 0.05,
+   "Inertia": 1200,
+   "MaxRPM": 2600,
+   "MaxRegenTorqueRatio": null,
+   "MaxTorque": 1620000,
+   "MotorMaxPower": null,
+   "MotorMaxVoltage": null,
+   "StarterTorque": 200000,
+   "curve": "AntTorqueCurve",
+   "name": "AntEngine50HP"
+  },
   "Bike_100HP": {
    "FrictionCoulombCoeff": 45,
    "FrictionViscosityCoeff": 300,
@@ -10649,7 +10757,9 @@
   "2": "SmallBlock_140HP",
   "3": "Truck_190HP",
   "4": "SmallBlock_180HP",
+  "Albatros": "Bus_400HP",
   "Ambi": "SmallBlock_240HP",
+  "Ant": "Ant_50HP",
   "Atlas_4x2_Semi": "HeavyDuty_260HP",
   "Atlas_6x2_Dryvan": "HeavyDuty_350HP",
   "Atlas_6x2_Flatbed": "HeavyDuty_350HP",
@@ -10741,6 +10851,7 @@
   "Pulse": "Electric_130HP",
   "Raven": "SmallBlock_320HP",
   "Roadmaster": "Bus_300HP",
+  "Rocco": "SmallBlock_240HP",
   "SCM_Kart_One": "KartEngine_10HP",
   "SRT": "HeavyDuty_260HP",
   "Savannah": "SmallBlock_90HP",
@@ -10751,6 +10862,7 @@
   "Stagon": "SmallBlock_180HP",
   "Stella": "SmallBlock_140HP",
   "Tavan": "SmallBlock_140HP",
+  "TavanRV": "Truck_190HP",
   "Tavan_Ambulance": "SmallBlock_240HP",
   "Taxi_01": "SmallBlock_180HP",
   "Terra": "HeavyMachine_350HP",
@@ -10764,6 +10876,7 @@
   "Trophy_Taxi": "SmallBlock_90HP",
   "Tuscan": "SmallBlock_140HP",
   "Van_01": "SmallBlock_140HP",
+  "Ventura": "SmallBlock_90HP",
   "Vista": "SmallBlock_240HP",
   "Voltex": "SmallBlock_140HP",
   "Vulcan": "HeavyDuty_260HP",
