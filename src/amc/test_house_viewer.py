@@ -88,12 +88,12 @@ class HouseViewerAPITest(TestCase):
         self.assertEqual(house["buildingStep"], 0)
         self.assertEqual(house["rotation"]["yaw"], 91.4501953125)
         self.assertEqual(
-            house["modelUrl"], "/api/houses/models/SmallHouse_01/0.glb?v=5"
+            house["modelUrl"], "/api/houses/models/SmallHouse_01/0.glb?v=6"
         )
         # A non-zero building step is part of the model identity.
         self.assertEqual(sofa["buildingStep"], 2)
         self.assertEqual(
-            sofa["modelUrl"], "/api/houses/models/Furniture_Sofa_01A/2.glb?v=5"
+            sofa["modelUrl"], "/api/houses/models/Furniture_Sofa_01A/2.glb?v=6"
         )
 
     @patch("amc.api.house_routes.load_world")
