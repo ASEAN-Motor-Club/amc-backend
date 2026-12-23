@@ -305,17 +305,22 @@ def telemetry_for_delivery(
     #    different haul at a different price (2026-10-31 Deathstroke: his
     #    delivery 39427 paid 4,083/unit was validated against ninja's
     #    2,835/unit entry for the same contract).  Entries without a guid
-    #    stay in play so a thinner snapshot cannot lose coverage.
+    #    stay in play so a thinner snapshot cannot lose coverage, but an
+    #    entry owned by another character is never a candidate: when the
+    #    snapshot holds ONLY another player's entry for the contract there
+    #    is no quote for this arrival (2026-12-20 Novallic_Mod: his 93/unit
+    #    payout was clawed against Test310's 82/unit entry for shared
+    #    contract 268631).
     if character_guid:
         wanted = str(character_guid).upper()
-        owned = [
+        entries = [
             e
             for e in entries
             if not e.get("character_guid")
             or str(e.get("character_guid")).upper() == wanted
         ]
-        if owned:
-            entries = owned
+        if not entries:
+            return None
 
     # 1. scope by cargo — different cargoes must never share a quote
     if cargo_key:
