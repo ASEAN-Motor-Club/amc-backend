@@ -487,6 +487,32 @@ class MultiStackQuoteTests(TestCase):
         self.assertIsNotNone(telemetry)
         self.assertEqual(telemetry["game_payment_base"], 1920)
 
+    def test_other_players_quote_alone_is_not_enforced(self):
+        """2026-12-20: a shared contract can have only the OTHER player's
+        registration in the snapshot — the arriving player's own entry never
+        surfaced.  His 93/unit payout was enforced against the other player's
+        82/unit entry and clawed 11/unit."""
+        self._ingest(
+            [
+                self._entry(
+                    268631,
+                    "CopperOre",
+                    2572.53955078125,
+                    82,
+                    "Tippa_C",
+                    character_guid="A184385C43092E583A7C6189A236F92D",
+                ),
+            ]
+        )
+        self.assertIsNone(
+            delivery_telemetry.telemetry_for_delivery(
+                268631,
+                cargo_key="CopperOre",
+                weight=2572.53955078125,
+                character_guid="9955444E44DD576B27C1629DA095DFD7",
+            )
+        )
+
     def test_stale_snapshot_returns_none(self):
         self._ingest([self._entry(42, "Coal", 600.0, 1523, "Oldum_C")])
         delivery_telemetry._snapshot_fetched_at -= (
