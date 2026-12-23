@@ -1,8 +1,8 @@
 {
   "schema": "powercalc-provenance/1",
   "model_version": "1.1.0",
-  "data_version": "2026.12.1",
-  "generated": "2026-12-09",
+  "data_version": "2026.12.2",
+  "generated": "2026-12-23",
   "validation": {
     "method": "in-game dyno comparison (Yuuka, 2026-09-01)",
     "case": "FordSmalBlock302_V8_5L_240HP + Intake 201 + Turbocharger_Stage1",
@@ -79,6 +79,14 @@
       "pak_version": "V11",
       "files": 113,
       "adds": "10 engine DataAssets + 4 torque curves (Barra/I6Vtec/Rotary/Thumper) + a 48-row Engines DataTable superset (36 parsed vanilla rows carry stock cost/mass — 0 drift; 10 new rows)"
+    },
+    "vanilla_0_7_21": {
+      "game_version": "0.7.21",
+      "pak_ref": "/opt/data/cache/mt-0721/MotorTown-Windows.pak",
+      "sha256": "3fc4c82215698d990dc8e01be50af9950c8f5c6308a7433438432f81c334d065",
+      "bytes": 3748122706,
+      "gamedata": "gamedata.db 0.7.21 (vehicle_default_engine, vanilla engines)",
+      "note": "all 38 pre-existing vanilla engine assets re-parsed from this pak: 0 value drift vs the 0.7.20 bake; the 8 pre-existing vanilla torque curves are identical; 0.7.21 adds 1 engine (AntEngine50HP) with a new AntTorqueCurve; fills vehicle_default_engine for the 5 new 0.7.21 vehicles with an engine (Albatros, Ant, Rocco, TavanRV, Ventura)"
     }
   },
   "engine_categories": "heuristic from part-row name patterns (bike/truck/pickup/car) + raw MassKg/VehicleTypes/TruckClasses from the Engines DataTable; categories are advisory, mass and tags are authoritative",
