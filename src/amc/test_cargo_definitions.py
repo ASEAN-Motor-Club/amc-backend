@@ -27,7 +27,7 @@ class CargoDefinitionsTests(SimpleTestCase):
         self.assertEqual(moonshine["weight_max"], 100)
 
     def test_vanilla_rows_present(self):
-        self.assertEqual(len(VANILLA_ROWS), 92)
+        self.assertEqual(len(VANILLA_ROWS), 97)
         kerosene = get_cargo_row("Kerosene")
         self.assertIsNotNone(kerosene)
         self.assertEqual(kerosene["payment_per_km"], 300)
@@ -104,4 +104,4 @@ class CargoDefinitionsTests(SimpleTestCase):
                 self.assertIn(field, row, f"{key} missing {field}")
 
     def test_game_version_recorded(self):
-        self.assertEqual(GAME_VERSION, "v0.7.19")
+        self.assertEqual(GAME_VERSION, "v0.7.21")
