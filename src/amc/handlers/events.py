@@ -7,8 +7,8 @@ These hooks arrive through the SSE pipeline (replacing the old polling-based
 monitor_events cron).  The C++ mod extracts the full FMTEvent struct from
 Unreal and sends it as JSON with PascalCase keys.
 
-The handler mirrors the logic from ``amc.events.process_event`` but operates
-on individual SSE events rather than a polled snapshot.
+Each hook operates on an individual SSE event rather than a polled
+snapshot.
 """
 
 from __future__ import annotations

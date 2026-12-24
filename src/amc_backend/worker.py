@@ -13,7 +13,7 @@ from django.utils import timezone  # noqa: E402
 from amc.tasks import process_log_line  # noqa: E402
 import amc.tasks as tasks_module  # noqa: E402
 from necesse.tasks import process_necesse_log  # noqa: E402
-from amc.events import monitor_events, send_event_embeds, post_random_events  # noqa: E402
+from amc.events import send_event_embeds, post_random_events  # noqa: E402
 from amc.locations import monitor_locations, run_location_listener  # noqa: E402
 from amc.characterlocation_stats import refresh_all_vehicle_stats  # noqa: E402
 from amc.webhook import monitor_webhook, WEBHOOK_SSE_ENABLED  # noqa: E402
@@ -186,14 +186,6 @@ async def shutdown(ctx):
         await bot_task_handle
 
 
-async def monitor_event_locations(ctx):
-    await monitor_locations({
-        "http_client": ctx["http_client_event"],
-        "http_client_mod": ctx["http_client_event_mod"],
-        "http_client_mgmt": ctx.get("http_client_mgmt"),
-    })
-
-
 def _heist_enabled() -> bool:
     import os
 
@@ -212,14 +204,6 @@ async def heist_hint_tick(ctx):
     players = await get_players(ctx["http_client_mod"])
     if players:
         await proximity_hint(players, ctx["http_client_mod"])
-
-
-async def monitor_events_main(ctx):
-    await monitor_events(ctx, ctx["http_client_mod"])
-
-
-async def monitor_events_event(ctx):
-    await monitor_events(ctx, ctx["http_client_event_mod"])
 
 
 async def wanted_countdown_tick(ctx):
@@ -318,11 +302,8 @@ class WorkerSettings:
         # DISCORD_ACTIVE_ROLE_ID is configured.
         # pyrefly: ignore [bad-argument-type]
         cron(active_role_cron, hour=1, minute=37, second=0),
-        # cron(monitor_events_main, second=None),
-        # cron(monitor_events_event, second=None),  # Replaced by SSE event handlers
         # pyrefly: ignore [bad-argument-type]
         cron(send_event_embeds, second=set(range(0, 60, 10))),
-        # cron(monitor_event_locations, second=None),
         # pyrefly: ignore [bad-argument-type]
         cron(monitor_deliverypoints, second=set(range(0, 60, 30))),
         # pyrefly: ignore [bad-argument-type]
