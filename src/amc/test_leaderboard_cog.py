@@ -161,7 +161,11 @@ class LeaderboardCogTestCase(TestCase):
         fields = {field.name: field.value for field in embed.fields}
         self.assertIn("1. **Ace** — 5 fires (FD6)", fields["🏆 All-Time"])
         self.assertIn("1. **Ace** — 3 fires", fields["📅 This Week"])
-        self.assertIn("Top 3 each week win a bonus", fields["📅 This Week"])
+        self.assertIn(
+            "Top 3 each week win 80,000 / 60,000 / 40,000; "
+            "other responders get 10,000.",
+            fields["📅 This Week"],
+        )
 
     async def test_create_leaderboard_embeds(self):
         """Test that create_leaderboard_embeds doesn't crash"""

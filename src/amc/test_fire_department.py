@@ -1199,28 +1199,70 @@ class FireWeeklyAwardTest(FireDbTestCase):
         self.assertEqual(
             [(character.name, rank, amount) for character, rank, amount in paid],
             [
-                ("Firefighter0", 1, 100_000),
+                ("Firefighter0", 1, 80_000),
                 ("Firefighter1", 2, 60_000),
                 ("Firefighter2", 3, 40_000),
+                ("Firefighter3", 4, 10_000),
             ],
         )
-        self.assertEqual(mock_fund.await_count, 3)
-        self.assertEqual(mock_transfer.await_count, 3)
+        self.assertEqual(mock_fund.await_count, 4)
+        self.assertEqual(mock_transfer.await_count, 4)
 
         last_week = date(2026, 1, 5)
         top = FireWeeklyResponse.objects.get(
             character=chars[0], week_start=last_week
         )
         self.assertEqual(top.awarded_rank, 1)
-        self.assertEqual(top.awarded_amount, 100_000)
+        self.assertEqual(top.awarded_amount, 80_000)
         fourth = FireWeeklyResponse.objects.get(
             character=chars[3], week_start=last_week
         )
-        self.assertIsNone(fourth.awarded_rank)
+        self.assertEqual(fourth.awarded_rank, 4)
+        self.assertEqual(fourth.awarded_amount, 10_000)
         current = FireWeeklyResponse.objects.get(
             character=chars[0], week_start=date(2026, 1, 12)
         )
         self.assertIsNone(current.awarded_rank)
+
+    @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
+    @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
+    @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
+    def test_rest_bonus_zero_pays_only_top_three(
+        self, mock_fund, _mock_transfer, _mock_profit
+    ):
+        """Rest bonus 0 switches the participation payout off."""
+        async def body():
+            chars = [
+                await self.create_character(uid, guid, name=f"Firefighter{i}")
+                for i, (uid, guid) in enumerate(zip(PLAYED_IDS[:4], TEST_GUIDS[:4]))
+            ]
+            for char, count in zip(chars, [5, 4, 3, 1]):
+                await FireWeeklyResponse.objects.acreate(
+                    character=char,
+                    week_start=date(2026, 1, 5),
+                    responses=count,
+                    cells=count * 100,
+                )
+            policy, _ = await BankPolicy.objects.aget_or_create(pk=1)
+            policy.fire_weekly_bonus_rest = 0
+            await policy.asave(update_fields=["fire_weekly_bonus_rest"])
+            try:
+                paid = await award_weekly_fire_responders(
+                    now=timezone.make_aware(datetime(2026, 1, 12, 0, 5)),
+                    http_client=AsyncMock(),
+                    http_client_mod=AsyncMock(),
+                )
+            finally:
+                policy.fire_weekly_bonus_rest = 10_000
+                await policy.asave(update_fields=["fire_weekly_bonus_rest"])
+            return paid, chars
+
+        paid, chars = asyncio.run(body())
+        self.assertEqual([rank for _character, rank, _amount in paid], [1, 2, 3])
+        fourth = FireWeeklyResponse.objects.get(
+            character=chars[3], week_start=date(2026, 1, 5)
+        )
+        self.assertIsNone(fourth.awarded_rank)
 
     @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
     @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
