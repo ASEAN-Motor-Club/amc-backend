@@ -14,7 +14,7 @@ from asgiref.sync import sync_to_async
 from amc.command_framework import CommandContext
 from amc.commands.admin import FIRETRUCK_ASSET_PATH, cmd_firetruck
 from amc.factories import CharacterFactory, PlayerFactory
-from amc.models import Player
+from amc.models import FireDutySession, Player
 
 PLAYER_LOC = {"X": -286981.0, "Y": 188839.0, "Z": -21812.0}
 
@@ -36,15 +36,20 @@ async def _make_pair():
     return player, character
 
 
+async def _on_duty(character):
+    await FireDutySession.objects.acreate(character=character, ended_at=None)
+
+
 async def _cleanup(player):
     await Player.objects.filter(unique_id=player.unique_id).adelete()
 
 
 @pytest.mark.asyncio
 @pytest.mark.django_db
-async def test_non_admin_can_spawn():
+async def test_on_duty_player_can_spawn():
     player, character = await _make_pair()
     try:
+        await _on_duty(character)
         ctx = make_ctx(player, character, {"bIsAdmin": False, "Location": dict(PLAYER_LOC)})
 
         with patch(
@@ -59,9 +64,30 @@ async def test_non_admin_can_spawn():
 
 @pytest.mark.asyncio
 @pytest.mark.django_db
+async def test_off_duty_player_cannot_spawn():
+    player, character = await _make_pair()
+    try:
+        ctx = make_ctx(player, character, {"bIsAdmin": True, "Location": dict(PLAYER_LOC)})
+        ctx.reply = AsyncMock()
+
+        with patch(
+            "amc.commands.admin.spawn_vehicle", new_callable=AsyncMock
+        ) as m_spawn, patch("amc.mod_server.show_popup", new_callable=AsyncMock):
+            await cmd_firetruck(ctx)
+
+        m_spawn.assert_not_awaited()
+        reply = ctx.reply.await_args.args[0]
+        assert "/fireduty" in reply
+    finally:
+        await _cleanup(player)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
 async def test_missing_location_is_refused():
     player, character = await _make_pair()
     try:
+        await _on_duty(character)
         ctx = make_ctx(player, character, {})
 
         with patch(
@@ -79,6 +105,7 @@ async def test_missing_location_is_refused():
 async def test_spawns_fire_engine_with_a_full_water_tank():
     player, character = await _make_pair()
     try:
+        await _on_duty(character)
         ctx = make_ctx(player, character, {"bIsAdmin": True, "Location": dict(PLAYER_LOC)})
 
         with patch(
@@ -103,6 +130,7 @@ async def test_spawns_fire_engine_with_a_full_water_tank():
 async def test_label_becomes_the_actor_tag():
     player, character = await _make_pair()
     try:
+        await _on_duty(character)
         ctx = make_ctx(player, character, {"bIsAdmin": True, "Location": dict(PLAYER_LOC)})
 
         with patch(

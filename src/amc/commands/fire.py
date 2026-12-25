@@ -6,9 +6,8 @@ a salary multiplier on top, instead of redirecting everything to treasury.
 
 ``/fire`` is the active-fire board (status, size, place, AMC incident id) and
 ``/fire <id>`` claims that incident; bare ``/respond`` claims the nearest fire.
-``/firetruck`` lives in ``amc.commands.admin`` and is open to every player —
-gating it on duty would buy nothing: the game's own fire payout is invisible
-to the backend, so there is no payment to meter against a duty state.
+``/firetruck`` lives in ``amc.commands.admin`` and is gated on fire duty: only
+an on-duty firefighter can deploy an engine.
 """
 
 import logging
@@ -335,7 +334,8 @@ async def _fire_duty_section(ctx: CommandContext) -> list[str]:
             multiplier=f"{multiplier.normalize():f}".rstrip("0").rstrip("."),
         )
     )
-    lines.append(_("<Small>Use /firetruck to deploy an engine on the spot.</>"))
+    if on_duty:
+        lines.append(_("<Small>Use /firetruck to deploy an engine on the spot.</>"))
     lines.append(
         _("<Small>Type /fireduty to go off duty.</>")
         if on_duty
