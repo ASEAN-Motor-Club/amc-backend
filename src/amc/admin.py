@@ -51,6 +51,9 @@ from .models import (
     DeliveryActivityLog,
     ServerSignContractLog,
     ServerPassengerArrivedLog,
+    FireIncident,
+    FireIncidentResponder,
+    FireDutySession,
     ServerTowRequestArrivedLog,
     PolicePatrolLog,
     PolicePenaltyLog,
@@ -418,6 +421,41 @@ class PlayerRestockDepotLogAdmin(admin.ModelAdmin):
     ordering = ["-timestamp"]
     search_fields = ["character__name", "character__player__unique_id", "depot_name"]
     readonly_fields = ["character"]
+
+
+@admin.register(FireIncident)
+class FireIncidentAdmin(admin.ModelAdmin):
+    list_display = [
+        "fire_id",
+        "peak_cells",
+        "first_seen",
+        "closed_at",
+        "closed_reason",
+        "reward_total",
+    ]
+    list_filter = ["closed_reason"]
+    ordering = ["-first_seen"]
+
+
+@admin.register(FireIncidentResponder)
+class FireIncidentResponderAdmin(admin.ModelAdmin):
+    list_display = [
+        "incident",
+        "character",
+        "first_seen",
+        "last_seen",
+        "rewarded",
+    ]
+    list_select_related = ["incident", "character", "character__player"]
+    list_filter = ["rewarded"]
+    ordering = ["-first_seen"]
+
+
+@admin.register(FireDutySession)
+class FireDutySessionAdmin(admin.ModelAdmin):
+    list_display = ["character", "started_at", "ended_at"]
+    list_select_related = ["character", "character__player"]
+    ordering = ["-started_at"]
 
 
 @admin.register(BotInvocationLog)

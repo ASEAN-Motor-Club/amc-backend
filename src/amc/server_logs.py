@@ -138,6 +138,39 @@ class AnnouncementLogEvent(BaseLogEvent):
 
 
 @dataclass(frozen=True)
+class FireSpottedLogEvent(BaseLogEvent):
+    """A large fire was spotted (game log line, id only — no location).
+
+    ``fire_id`` is the game's signed 32-bit value; the Host Web API serves the
+    same id unsigned. Normalise with ``fire_id & 0xFFFFFFFF`` before matching.
+    """
+
+    fire_id: int
+
+
+@dataclass(frozen=True)
+class FireExtinguishedLogEvent(BaseLogEvent):
+    """A fire was extinguished or burned out (game log line, id only)."""
+
+    fire_id: int
+
+
+@dataclass(frozen=True)
+class FireSpottedAnnouncementLogEvent(BaseLogEvent):
+    """The global chat broadcast when a large fire is spotted.
+
+    Carries the map-link coordinates and the nearest place name — the same
+    second as ``FireSpottedLogEvent`` for the same fire, so the pair supplies
+    both identity and location.
+    """
+
+    place: str
+    x: float
+    y: float
+    z: float
+
+
+@dataclass(frozen=True)
 class ServerStartedLogEvent(BaseLogEvent):
     """Represents a player logging out."""
 
@@ -194,6 +227,9 @@ LogEvent = (
     | CompanyAddedLogEvent
     | CompanyRemovedLogEvent
     | AnnouncementLogEvent
+    | FireSpottedLogEvent
+    | FireExtinguishedLogEvent
+    | FireSpottedAnnouncementLogEvent
     | SecurityAlertLogEvent
     | ServerStartedLogEvent
     | AFKChangedLogEvent
@@ -252,6 +288,34 @@ def parse_log_content(timestamp, content):
             timestamp=timestamp,
             player_name=pattern_match.group("player_name"),
             company_name=pattern_match.group("company_name"),
+        )
+
+    if pattern_match := re.match(
+        r"\[CHAT\] A large fire has been spotted! Near (?P<place>.+?) "
+        r'<mt_link target="WorldMapLocation" '
+        r'value="(?P<x>-?[\d.]+),(?P<y>-?[\d.]+),(?P<z>-?[\d.]+),',
+        content,
+    ):
+        return FireSpottedAnnouncementLogEvent(
+            timestamp=timestamp,
+            place=pattern_match.group("place"),
+            x=float(pattern_match.group("x")),
+            y=float(pattern_match.group("y")),
+            z=float(pattern_match.group("z")),
+        )
+
+    if pattern_match := re.match(
+        r"Large fire spotted\. Fire=(?P<fire_id>-?\d+)", content
+    ):
+        return FireSpottedLogEvent(
+            timestamp=timestamp, fire_id=int(pattern_match.group("fire_id"))
+        )
+
+    if pattern_match := re.match(
+        r"Fire extinguished\. Fire=(?P<fire_id>-?\d+)", content
+    ):
+        return FireExtinguishedLogEvent(
+            timestamp=timestamp, fire_id=int(pattern_match.group("fire_id"))
         )
 
     if pattern_match := re.match(r"\[CHAT\] (?P<message>\S.*)", content):

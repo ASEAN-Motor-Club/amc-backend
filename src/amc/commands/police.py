@@ -56,6 +56,19 @@ async def cmd_police(ctx: CommandContext, verification_code: str = ""):
             character_guid=ctx.character.guid,
         )
     else:
+        # Fire Department and police duty are mutually exclusive: both drive a
+        # display badge and a salary multiplier, and one character can't be
+        # both on scene and on patrol.
+        from amc.fire_department import is_fire_duty
+
+        if await is_fire_duty(ctx.character):
+            await send_system_message(
+                ctx.http_client_mod,
+                _("You are on fire duty. Use /fireduty to go off duty first."),
+                character_guid=ctx.character.guid,
+            )
+            return
+
         # Wanted criminals may not become police
         has_wanted = await Wanted.objects.filter(
             character=ctx.character, expired_at__isnull=True
