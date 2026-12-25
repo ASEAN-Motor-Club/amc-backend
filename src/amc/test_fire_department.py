@@ -1,8 +1,8 @@
 """Tests for the Fire Department ([AMC FD]) subsystem.
 
 Covers the pure helpers (rank, tag, presence gate) and the money paths: the UBI
-salary multiplier, the per-fire response reward, /respond claims and the
-/firetruck deployment.
+salary multiplier, the per-fire response reward, /respond claims, /fire board
+and the spotting-announcement identity path.
 
 Test-shape note: every DB fixture here is created INSIDE the coroutine with the
 async ORM. A plain ``TestCase`` wraps sync writes in a transaction the async ORM
@@ -539,104 +539,6 @@ class FireRespondCommandTest(FireDbTestCase):
             ctx.reply.assert_awaited()
 
         asyncio.run(body())
-
-
-class FireTruckCommandTest(FireDbTestCase):
-    """`/firetruck` is duty-gated and spawns a session-only engine."""
-
-    GUID = "1234aabbccdd00112233aabbccdd0011"
-
-    def _ctx(self, character, player_info):
-        from amc.command_framework import CommandContext
-
-        ctx = MagicMock(spec=CommandContext)
-        ctx.character = character
-        ctx.player_info = player_info
-        ctx.reply = AsyncMock()
-        ctx.announce = AsyncMock()
-        ctx.http_client_mod = AsyncMock()
-        return ctx
-
-    async def _character(self, on_duty):
-        character = await self.create_character(8810, self.GUID, name="Engineer")
-        if on_duty:
-            await FireDutySession.objects.acreate(character=character)
-        return character
-
-    @patch("amc.commands.fire.spawn_vehicle", new_callable=AsyncMock)
-    def test_off_duty_cannot_deploy(self, mock_spawn):
-        from amc.commands.fire import cmd_firetruck
-
-        async def body():
-            character = await self._character(on_duty=False)
-            await cmd_firetruck(self._ctx(character, {"Location": "X=1 Y=2 Z=3"}))
-
-        asyncio.run(body())
-
-        mock_spawn.assert_not_awaited()
-
-    @patch("amc.commands.fire.spawn_vehicle", new_callable=AsyncMock)
-    def test_on_duty_deploys_engine_at_player(self, mock_spawn):
-        from amc.commands.fire import FIRE_TRUCK_LABEL, cmd_firetruck
-
-        async def body():
-            character = await self._character(on_duty=True)
-            await cmd_firetruck(self._ctx(character, {"Location": "X=1 Y=2 Z=3"}))
-
-        asyncio.run(body())
-
-        mock_spawn.assert_awaited_once()
-        args, kwargs = mock_spawn.await_args
-        self.assertEqual(args[1], FIRE_TRUCK_LABEL)
-        self.assertEqual(args[2], "X=1 Y=2 Z=3")
-        self.assertEqual(kwargs["driver_guid"], self.GUID)
-        # Recall works by despawn_by_tag, which matches the actor tag LIST.
-        self.assertIn(f"fire-engine-{self.GUID}", kwargs["extra_data"]["tags"])
-
-    @patch("amc.commands.fire.spawn_vehicle", new_callable=AsyncMock)
-    def test_on_duty_in_a_car_cannot_deploy(self, mock_spawn):
-        from amc.commands.fire import cmd_firetruck
-
-        async def body():
-            character = await self._character(on_duty=True)
-            await cmd_firetruck(
-                self._ctx(
-                    character,
-                    {"Location": "X=1 Y=2 Z=3", "vehicle": {"name": "Hana Pickup"}},
-                )
-            )
-
-        asyncio.run(body())
-
-        mock_spawn.assert_not_awaited()
-
-    @patch("amc.commands.fire.despawn_by_tag", new_callable=AsyncMock)
-    @patch("amc.commands.fire.spawn_vehicle", new_callable=AsyncMock)
-    def test_stand_down_recalls_only_the_tagged_duty_engine(
-        self, _mock_spawn, mock_despawn
-    ):
-        """A player who OWNS a fire engine must not lose it on stand-down.
-
-        Recall targets the per-character spawn tag, never "the vehicle they
-        are sitting in".
-        """
-        from amc.commands.fire import FIRE_TRUCK_TAG_PREFIX, cmd_fireduty
-
-        async def body():
-            character = await self._character(on_duty=True)
-            # The character deployed an engine earlier in the shift.
-            await cache.aset(f"firetruck_deployed:{self.GUID}", True, timeout=60)
-            await cmd_fireduty(
-                self._ctx(character, {"vehicle": {"name": "Brutus Fire Engine"}})
-            )
-
-        asyncio.run(body())
-
-        mock_despawn.assert_awaited_once()
-        self.assertEqual(
-            mock_despawn.await_args.args[1],
-            f"{FIRE_TRUCK_TAG_PREFIX}{self.GUID}",
-        )
 
 
 class FireSalaryUbiTest(FireDbTestCase):
