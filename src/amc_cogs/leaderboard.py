@@ -10,15 +10,18 @@ if TYPE_CHECKING:
     from amc.discord_client import AMCDiscordBot
 from django.utils import timezone
 from django.conf import settings
-from datetime import timedelta
+from datetime import timedelta, time as dt_time, timezone as dt_timezone
 from django.db.models import Sum, Count, F
 from amc.models import (
+    Character,
     Delivery,
     FireIncidentResponder,
+    FireWeeklyResponse,
     PlayerVehicleLog,
     PlayerStatusLog,
     PlayerRestockDepotLog,
 )
+from amc.fire_department import calculate_fire_level, current_week_start
 from amc.sessions import MAX_SESSION
 from amc.gov_employee import (
     calculate_gov_level,
@@ -36,6 +39,10 @@ from amc_cogs.avatars import (
 logger = logging.getLogger(__name__)
 
 GOV_BOARD_FILE = "gov_board.png"
+
+# Rows in the daily Fire Department notice (all-time board / this week's top).
+FIRE_BOARD_LIMIT = 10
+FIRE_WEEK_BOARD_LIMIT = 5
 
 
 def _fmt_money(value: int) -> str:
@@ -149,9 +156,87 @@ class LeaderboardCog(commands.Cog):
         self.leaderboard_channel_id = settings.DISCORD_LEADERBOARD_CHANNEL_ID
         self._avatar_cache: dict[int, tuple[float, bytes]] = {}
         self.update_leaderboards.start()
+        self.daily_fire_leaderboard.start()
 
     async def cog_unload(self):
         self.update_leaderboards.cancel()
+        self.daily_fire_leaderboard.cancel()
+
+    async def build_fire_leaderboard_embed(self) -> discord.Embed:
+        """Daily Fire Department notice: all-time board + this week's top."""
+        embed = discord.Embed(
+            title="🔥 Fire Department Leaderboard",
+            description="Fires responded to",
+            color=discord.Color.orange(),
+            timestamp=timezone.now(),
+        )
+
+        all_rows = [
+            (name, responses, cells)
+            async for name, responses, cells in Character.objects.filter(
+                fire_responses__gt=0
+            )
+            .order_by("-fire_responses", "name")
+            .values_list("name", "fire_responses", "fire_cells_extinguished")[
+                :FIRE_BOARD_LIMIT
+            ]
+        ]
+        if all_rows:
+            all_value = "\n".join(
+                f"{i}. **{name or 'Unknown'}** — {responses} "
+                f"fire{'s' if responses != 1 else ''} "
+                f"(FD{calculate_fire_level(cells)})"
+                for i, (name, responses, cells) in enumerate(all_rows, 1)
+            )
+        else:
+            all_value = "No fire responses yet."
+        embed.add_field(name="🏆 All-Time", value=all_value, inline=False)
+
+        week_rows = [
+            (name, responses)
+            async for name, responses in FireWeeklyResponse.objects.filter(
+                week_start=current_week_start(), responses__gt=0
+            )
+            .order_by("-responses", "-cells", "character_id")
+            .values_list("character__name", "responses")[:FIRE_WEEK_BOARD_LIMIT]
+        ]
+        if week_rows:
+            week_value = "\n".join(
+                f"{i}. **{name or 'Unknown'}** — {responses} "
+                f"fire{'s' if responses != 1 else ''}"
+                for i, (name, responses) in enumerate(week_rows, 1)
+            )
+        else:
+            week_value = "No fires responded to yet this week."
+        week_value += "\n*Top 3 each week win a bonus.*"
+        embed.add_field(name="📅 This Week", value=week_value, inline=False)
+
+        return embed
+
+    @tasks.loop(time=dt_time(hour=9, minute=0, tzinfo=dt_timezone.utc))
+    async def daily_fire_leaderboard(self):
+        await self.bot.wait_until_ready()
+        for guild in self.bot.guilds:
+            if not guild:
+                continue
+            channel = guild.get_channel(self.leaderboard_channel_id)
+            if not isinstance(channel, discord.TextChannel):
+                logger.warning(
+                    f"Leaderboard channel {self.leaderboard_channel_id} not found "
+                    f"in guild {guild.name}"
+                )
+                continue
+            try:
+                embed = await self.build_fire_leaderboard_embed()
+                await channel.send(embed=embed)
+            except Exception:
+                logger.exception(
+                    "Failed to post daily fire leaderboard in %s", guild.name
+                )
+
+    @daily_fire_leaderboard.before_loop
+    async def before_daily_fire_leaderboard(self):
+        await self.bot.wait_until_ready()
 
     async def get_leaderboard_data(self, days: int):
         now = timezone.now()

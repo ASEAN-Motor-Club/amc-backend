@@ -10,6 +10,7 @@ from amc.models import (
     Delivery,
     FireIncident,
     FireIncidentResponder,
+    FireWeeklyResponse,
     PlayerVehicleLog,
     PlayerStatusLog,
     PlayerRestockDepotLog,
@@ -136,6 +137,31 @@ class LeaderboardCogTestCase(TestCase):
         self.assertEqual(len(data["fires"]), 1)
         self.assertEqual(data["fires"][0]["name"], "Firefighter")
         self.assertEqual(data["fires"][0]["value"], 1)
+
+    async def test_daily_fire_leaderboard_embed(self):
+        """Daily notice carries the all-time board and this week's top."""
+        from amc.fire_department import current_week_start
+
+        player = await Player.objects.acreate(unique_id=4, discord_user_id=104)
+        ace = await Character.objects.acreate(
+            player=player,
+            name="Ace",
+            fire_responses=5,
+            fire_cells_extinguished=5_000,
+        )
+        await FireWeeklyResponse.objects.acreate(
+            character=ace,
+            week_start=current_week_start(),
+            responses=3,
+            cells=300,
+        )
+
+        embed = await self.cog.build_fire_leaderboard_embed()
+        self.assertIn("Fire Department", embed.title)
+        fields = {field.name: field.value for field in embed.fields}
+        self.assertIn("1. **Ace** — 5 fires (FD6)", fields["🏆 All-Time"])
+        self.assertIn("1. **Ace** — 3 fires", fields["📅 This Week"])
+        self.assertIn("Top 3 each week win a bonus", fields["📅 This Week"])
 
     async def test_create_leaderboard_embeds(self):
         """Test that create_leaderboard_embeds doesn't crash"""
