@@ -1,8 +1,9 @@
-"""`/firetruck` — spawn a Brutus Fire Engine with water already in the tank.
+"""`/firetruck` — spawn a Brutus Fire Engine at the caller.
 
-A fire engine spawned through the plain vehicle path arrives dry: the water
-lives in a cargo space, and the spawn payload only carries it when the caller
-sends ``CargoSpaces``. These tests pin the payload shape the mod reads.
+The engine arrives with its water tank loaded from a plain spawn, so the
+command only has to send the asset path. VEHICLE_DATA has no entry for the
+fire engine, so spawn_vehicle's label lookup cannot resolve "Brutus Fire
+Engine" — these tests pin that the asset path itself is sent.
 """
 
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -11,13 +12,7 @@ import pytest
 from asgiref.sync import sync_to_async
 
 from amc.command_framework import CommandContext
-from amc.commands.admin import (
-    CARGO_LOADED_ITEM_WATER,
-    FIRETRUCK_VEHICLE_LABEL,
-    FIRETRUCK_WATER_LITRES,
-    FIRETRUCK_WATER_SPACE_INDEX,
-    cmd_firetruck,
-)
+from amc.commands.admin import FIRETRUCK_ASSET_PATH, cmd_firetruck
 from amc.factories import CharacterFactory, PlayerFactory
 from amc.models import Player
 
@@ -93,19 +88,12 @@ async def test_spawns_fire_engine_with_a_full_water_tank():
 
         m_spawn.assert_awaited_once()
         args, kwargs = m_spawn.await_args
-        assert args[1] == FIRETRUCK_VEHICLE_LABEL
+        assert args[1] == FIRETRUCK_ASSET_PATH
         assert kwargs["driver_guid"] == character.guid
         assert kwargs["tag"] == "firetruck"
         loc = args[2]
         assert loc["Z"] == pytest.approx(PLAYER_LOC["Z"] - 5)
-
-        spaces = kwargs["extra_data"]["CargoSpaces"]
-        assert len(spaces) == 1
-        assert spaces[0] == {
-            "CargoSpaceIndex": FIRETRUCK_WATER_SPACE_INDEX,
-            "LoadedItemType": CARGO_LOADED_ITEM_WATER,
-            "LoadedItemVolume": FIRETRUCK_WATER_LITRES,
-        }
+        assert "extra_data" not in kwargs
     finally:
         await _cleanup(player)
 

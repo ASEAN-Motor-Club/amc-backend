@@ -469,17 +469,16 @@ async def cmd_remove_hydrant(ctx: CommandContext):
     )
 
 
-FIRETRUCK_VEHICLE_LABEL = "Brutus Fire Engine"
-
-#: Cargo space on the Brutus that holds the water tank, and the loaded-item
-#: enum value the game uses for water (``EMTCargoSpaceLoadedItemType.Water``).
-FIRETRUCK_WATER_SPACE_INDEX = 0
-CARGO_LOADED_ITEM_WATER = 3
-
-#: Litres in a full water tank. Only used to ask for a full tank — the game
-#: clamps to the space's real capacity, and ``/players/<guid>/vehicle_cargos``
-#: reports what actually landed.
-FIRETRUCK_WATER_LITRES = 500.0
+#: The Brutus Fire Engine's asset path. VEHICLE_DATA is the purchasable-vehicle
+#: catalog and has no entry for the fire engine, so ``spawn_vehicle``'s label
+#: lookup cannot resolve "Brutus Fire Engine" — it would fall back to sending
+#: the label itself as the AssetPath. Pass the path directly instead.
+#:
+#: A freshly spawned engine arrives with its water tank loaded (confirmed live
+#: on staging); no CargoSpaces payload is needed.
+FIRETRUCK_ASSET_PATH = (
+    "/Game/Cars/Models/Brutus/Brutus_FireEngine.Brutus_FireEngine_C"
+)
 
 
 @registry.register(
@@ -498,22 +497,10 @@ async def cmd_firetruck(ctx: CommandContext, label: str | None = None):
 
     await spawn_vehicle(
         ctx.http_client_mod,
-        FIRETRUCK_VEHICLE_LABEL,
+        FIRETRUCK_ASSET_PATH,
         loc,
         driver_guid=ctx.character.guid,
         tag=tag,
-        extra_data={
-            # A fire engine spawned without this arrives with an empty tank:
-            # the native spawn params carry the cargo space contents, and the
-            # mod drops the field unless it is sent.
-            "CargoSpaces": [
-                {
-                    "CargoSpaceIndex": FIRETRUCK_WATER_SPACE_INDEX,
-                    "LoadedItemType": CARGO_LOADED_ITEM_WATER,
-                    "LoadedItemVolume": FIRETRUCK_WATER_LITRES,
-                }
-            ]
-        },
     )
     await ctx.reply(
         _("<Title>Fire Truck</>\n\n'{}' spawned with water in the tank.").format(tag)
