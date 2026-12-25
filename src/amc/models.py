@@ -450,6 +450,10 @@ class Character(models.Model):
     # Fire Department — lifetime cells of fire extinguished while tracked by the
     # /fire/list poller (drives the FD rank shown by /fireduty).
     fire_cells_extinguished = models.PositiveBigIntegerField(default=0)
+    # Fire Department — lifetime count of fires this character was credited for
+    # responding to (one per completed incident they were an eligible responder
+    # on). Drives the /firetop leaderboard and the hourly Discord board.
+    fire_responses = models.PositiveBigIntegerField(default=0)
 
     # Wealth tax crossover DM — sent once when tax > interest, 30-day cooldown
     crossover_warning_sent_at = models.DateTimeField(null=True, blank=True)
@@ -1050,7 +1054,7 @@ class FireIncidentResponder(models.Model):
         FireIncident, on_delete=models.CASCADE, related_name="responders"
     )
     character = models.ForeignKey(
-        Character, on_delete=models.CASCADE, related_name="fire_responses"
+        Character, on_delete=models.CASCADE, related_name="fire_incident_responses"
     )
     first_seen = models.DateTimeField()
     last_seen = models.DateTimeField()

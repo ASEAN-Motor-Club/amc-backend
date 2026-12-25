@@ -97,7 +97,7 @@ class Migration(migrations.Migration):
                     "character",
                     models.ForeignKey(
                         on_delete=django.db.models.deletion.CASCADE,
-                        related_name="fire_responses",
+                        related_name="fire_incident_responses",
                         to="amc.character",
                     ),
                 ),

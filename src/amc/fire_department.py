@@ -762,7 +762,10 @@ async def _close_incident(incident, ctx, http_client, http_client_mod, now):
         character.fire_cells_extinguished = (
             F("fire_cells_extinguished") + incident.peak_cells
         )
-        await character.asave(update_fields=["fire_cells_extinguished"])
+        character.fire_responses = F("fire_responses") + 1
+        await character.asave(
+            update_fields=["fire_cells_extinguished", "fire_responses"]
+        )
         paid_total += reward
 
     if paid_total:

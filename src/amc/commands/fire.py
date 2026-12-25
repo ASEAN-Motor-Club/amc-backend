@@ -36,12 +36,15 @@ from amc.fire_department import (
     respond_to_fire,
     respond_to_nearest_fire,
 )
-from amc.models import FireIncident, FireIncidentResponder
+from amc.models import Character, FireIncident, FireIncidentResponder
 from amc.mod_server import send_system_message
 from amc.police import is_police
 
 # How many fires the /fire popup lists before collapsing the rest to a count.
 FIRE_LIST_LIMIT = 8
+
+# Rows in the /firetop leaderboard popup.
+FIRE_LEADERBOARD_LIMIT = 10
 
 FIRE_STATUS_LABELS = {
     FIRE_STATUS_BURNING: gettext_lazy("Burning"),
@@ -234,3 +237,47 @@ async def _respond_to_fire_id(ctx: CommandContext, fire_id: int):
             "<Small>Stay on scene — the reward is paid when the fire is out.</>"
         ).format(id=incident.id, place=place, cells=incident.peak_cells)
     )
+
+
+@registry.register(
+    "/firetop",
+    description=gettext_lazy("Fire Department leaderboard — most fires responded to"),
+    category="Faction",
+)
+async def cmd_firetop(ctx: CommandContext):
+    """Top firefighters by completed fire responses (credited fires)."""
+    rows = [
+        (name, responses, cells)
+        async for name, responses, cells in Character.objects.filter(
+            fire_responses__gt=0
+        )
+        .order_by("-fire_responses", "name")
+        .values_list("name", "fire_responses", "fire_cells_extinguished")[
+            :FIRE_LEADERBOARD_LIMIT
+        ]
+    ]
+    if not rows:
+        await ctx.reply(_("<Title>Fire Leaderboard</>\n\nNo fires responded to yet."))
+        return
+
+    lines = [_("<Title>Fire Leaderboard</>")]
+    for i, (name, responses, cells) in enumerate(rows, start=1):
+        plural = "" if responses == 1 else "s"
+        lines.append(
+            f"{i}. {name} — <Bold>{responses}</> fire{plural} "
+            f"<Secondary>(FD{calculate_fire_level(cells)})</>"
+        )
+
+    me = getattr(ctx, "character", None)
+    if me is not None:
+        mine = (
+            await Character.objects.filter(pk=me.pk)
+            .values_list("fire_responses", flat=True)
+            .aget()
+        )
+        if mine:
+            lines.append("")
+            lines.append(
+                _("<Small>Your record: {count} fires responded</>").format(count=mine)
+            )
+    await ctx.reply("\n".join(lines))

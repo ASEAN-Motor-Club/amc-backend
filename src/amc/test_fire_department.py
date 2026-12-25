@@ -183,6 +183,8 @@ class FireRewardTest(FireDbTestCase):
         self.assertTrue(responder.rewarded)
         # Cells are credited for rank/identity even though pay is flat.
         self.assertEqual(character.fire_cells_extinguished, 80)
+        # One fire = one response on the /firetop counter.
+        self.assertEqual(character.fire_responses, 1)
 
     @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
     @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
@@ -838,3 +840,45 @@ class FireBoardCommandTest(FireDbTestCase):
         self.assertEqual(location_coords("X=1 Y=2 Z=3"), (1.0, 2.0, 3.0))
         self.assertIsNone(location_coords(None))
         self.assertIsNone(location_coords({"X": 1}))
+
+    def test_firetop_ranks_credited_responses(self):
+        from amc.commands.fire import cmd_firetop
+
+        async def body():
+            ace = await self.create_character(
+                8801, "ffee001122334455ffee001122334455", name="Ace"
+            )
+            rookie = await self.create_character(
+                8802, "aabb001122334455aabb001122334455", name="Rookie"
+            )
+            await Character.objects.filter(pk=ace.pk).aupdate(
+                fire_responses=5, fire_cells_extinguished=5_000
+            )
+            await Character.objects.filter(pk=rookie.pk).aupdate(
+                fire_responses=2, fire_cells_extinguished=500
+            )
+            ctx = self._ctx(ace)
+            await cmd_firetop(ctx)
+            return ctx.reply.await_args.args[0]
+
+        text = asyncio.run(body())
+        self.assertIn("Fire Leaderboard", text)
+        self.assertLess(text.index("Ace"), text.index("Rookie"))
+        self.assertIn("5 fire", text)
+        self.assertIn("Rookie — <Bold>2</> fires", text)
+        self.assertIn("FD6", text)
+        self.assertIn("Your record: 5 fires responded", text)
+
+    def test_firetop_with_no_responses(self):
+        from amc.commands.fire import cmd_firetop
+
+        async def body():
+            character = await self.create_character(
+                8801, "ffee001122334455ffee001122334455", name="Ace"
+            )
+            ctx = self._ctx(character)
+            await cmd_firetop(ctx)
+            return ctx.reply.await_args.args[0]
+
+        text = asyncio.run(body())
+        self.assertIn("No fires responded to yet", text)

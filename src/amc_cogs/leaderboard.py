@@ -14,6 +14,7 @@ from datetime import timedelta
 from django.db.models import Sum, Count, F
 from amc.models import (
     Delivery,
+    FireIncidentResponder,
     PlayerVehicleLog,
     PlayerStatusLog,
     PlayerRestockDepotLog,
@@ -217,11 +218,30 @@ class LeaderboardCog(commands.Cog):
             async for item in restocks_qs
         ]
 
+        # 5. Most Fires Responded To (credited responders on fires closed in the
+        # window — same set that earns the response reward).
+        fires_qs = (
+            FireIncidentResponder.objects.filter(
+                rewarded=True,
+                incident__closed_reason="extinguished",
+                incident__closed_at__gte=start_date,
+            )
+            .values("character__name")
+            .annotate(total=Count("id"))
+            .filter(total__gt=0)
+            .order_by("-total")[:10]
+        )
+        fires = [
+            {"name": item["character__name"] or "Unknown", "value": item["total"]}
+            async for item in fires_qs
+        ]
+
         return {
             "revenue": revenue,
             "vehicles": vehicles,
             "active": active,
             "restocks": restocks,
+            "fires": fires,
         }
 
     def format_leaderboard(self, title, data, unit="", is_money=False):
@@ -305,8 +325,11 @@ class LeaderboardCog(commands.Cog):
             value=self.format_leaderboard("", data_24h["restocks"]),
             inline=True,
         )
-
-        # Spacer
+        embed.add_field(
+            name="🔥 Fires Responded",
+            value=self.format_leaderboard("", data_24h["fires"]),
+            inline=True,
+        )
         embed.add_field(name="\u200b", value="\u200b", inline=False)
 
         # 7 Days Section
@@ -329,6 +352,11 @@ class LeaderboardCog(commands.Cog):
         embed.add_field(
             name="📦 Depot Restocks",
             value=self.format_leaderboard("", data_7d["restocks"]),
+            inline=True,
+        )
+        embed.add_field(
+            name="🔥 Fires Responded",
+            value=self.format_leaderboard("", data_7d["fires"]),
             inline=True,
         )
 

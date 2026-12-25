@@ -8,6 +8,8 @@ from amc.models import (
     Player,
     Character,
     Delivery,
+    FireIncident,
+    FireIncidentResponder,
     PlayerVehicleLog,
     PlayerStatusLog,
     PlayerRestockDepotLog,
@@ -104,6 +106,36 @@ class LeaderboardCogTestCase(TestCase):
         data = await self.cog.get_leaderboard_data(1)
         self.assertEqual(data["revenue"][0]["name"], "Unknown")
         self.assertEqual(data["revenue"][0]["value"], 150)
+
+    async def test_get_leaderboard_data_fires(self):
+        """Credited responders appear on the Fires Responded board."""
+        now = timezone.now()
+        player = await Player.objects.acreate(unique_id=3, discord_user_id=103)
+        char = await Character.objects.acreate(player=player, name="Firefighter")
+        incident = await FireIncident.objects.acreate(
+            fire_id=4242,
+            x=0.0,
+            y=0.0,
+            z=0.0,
+            peak_cells=10,
+            first_seen=now - timedelta(hours=2),
+            last_seen=now - timedelta(hours=1),
+            closed_at=now - timedelta(hours=1),
+            closed_reason="extinguished",
+        )
+        await FireIncidentResponder.objects.acreate(
+            incident=incident,
+            character=char,
+            first_seen=now - timedelta(hours=2),
+            last_seen=now - timedelta(hours=1),
+            rewarded=True,
+            spray_reported=True,
+        )
+
+        data = await self.cog.get_leaderboard_data(1)
+        self.assertEqual(len(data["fires"]), 1)
+        self.assertEqual(data["fires"][0]["name"], "Firefighter")
+        self.assertEqual(data["fires"][0]["value"], 1)
 
     async def test_create_leaderboard_embeds(self):
         """Test that create_leaderboard_embeds doesn't crash"""
