@@ -1115,6 +1115,29 @@ class FireWeeklyResponse(models.Model):
 
 
 @final
+class FirePlaceSample(models.Model):
+    """A coordinate the game announced as ``Near <place>``.
+
+    Seeded from historical spotting announcements and extended by every new
+    one; the poller only sees coordinates, so this is the coordinate→place
+    lookup behind the ``/fire`` board's ``Near <place>`` line. Coordinates are
+    rounded to whole game units (~1 cm) so repeated announcements dedupe.
+    """
+
+    place = models.CharField(max_length=100)
+    x = models.FloatField()
+    y = models.FloatField()
+    z = models.FloatField()
+
+    class Meta:
+        unique_together = (("place", "x", "y", "z"),)
+
+    @override
+    def __str__(self):
+        return f"{self.place} ({self.x:.0f}, {self.y:.0f}, {self.z:.0f})"
+
+
+@final
 class RaceSetup(models.Model):
     config = models.JSONField(null=True, blank=True)
     hash = models.CharField(max_length=200, unique=True)

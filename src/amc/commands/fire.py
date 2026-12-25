@@ -35,6 +35,7 @@ from amc.fire_department import (
     get_fire_salary_multiplier,
     is_fire_duty,
     location_coords,
+    place_for_coords,
     respond_to_fire,
     respond_to_nearest_fire,
 )
@@ -217,8 +218,11 @@ async def _show_fire_board(ctx: CommandContext):
                 f"{_('{cells} cells').format(cells=incident.peak_cells)}"
             )
             details = []
-            if incident.place:
-                details.append(_("Near {place}").format(place=incident.place))
+            place = incident.place or await place_for_coords(
+                incident.x, incident.y, incident.z
+            )
+            if place:
+                details.append(_("Near {place}").format(place=place))
             if coords is not None:
                 km = _fire_distance_units(incident, coords) / 100_000
                 details.append(_("{km} km away").format(km=f"{km:.1f}"))
@@ -283,7 +287,40 @@ async def _show_fire_board(ctx: CommandContext):
             lines.append(f"{i}. {name} — <Bold>{responses}</> fire{plural}")
         lines.append(_("<Small>Top 3 each week win a bonus.</>"))
 
+    lines.extend(await _fire_duty_section(ctx))
+
     await ctx.reply("\n".join(lines))
+
+
+async def _fire_duty_section(ctx: CommandContext) -> list[str]:
+    """Fire Duty panel: current state, what it pays, and how to toggle it."""
+    character = getattr(ctx, "character", None)
+    if character is None:
+        return []
+    on_duty = await is_fire_duty(character)
+    multiplier = await get_fire_salary_multiplier()
+    lines = ["", _("<Title>Fire Duty</>")]
+    lines.append(
+        _("You are on duty ([AMC FD]).") if on_duty else _("You are off duty.")
+    )
+    lines.append(
+        _("<Small>Salary: {multiplier}x UBI while on duty</>").format(
+            multiplier=f"{multiplier.normalize():f}".rstrip("0").rstrip("."),
+        )
+    )
+    lines.append(
+        _(
+            "<Small>Response reward: <Money>{reward:,}</> per completed fire "
+            "you are on scene for (max {cap}/day)</>"
+        ).format(reward=FIRE_RESPONSE_REWARD, cap=FIRE_RESPONSE_DAILY_CAP)
+    )
+    lines.append(_("<Small>Use /firetruck to deploy an engine on the spot.</>"))
+    lines.append(
+        _("<Small>Type /fireduty to go off duty.</>")
+        if on_duty
+        else _("<Small>Type /fireduty to go on duty.</>")
+    )
+    return lines
 
 
 async def _respond_to_fire_id(ctx: CommandContext, fire_id: int):
@@ -293,9 +330,10 @@ async def _respond_to_fire_id(ctx: CommandContext, fire_id: int):
             _("<Title>Respond</>\n\nNo active fire with id #{id}.").format(id=fire_id)
         )
         return
-    place = (
-        _(" near {place}").format(place=incident.place) if incident.place else ""
+    place_name = incident.place or await place_for_coords(
+        incident.x, incident.y, incident.z
     )
+    place = _(" near {place}").format(place=place_name) if place_name else ""
     await ctx.reply(
         _(
             "<Title>Responding</>\n\n"

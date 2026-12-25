@@ -40,6 +40,7 @@ from amc.models import (
     FireDutySession,
     FireIncident,
     FireIncidentResponder,
+    FirePlaceSample,
     FireWeeklyResponse,
     ServerLog,
 )
@@ -157,6 +158,45 @@ def location_coords(location) -> tuple[float, float, float] | None:
         except (KeyError, TypeError, ValueError):
             return None
     return parse_location(location)
+
+
+# The coordinate→place lookup trusts the nearest announcement sample only
+# within this radius. Announcement samples cover the whole map and beyond the
+# last one the answer is a guess; a wrong place name is worse than none.
+FIRE_PLACE_MAX_DISTANCE_UNITS = 300_000.0  # 3 km
+
+
+async def place_for_coords(x, y, z) -> str:
+    """Nearest place name the game itself has announced near these coords.
+
+    The poller only receives coordinates — the game's own "Near <place>"
+    wording comes from the spotting announcement — so the nearest
+    FirePlaceSample stands in for it on fires that were never announced.
+    Returns "" when nothing is within FIRE_PLACE_MAX_DISTANCE_UNITS.
+    """
+    if x is None or y is None or z is None:
+        return ""
+    nearest = await (
+        FirePlaceSample.objects.annotate(
+            dist=(
+                (F("x") - x) * (F("x") - x)
+                + (F("y") - y) * (F("y") - y)
+                + (F("z") - z) * (F("z") - z)
+            )
+        )
+        .filter(dist__lte=FIRE_PLACE_MAX_DISTANCE_UNITS**2)
+        .order_by("dist")
+        .afirst()
+    )
+    return nearest.place if nearest is not None else ""
+
+
+async def record_place_sample(place: str, location) -> None:
+    """Remember one announcement's (place, coordinates) pair for future lookups."""
+    if not place or location is None:
+        return
+    x, y, z = (round(float(value)) for value in location)
+    await FirePlaceSample.objects.aget_or_create(place=place, x=x, y=y, z=z)
 
 
 async def declare_fire_response(incident, character):
@@ -380,6 +420,7 @@ async def ingest_fire_spotted_announcement(timestamp) -> FireIncident | None:
         return None
     fire_id = normalize_fire_id(int(id_match.group(1)))
     place, location = parsed
+    await record_place_sample(place, location)
 
     candidates = [
         incident
