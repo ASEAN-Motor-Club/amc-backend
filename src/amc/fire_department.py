@@ -11,14 +11,18 @@ Two independent money paths:
 1. **Salary** — an on-duty firefighter's UBI tick is multiplied by
    ``BankPolicy.fire_salary_multiplier`` (see ``amc.ubi``), exactly like
    on-duty police. Free toggle, no session cap.
-2. **Response reward** — the poller watches every fire. A fire that closes
-   while responders were tracked on scene pays a flat reward per responder.
-   This is the "sense of identity" money: it does not depend on the game's
-   invisible payout formula, and it pays crews the same as solo players.
+2. **Weekly bonus** — the responders of the game-local week that just ended
+   are paid ``BankPolicy.fire_weekly_bonus_1/2/3`` for rank 1-3 plus a flat
+   ``fire_weekly_bonus_rest`` for every other responder.
 
-Attribution is presence-based (distance to the fire at poll time), because the
-dedicated server never tells us who sprayed water. Fire that closes with nobody
-near it expired by itself and pays nothing.
+A per-fire response reward curve (``fire_reward_per_cell`` / ``_floor`` /
+``_ceiling``) also exists, but the club keeps all three at 0 (off): UBI while
+on duty is the incentive. Responses still count toward rank, leaderboard and
+the weekly counter while the reward is off.
+
+Attribution uses the game's own ``/fire/list`` report: ``extinguishing_players``
+names who is spraying water, and presence at the scene is the fallback. A fire
+that closes with nobody attended expired by itself and pays nothing.
 """
 
 from __future__ import annotations

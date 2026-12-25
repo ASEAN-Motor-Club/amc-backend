@@ -52,6 +52,7 @@ from amc.utils import fuzzy_find_player
 from amc.player_tags import strip_all_tags, refresh_player_name
 from amc.forced_name import log_forced_name_change
 from amc.mute import persist_mute, clear_persistent_mute
+from amc.fire_department import is_fire_duty
 from amc_finance.services import player_donation
 
 logger = logging.getLogger(__name__)
@@ -483,12 +484,24 @@ FIRETRUCK_ASSET_PATH = (
 
 @registry.register(
     "/firetruck",
-    description=gettext_lazy("Spawn a fire engine with water in the tank"),
+    description=gettext_lazy(
+        "Spawn a fire engine with water in the tank (on-duty firefighters)"
+    ),
     category="Vehicle Management",
 )
 async def cmd_firetruck(ctx: CommandContext, label: str | None = None):
     if not ctx.player_info or not ctx.player_info.get("Location"):
         await ctx.reply(_("Player info not found"))
+        return
+
+    if not await is_fire_duty(ctx.character):
+        await ctx.reply(
+            _(
+                "<Title>Fire Truck</>\n\n"
+                "Only an on-duty firefighter can deploy an engine.\n"
+                "<Small>Type /fireduty to go on duty first.</>"
+            )
+        )
         return
 
     tag = (label or "").strip() or "firetruck"
