@@ -11,6 +11,7 @@ away when they stand down.
 """
 
 import logging
+import math
 
 from django.core.cache import cache
 from django.utils.translation import gettext as _
@@ -21,13 +22,21 @@ from amc.fire_department import (
     FIRE_DECLARE_RADIUS_UNITS,
     FIRE_RESPONSE_DAILY_CAP,
     FIRE_RESPONSE_REWARD,
+    FIRE_STATUS_BEING_SPRAYED,
+    FIRE_STATUS_BURNING,
+    FIRE_STATUS_RESPONDING,
+    FIRE_STATUS_SPOTTED,
     activate_fire_duty,
     calculate_fire_level,
     deactivate_fire_duty,
+    fire_incident_status,
     get_fire_salary_multiplier,
     is_fire_duty,
+    location_coords,
+    respond_to_fire,
     respond_to_nearest_fire,
 )
+from amc.models import FireIncident, FireIncidentResponder
 from amc.mod_server import despawn_by_tag, send_system_message, spawn_vehicle
 from amc.police import is_police
 
@@ -38,6 +47,16 @@ FIRE_TRUCK_COOLDOWN_SECONDS = 60
 # so recall must never touch "the player's current vehicle" — it despawns only
 # the actor we spawned, by its own tag.
 FIRE_TRUCK_TAG_PREFIX = "fire-engine-"
+
+# How many fires the /fire popup lists before collapsing the rest to a count.
+FIRE_LIST_LIMIT = 8
+
+FIRE_STATUS_LABELS = {
+    FIRE_STATUS_BURNING: gettext_lazy("Burning"),
+    FIRE_STATUS_SPOTTED: gettext_lazy("Spotted"),
+    FIRE_STATUS_RESPONDING: gettext_lazy("Responder on site"),
+    FIRE_STATUS_BEING_SPRAYED: gettext_lazy("Being sprayed"),
+}
 
 logger = logging.getLogger(__name__)
 
@@ -216,12 +235,102 @@ async def cmd_respond_fire(ctx: CommandContext):
     await ctx.reply(
         _(
             "<Title>Responding</>\n\n"
-            "Claimed the fire {distance} km away ({cells} cells).\n"
+            "Claimed fire #{id} — {distance} km away ({cells} cells).\n"
             "<Small>Stay on scene — the reward is paid when the fire is out.</>"
         ).format(
+            id=incident.id,
             distance=f"{distance / 100_000:.1f}",
             cells=incident.peak_cells,
         )
+    )
+
+
+def _fire_distance_units(incident, coords) -> float:
+    return math.dist(coords, (incident.x, incident.y, incident.z))
+
+
+@registry.register(
+    "/fire",
+    description=gettext_lazy("Show active fires, or /fire <id> to respond"),
+    category="Faction",
+    featured=True,
+)
+async def cmd_fire(ctx: CommandContext, fire_id: int | None = None):
+    """``/fire`` — the active-fire board; ``/fire <id>`` — claim that fire.
+
+    The AMC incident id (the FireIncident pk, shown as ``#N``) is the only
+    id a player ever types: the game's own fire_id is shared/duplicated and
+    never shown.
+    """
+    if fire_id is not None:
+        await _respond_to_fire_id(ctx, fire_id)
+        return
+    await _show_active_fires(ctx)
+
+
+async def _show_active_fires(ctx: CommandContext):
+    incidents = [
+        incident
+        async for incident in FireIncident.objects.filter(closed_at__isnull=True)
+    ]
+    if not incidents:
+        await ctx.reply(_("<Title>Active Fires</>\n\nNo fires burning right now."))
+        return
+
+    responders_by_incident: dict[int, list] = {}
+    async for responder in FireIncidentResponder.objects.filter(
+        incident_id__in=[incident.id for incident in incidents]
+    ):
+        responders_by_incident.setdefault(responder.incident_id, []).append(responder)
+
+    coords = location_coords((ctx.player_info or {}).get("Location"))
+    if coords is not None:
+        incidents.sort(key=lambda incident: _fire_distance_units(incident, coords))
+    else:
+        incidents.sort(key=lambda incident: (-incident.peak_cells, incident.id))
+
+    lines = [_("<Title>Active Fires</>")]
+    for incident in incidents[:FIRE_LIST_LIMIT]:
+        status = FIRE_STATUS_LABELS[
+            fire_incident_status(incident, responders_by_incident.get(incident.id, []))
+        ]
+        entry = (
+            f"<Bold>#{incident.id}</> — {status} · "
+            f"{_('{cells} cells').format(cells=incident.peak_cells)}"
+        )
+        details = []
+        if incident.place:
+            details.append(_("Near {place}").format(place=incident.place))
+        if coords is not None:
+            km = _fire_distance_units(incident, coords) / 100_000
+            details.append(_("{km} km away").format(km=f"{km:.1f}"))
+        if details:
+            entry += "\n<Small>" + " · ".join(details) + "</>"
+        lines.append(entry)
+
+    hidden = len(incidents) - FIRE_LIST_LIMIT
+    if hidden > 0:
+        lines.append(_("<Small>+{hidden} more not shown</>").format(hidden=hidden))
+    lines.append(_("<Small>Respond with /fire <id>.</>"))
+    await ctx.reply("\n".join(lines))
+
+
+async def _respond_to_fire_id(ctx: CommandContext, fire_id: int):
+    incident = await respond_to_fire(ctx.character, fire_id)
+    if incident is None:
+        await ctx.reply(
+            _("<Title>Respond</>\n\nNo active fire with id #{id}.").format(id=fire_id)
+        )
+        return
+    place = (
+        _(" near {place}").format(place=incident.place) if incident.place else ""
+    )
+    await ctx.reply(
+        _(
+            "<Title>Responding</>\n\n"
+            "Claimed fire #{id}{place} ({cells} cells).\n"
+            "<Small>Stay on scene — the reward is paid when the fire is out.</>"
+        ).format(id=incident.id, place=place, cells=incident.peak_cells)
     )
 
 

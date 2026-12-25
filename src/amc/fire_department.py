@@ -134,22 +134,64 @@ async def get_fire_salary_multiplier():
     return await sync_to_async(BankPolicy.get_fire_salary_multiplier)()
 
 
-async def respond_to_nearest_fire(character, location_string):
+def location_coords(location) -> tuple[float, float, float] | None:
+    """Coords from either Location shape a command context can carry.
+
+    The native API and the mod's /players return ``{"X": .., "Y": .., "Z": ..}``
+    (see ``game_server._parse_location_string``); older callers pass the raw
+    ``"X=.. Y=.. Z=.."`` string. Accept both.
+    """
+    if not location:
+        return None
+    if isinstance(location, dict):
+        try:
+            return (float(location["X"]), float(location["Y"]), float(location["Z"]))
+        except (KeyError, TypeError, ValueError):
+            return None
+    return parse_location(location)
+
+
+async def declare_fire_response(incident, character):
+    """Mark ``character`` as a declared responder for one incident."""
+    now = timezone.now()
+    responder, created = await FireIncidentResponder.objects.aget_or_create(
+        incident=incident,
+        character=character,
+        defaults={"first_seen": now, "last_seen": now, "declared": True},
+    )
+    if not created and not responder.declared:
+        responder.declared = True
+        await responder.asave(update_fields=["declared"])
+    return responder
+
+
+async def respond_to_fire(character, incident_id: int):
+    """Declare a response to a specific open incident by its AMC id (pk)."""
+    incident = await FireIncident.objects.filter(
+        pk=incident_id, closed_at__isnull=True
+    ).afirst()
+    if incident is None:
+        return None
+    await declare_fire_response(incident, character)
+    return incident
+
+
+async def respond_to_nearest_fire(character, location):
     """Declare a response to the fire nearest the player.
 
     Returns ``(incident, distance_units)``. The incident is None when there is
-    nothing open within FIRE_DECLARE_RADIUS_UNITS. The player never types a fire
-    id — the id is not reliable (staging serves four fires under one id), so
-    the nearest incident to the player's own position is the only sane key.
+    nothing open within FIRE_DECLARE_RADIUS_UNITS. The player types no id:
+    the nearest incident to their own position is claimed (the ``/fire <id>``
+    command claims by AMC incident id instead).
     """
-    location = parse_location(location_string)
-    if location is None:
+    coords = location_coords(location)
+    if coords is None:
         return None, None
 
     nearest = None
     nearest_distance = None
     async for incident in FireIncident.objects.filter(closed_at__isnull=True):
-        distance = _distance((incident.x, incident.y, incident.z), location)
+        distance = _distance((incident.x, incident.y, incident.z), coords)
         if nearest_distance is None or distance < nearest_distance:
             nearest, nearest_distance = incident, distance
 
@@ -160,16 +202,34 @@ async def respond_to_nearest_fire(character, location_string):
     ):
         return None, nearest_distance
 
-    now = timezone.now()
-    responder, created = await FireIncidentResponder.objects.aget_or_create(
-        incident=nearest,
-        character=character,
-        defaults={"first_seen": now, "last_seen": now, "declared": True},
-    )
-    if not created and not responder.declared:
-        responder.declared = True
-        await responder.asave(update_fields=["declared"])
+    await declare_fire_response(nearest, character)
     return nearest, nearest_distance
+
+
+FIRE_STATUS_BURNING = "burning"
+FIRE_STATUS_SPOTTED = "spotted"
+FIRE_STATUS_RESPONDING = "responding"
+FIRE_STATUS_BEING_SPRAYED = "being_sprayed"
+
+
+def fire_incident_status(incident, responders=()) -> str:
+    """Most-advanced known state of an open fire, for the ``/fire`` list.
+
+    Ordered by strength of evidence: the game naming a sprayer beats a
+    declaration/observation, which beats a spotting announcement, which beats
+    "only known from the /fire/list poll".
+    """
+    responders = list(responders)
+    if any(getattr(r, "spray_reported", False) for r in responders):
+        return FIRE_STATUS_BEING_SPRAYED
+    if any(
+        getattr(r, "declared", False) or getattr(r, "observed", False)
+        for r in responders
+    ):
+        return FIRE_STATUS_RESPONDING
+    if incident.spotted_at is not None:
+        return FIRE_STATUS_SPOTTED
+    return FIRE_STATUS_BURNING
 
 
 def presence_radius(fire_radius: float) -> float:

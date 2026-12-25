@@ -24,10 +24,16 @@ from django.utils import timezone
 from amc.fire_department import (
     FIRE_RESPONSE_DAILY_CAP,
     FIRE_RESPONSE_MIN_PRESENCE_SECONDS,
+    FIRE_STATUS_BEING_SPRAYED,
+    FIRE_STATUS_BURNING,
+    FIRE_STATUS_RESPONDING,
+    FIRE_STATUS_SPOTTED,
     _close_incident,
     calculate_fire_level,
+    fire_incident_status,
     ingest_fire_spotted_announcement,
     is_eligible_for_reward,
+    location_coords,
     normalize_fire_id,
     parse_fire_spotted_chat,
     parse_location,
@@ -809,3 +815,124 @@ class FireSpottingAnnouncementTest(FireDbTestCase):
         self.assertEqual(parsed[0], "Ara")
         self.assertEqual(parsed[1], (307931.66, 1111911.30, -20902.95))
         self.assertIsNone(parse_fire_spotted_chat("hello"))
+
+
+class FireBoardCommandTest(FireDbTestCase):
+    """`/fire` shows the active-fire board; `/fire <id>` claims that fire."""
+
+    GUID = "aabbccdd11223344aabbccdd11223300"
+
+    def _ctx(self, character, location=None):
+        from amc.command_framework import CommandContext
+
+        ctx = MagicMock(spec=CommandContext)
+        ctx.character = character
+        ctx.player_info = {"Location": location} if location else {}
+        ctx.reply = AsyncMock()
+        ctx.announce = AsyncMock()
+        ctx.http_client_mod = AsyncMock()
+        return ctx
+
+    def test_board_lists_fires_with_status_size_and_id(self):
+        from amc.commands.fire import cmd_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            near = await self.create_incident(
+                fire_id=7, peak_cells=120, x=10_000.0
+            )
+            far = await self.create_incident(
+                fire_id=8, peak_cells=500, x=2_000_000.0
+            )
+            far.place = "Ara"
+            far.spotted_at = timezone.now()
+            await far.asave(update_fields=["place", "spotted_at"])
+            ctx = self._ctx(character, {"X": 0.0, "Y": 0.0, "Z": 0.0})
+            await cmd_fire(ctx)
+            return ctx.reply.await_args.args[0], near, far
+
+        text, near, far = asyncio.run(body())
+        self.assertIn(f"#{near.id}", text)
+        self.assertIn(f"#{far.id}", text)
+        self.assertIn("120 cells", text)
+        self.assertIn("500 cells", text)
+        self.assertIn("Ara", text)
+        self.assertIn("Burning", text)
+        self.assertIn("Spotted", text)
+        self.assertIn("/fire", text)
+        # Nearest fire is listed first (the player is at the origin).
+        self.assertLess(text.index(f"#{near.id}"), text.index(f"#{far.id}"))
+
+    def test_board_with_no_fires(self):
+        from amc.commands.fire import cmd_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            ctx = self._ctx(character)
+            await cmd_fire(ctx)
+            return ctx.reply.await_args.args[0]
+
+        text = asyncio.run(body())
+        self.assertIn("No fires burning", text)
+
+    def test_fire_id_claims_that_incident(self):
+        from amc.commands.fire import cmd_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            target = await self.create_incident(
+                fire_id=7, peak_cells=30, x=500_000.0
+            )
+            await self.create_incident(fire_id=8, peak_cells=30, x=0.0)
+            ctx = self._ctx(character, {"X": 0.0, "Y": 0.0, "Z": 0.0})
+            await cmd_fire(ctx, target.id)
+            responder = await FireIncidentResponder.objects.aget(character=character)
+            return responder, target, ctx
+
+        responder, target, ctx = asyncio.run(body())
+        self.assertEqual(responder.incident_id, target.id)
+        self.assertTrue(responder.declared)
+        ctx.reply.assert_awaited()
+
+    def test_unknown_or_closed_fire_id_replies_error(self):
+        from amc.commands.fire import cmd_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            closed = await self.create_incident(fire_id=7, peak_cells=30)
+            closed.closed_at = timezone.now()
+            await closed.asave(update_fields=["closed_at"])
+            ctx = self._ctx(character, {"X": 0.0, "Y": 0.0, "Z": 0.0})
+            await cmd_fire(ctx, closed.id)
+            return ctx.reply.await_args.args[0]
+
+        text = asyncio.run(body())
+        self.assertIn("No active fire", text)
+
+    def test_status_precedence(self):
+        from types import SimpleNamespace
+
+        incident = SimpleNamespace(spotted_at=None)
+        self.assertEqual(fire_incident_status(incident), FIRE_STATUS_BURNING)
+        incident.spotted_at = timezone.now()
+        self.assertEqual(fire_incident_status(incident), FIRE_STATUS_SPOTTED)
+
+        declared = SimpleNamespace(declared=True, observed=False, spray_reported=False)
+        observed = SimpleNamespace(declared=False, observed=True, spray_reported=False)
+        sprayer = SimpleNamespace(declared=False, observed=False, spray_reported=True)
+        self.assertEqual(
+            fire_incident_status(incident, [declared]), FIRE_STATUS_RESPONDING
+        )
+        self.assertEqual(
+            fire_incident_status(incident, [observed]), FIRE_STATUS_RESPONDING
+        )
+        self.assertEqual(
+            fire_incident_status(incident, [declared, sprayer]),
+            FIRE_STATUS_BEING_SPRAYED,
+        )
+
+    def test_location_coords_accepts_dict_and_string(self):
+        self.assertEqual(location_coords({"X": 1, "Y": 2, "Z": 3}), (1.0, 2.0, 3.0))
+        self.assertEqual(location_coords("X=1 Y=2 Z=3"), (1.0, 2.0, 3.0))
+        self.assertIsNone(location_coords(None))
+        self.assertIsNone(location_coords({"X": 1}))
