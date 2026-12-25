@@ -48,10 +48,10 @@ from amc.mod_server import send_system_message
 from amc.police import is_police
 
 # How many fires the /fire popup lists before collapsing the rest to a count.
-FIRE_LIST_LIMIT = 8
+FIRE_LIST_LIMIT = 5
 
-# Rows in the /firetop leaderboard popup.
-FIRE_LEADERBOARD_LIMIT = 10
+# Rows in the /fire leaderboard section.
+FIRE_LEADERBOARD_LIMIT = 5
 
 FIRE_STATUS_LABELS = {
     FIRE_STATUS_BURNING: gettext_lazy("Burning"),
@@ -163,12 +163,14 @@ def _fire_distance_units(incident, coords) -> float:
 
 @registry.register(
     "/fire",
-    description=gettext_lazy("Show active fires, or /fire <id> to respond"),
+    description=gettext_lazy(
+        "Active fires, fire leaderboard, or /fire <id> to respond"
+    ),
     category="Faction",
     featured=True,
 )
 async def cmd_fire(ctx: CommandContext, fire_id: int | None = None):
-    """``/fire`` — the active-fire board; ``/fire <id>`` — claim that fire.
+    """``/fire`` — active-fire board + leaderboards; ``/fire <id>`` — claim.
 
     The AMC incident id (the FireIncident pk, shown as ``#N``) is the only
     id a player ever types: the game's own fire_id is shared/duplicated and
@@ -177,23 +179,24 @@ async def cmd_fire(ctx: CommandContext, fire_id: int | None = None):
     if fire_id is not None:
         await _respond_to_fire_id(ctx, fire_id)
         return
-    await _show_active_fires(ctx)
+    await _show_fire_board(ctx)
 
 
-async def _show_active_fires(ctx: CommandContext):
+async def _show_fire_board(ctx: CommandContext):
+    """`/fire` popup: active fires first, then the leaderboard and this week's top 3."""
     incidents = [
         incident
         async for incident in FireIncident.objects.filter(closed_at__isnull=True)
     ]
-    if not incidents:
-        await ctx.reply(_("<Title>Active Fires</>\n\nNo fires burning right now."))
-        return
 
     responders_by_incident: dict[int, list] = {}
-    async for responder in FireIncidentResponder.objects.filter(
-        incident_id__in=[incident.id for incident in incidents]
-    ):
-        responders_by_incident.setdefault(responder.incident_id, []).append(responder)
+    if incidents:
+        async for responder in FireIncidentResponder.objects.filter(
+            incident_id__in=[incident.id for incident in incidents]
+        ):
+            responders_by_incident.setdefault(responder.incident_id, []).append(
+                responder
+            )
 
     coords = location_coords((ctx.player_info or {}).get("Location"))
     if coords is not None:
@@ -201,29 +204,85 @@ async def _show_active_fires(ctx: CommandContext):
     else:
         incidents.sort(key=lambda incident: (-incident.peak_cells, incident.id))
 
-    lines = [_("<Title>Active Fires</>")]
-    for incident in incidents[:FIRE_LIST_LIMIT]:
-        status = FIRE_STATUS_LABELS[
-            fire_incident_status(incident, responders_by_incident.get(incident.id, []))
-        ]
-        entry = (
-            f"<Bold>#{incident.id}</> — {status} · "
-            f"{_('{cells} cells').format(cells=incident.peak_cells)}"
-        )
-        details = []
-        if incident.place:
-            details.append(_("Near {place}").format(place=incident.place))
-        if coords is not None:
-            km = _fire_distance_units(incident, coords) / 100_000
-            details.append(_("{km} km away").format(km=f"{km:.1f}"))
-        if details:
-            entry += "\n<Small>" + " · ".join(details) + "</>"
-        lines.append(entry)
+    lines: list[str] = [_("<Title>Active Fires</>")]
+    if incidents:
+        for incident in incidents[:FIRE_LIST_LIMIT]:
+            status = FIRE_STATUS_LABELS[
+                fire_incident_status(
+                    incident, responders_by_incident.get(incident.id, [])
+                )
+            ]
+            entry = (
+                f"<Bold>#{incident.id}</> — {status} · "
+                f"{_('{cells} cells').format(cells=incident.peak_cells)}"
+            )
+            details = []
+            if incident.place:
+                details.append(_("Near {place}").format(place=incident.place))
+            if coords is not None:
+                km = _fire_distance_units(incident, coords) / 100_000
+                details.append(_("{km} km away").format(km=f"{km:.1f}"))
+            if details:
+                entry += "\n<Small>" + " · ".join(details) + "</>"
+            lines.append(entry)
 
-    hidden = len(incidents) - FIRE_LIST_LIMIT
-    if hidden > 0:
-        lines.append(_("<Small>+{hidden} more not shown</>").format(hidden=hidden))
-    lines.append(_("<Small>Respond with /fire <id>.</>"))
+        hidden = len(incidents) - FIRE_LIST_LIMIT
+        if hidden > 0:
+            lines.append(_("<Small>+{hidden} more not shown</>").format(hidden=hidden))
+        lines.append(_("<Small>Respond with /fire <id>.</>"))
+    else:
+        lines.append(_("No fires burning right now."))
+
+    leader = [
+        (name, responses, cells)
+        async for name, responses, cells in Character.objects.filter(
+            fire_responses__gt=0
+        )
+        .order_by("-fire_responses", "name")
+        .values_list("name", "fire_responses", "fire_cells_extinguished")[
+            :FIRE_LEADERBOARD_LIMIT
+        ]
+    ]
+    if leader:
+        lines.append("")
+        lines.append(_("<Title>Fire Leaderboard</>"))
+        for i, (name, responses, cells) in enumerate(leader, start=1):
+            plural = "" if responses == 1 else "s"
+            lines.append(
+                f"{i}. {name} — <Bold>{responses}</> fire{plural} "
+                f"<Secondary>(FD{calculate_fire_level(cells)})</>"
+            )
+
+        me = getattr(ctx, "character", None)
+        if me is not None:
+            mine = (
+                await Character.objects.filter(pk=me.pk)
+                .values_list("fire_responses", flat=True)
+                .aget()
+            )
+            if mine:
+                lines.append(
+                    _("<Small>Your record: {count} fires responded</>").format(
+                        count=mine
+                    )
+                )
+
+    week_rows = [
+        (name, responses)
+        async for name, responses in FireWeeklyResponse.objects.filter(
+            week_start=current_week_start(), responses__gt=0
+        )
+        .order_by("-responses", "-cells", "character_id")
+        .values_list("character__name", "responses")[:FIRE_WEEKLY_PAYOUT_RANKS]
+    ]
+    if week_rows:
+        lines.append("")
+        lines.append(_("<Title>This Week</>"))
+        for i, (name, responses) in enumerate(week_rows, start=1):
+            plural = "" if responses == 1 else "s"
+            lines.append(f"{i}. {name} — <Bold>{responses}</> fire{plural}")
+        lines.append(_("<Small>Top 3 each week win a bonus.</>"))
+
     await ctx.reply("\n".join(lines))
 
 
@@ -244,64 +303,3 @@ async def _respond_to_fire_id(ctx: CommandContext, fire_id: int):
             "<Small>Stay on scene — the reward is paid when the fire is out.</>"
         ).format(id=incident.id, place=place, cells=incident.peak_cells)
     )
-
-
-@registry.register(
-    "/firetop",
-    description=gettext_lazy("Fire Department leaderboard — most fires responded to"),
-    category="Faction",
-)
-async def cmd_firetop(ctx: CommandContext):
-    """Top firefighters by completed fire responses (credited fires)."""
-    rows = [
-        (name, responses, cells)
-        async for name, responses, cells in Character.objects.filter(
-            fire_responses__gt=0
-        )
-        .order_by("-fire_responses", "name")
-        .values_list("name", "fire_responses", "fire_cells_extinguished")[
-            :FIRE_LEADERBOARD_LIMIT
-        ]
-    ]
-    if not rows:
-        await ctx.reply(_("<Title>Fire Leaderboard</>\n\nNo fires responded to yet."))
-        return
-
-    lines = [_("<Title>Fire Leaderboard</>")]
-    for i, (name, responses, cells) in enumerate(rows, start=1):
-        plural = "" if responses == 1 else "s"
-        lines.append(
-            f"{i}. {name} — <Bold>{responses}</> fire{plural} "
-            f"<Secondary>(FD{calculate_fire_level(cells)})</>"
-        )
-
-    me = getattr(ctx, "character", None)
-    if me is not None:
-        mine = (
-            await Character.objects.filter(pk=me.pk)
-            .values_list("fire_responses", flat=True)
-            .aget()
-        )
-        if mine:
-            lines.append("")
-            lines.append(
-                _("<Small>Your record: {count} fires responded</>").format(count=mine)
-            )
-
-    week_rows = [
-        (name, responses)
-        async for name, responses in FireWeeklyResponse.objects.filter(
-            week_start=current_week_start(), responses__gt=0
-        )
-        .order_by("-responses", "-cells", "character_id")
-        .values_list("character__name", "responses")[:FIRE_WEEKLY_PAYOUT_RANKS]
-    ]
-    if week_rows:
-        lines.append("")
-        lines.append(_("<Title>This Week</>"))
-        for i, (name, responses) in enumerate(week_rows, start=1):
-            plural = "" if responses == 1 else "s"
-            lines.append(f"{i}. {name} — <Bold>{responses}</> fire{plural}")
-        lines.append(_("<Small>Top 3 each week win a bonus.</>"))
-
-    await ctx.reply("\n".join(lines))

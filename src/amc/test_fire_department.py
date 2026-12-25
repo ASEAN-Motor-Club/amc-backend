@@ -187,7 +187,7 @@ class FireRewardTest(FireDbTestCase):
         self.assertTrue(responder.rewarded)
         # Cells are credited for rank/identity even though pay is flat.
         self.assertEqual(character.fire_cells_extinguished, 80)
-        # One fire = one response on the /firetop counter.
+        # One fire = one response on the /fire leaderboard counter.
         self.assertEqual(character.fire_responses, 1)
         # ... and on the separate 1-week counter.
         weekly = FireWeeklyResponse.objects.get(
@@ -851,8 +851,8 @@ class FireBoardCommandTest(FireDbTestCase):
         self.assertIsNone(location_coords(None))
         self.assertIsNone(location_coords({"X": 1}))
 
-    def test_firetop_ranks_credited_responses(self):
-        from amc.commands.fire import cmd_firetop
+    def test_board_includes_leaderboard_and_weekly_top(self):
+        from amc.commands.fire import cmd_fire
 
         async def body():
             ace = await self.create_character(
@@ -874,7 +874,7 @@ class FireBoardCommandTest(FireDbTestCase):
                 cells=300,
             )
             ctx = self._ctx(ace)
-            await cmd_firetop(ctx)
+            await cmd_fire(ctx)
             return ctx.reply.await_args.args[0]
 
         text = asyncio.run(body())
@@ -887,19 +887,20 @@ class FireBoardCommandTest(FireDbTestCase):
         self.assertIn("This Week", text)
         self.assertIn("1. Ace — <Bold>3</> fires", text)
 
-    def test_firetop_with_no_responses(self):
-        from amc.commands.fire import cmd_firetop
+    def test_board_without_records_omits_leaderboard(self):
+        from amc.commands.fire import cmd_fire
 
         async def body():
             character = await self.create_character(
                 8801, "ffee001122334455ffee001122334455", name="Ace"
             )
             ctx = self._ctx(character)
-            await cmd_firetop(ctx)
+            await cmd_fire(ctx)
             return ctx.reply.await_args.args[0]
 
         text = asyncio.run(body())
-        self.assertIn("No fires responded to yet", text)
+        self.assertIn("No fires burning right now.", text)
+        self.assertNotIn("Fire Leaderboard", text)
 
 
 class FireWeeklyAwardTest(FireDbTestCase):
