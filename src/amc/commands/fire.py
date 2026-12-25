@@ -99,8 +99,8 @@ async def cmd_fireduty(ctx: CommandContext):
             "<Title>Fire Department</>\n\n"
             "You are now on fire duty as <Highlight>[AMC FD]</>.\n"
             "<Small>Salary: {multiplier}x UBI while on duty</>\n"
-            "<Small>Response reward: <Money>{reward:,}</> per completed fire "
-            "you are on scene for (max {cap}/day)</>\n"
+            "Response reward: <Money>{reward:,}</> per completed fire "
+            "you are on scene for (max {cap}/day)\n"
             "<Small>Rank: FD{level} ({cells:,} cells extinguished)</>\n"
             "<Small>Use /firetruck to deploy an engine on the spot.</>\n\n"
             "<Small>Type /fireduty again to go off duty.</>"
@@ -207,13 +207,14 @@ async def _show_fire_board(ctx: CommandContext):
 
     lines: list[str] = [
         _("<Title>Fire Department</>"),
+        _("A large fire reported in town is listed below."),
         _(
-            "<Small>A large fire reported in town is listed below. Respond with "
-            "<Highlight>/fire <id></> — the reward is paid when the fire is out.</>"
+            "Respond with <Highlight>/fire <id></> — the reward is paid when "
+            "the fire is out."
         ),
         _(
-            "<Small>Type <Highlight>/fireduty</> to go on duty: [AMC FD] tag, "
-            "salary bonus and fire response pay.</>"
+            "Type <Highlight>/fireduty</> to go on duty: [AMC FD] tag, "
+            "salary bonus and fire response pay."
         ),
         "",
         _("<Title>Active Fires</>"),
@@ -322,8 +323,8 @@ async def _fire_duty_section(ctx: CommandContext) -> list[str]:
     )
     lines.append(
         _(
-            "<Small>Response reward: <Money>{reward:,}</> per completed fire "
-            "you are on scene for (max {cap}/day)</>"
+            "Response reward: <Money>{reward:,}</> per completed fire "
+            "you are on scene for (max {cap}/day)"
         ).format(reward=FIRE_RESPONSE_REWARD, cap=FIRE_RESPONSE_DAILY_CAP)
     )
     lines.append(_("<Small>Use /firetruck to deploy an engine on the spot.</>"))
