@@ -325,17 +325,14 @@ SPAWNABLE_OBJECTS: Final[dict[str, SpawnableObject]] = {
         # Vanilla water pump: hydrant + pump housing meshes with a single
         # MTFuelPump slot (FuelType=Water) and a GasStation_FuelPump
         # interactable, i.e. the drive-up refill point a fire engine fills at.
+        #
+        # One alias only: the read route resolves an alias back from the asset
+        # path, so a second spelling of this same path would attribute spawns
+        # to the wrong alias (`test_every_alias_has_a_unique_asset_path`).
         SpawnableObject(
             "water_pump",
             WATER_PUMP_ASSET_PATH,
             "Water pump / fire hydrant (refills fire engine water)",
-            CAT_INTERACTIVE,
-            at_pawn=True,
-        ),
-        SpawnableObject(
-            "hydrant",
-            WATER_PUMP_ASSET_PATH,
-            "Water pump / fire hydrant (short alias of water_pump)",
             CAT_INTERACTIVE,
             at_pawn=True,
         ),
