@@ -1053,6 +1053,10 @@ class FireIncidentResponder(models.Model):
     declared = models.BooleanField(default=False)
     # Position-tracked at least once inside the fire's radius.
     observed = models.BooleanField(default=False)
+    # The game itself listed this character in the fire's
+    # `extinguishing_players` — the exact, unambiguous "they sprayed it"
+    # signal. Presence can only ever prove someone was nearby.
+    spray_reported = models.BooleanField(default=False)
 
     class Meta:
         unique_together = (("incident", "character"),)

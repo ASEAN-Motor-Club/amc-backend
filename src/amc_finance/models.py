@@ -234,6 +234,22 @@ class BankPolicy(models.Model):
         "gov/police 2x because firefighting already pays in game).",
     )
 
+    # Fire response reward curve: pay per burning cell, so a 9-cell bin fire
+    # and an 800-cell blaze do not earn the same. Floor keeps a small fire
+    # worth turning out for; ceiling stops one event being a payday.
+    fire_reward_per_cell = models.PositiveIntegerField(
+        default=50,
+        help_text="Club payout per burning cell of a completed fire.",
+    )
+    fire_reward_floor = models.PositiveIntegerField(
+        default=4_000,
+        help_text="Minimum fire response reward, regardless of size.",
+    )
+    fire_reward_ceiling = models.PositiveIntegerField(
+        default=40_000,
+        help_text="Maximum fire response reward for a single fire.",
+    )
+
     wealth_tax_multiplier = models.DecimalField(
         max_digits=6,
         decimal_places=3,

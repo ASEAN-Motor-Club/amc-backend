@@ -66,7 +66,9 @@ MATCH_LOCATION_UNITS = 1_000.0
 # How far away a /respond declaration will look for a fire to claim (5 km).
 FIRE_DECLARE_RADIUS_UNITS = 500_000.0
 
-# Flat reward per responding character per completed fire.
+# Reward curve fallback, used only if the BankPolicy row cannot be read: the
+# live numbers come from BankPolicy.fire_reward_per_cell / _floor / _ceiling so
+# the economy can be retuned without a deploy.
 FIRE_RESPONSE_REWARD = 15_000
 # A drive-by past a burning field is not a response.
 FIRE_RESPONSE_MIN_PRESENCE_SECONDS = 30
@@ -174,21 +176,53 @@ def is_eligible_for_reward(
     *,
     declared: bool = False,
     observed: bool = True,
+    spray_reported: bool = False,
 ) -> bool:
     """Pure gate for a response reward — kept standalone so it is testable.
 
-    Being on scene is mandatory (a declaration alone is not a response), but a
-    player who declared with /respond only needs to be seen once — that is what
-    makes short one-cell fires payable, where the 30 s presence floor can never
-    be met before the fire is out.
+    Three ways to qualify, best first:
+
+    1. ``spray_reported`` — the game itself listed the character in the fire's
+       ``extinguishing_players``. Exact, unambiguous, no duration floor: the
+       game says they sprayed it, and a geniune fire can go from first spray to
+       deleted inside 20 seconds (measured on prod), so a floor would refuse to
+       pay real work.
+    2. ``declared`` — /respond to a fire they were then seen at. Covers fires
+       that die before the next poll can catch a spray report.
+    3. presence for FIRE_RESPONSE_MIN_PRESENCE_SECONDS — the fallback for a
+       fire that closed with nobody ever named.
     """
-    if not observed:
-        return False
     if rewarded_today >= FIRE_RESPONSE_DAILY_CAP:
+        return False
+    if spray_reported:
+        return True
+    if not observed:
         return False
     if declared:
         return True
     return presence_seconds >= FIRE_RESPONSE_MIN_PRESENCE_SECONDS
+
+
+async def fire_reward_amount(cells: int) -> int:
+    """Club payout for one completed fire of ``cells`` peak size.
+
+    Linear in cells between a floor and a ceiling, so a 9-cell bin fire and an
+    800-cell blaze do not earn the same. Fire size on prod is measured at
+    9-800 cells, a ~90x range that no flat rate covers honestly.
+    """
+    try:
+        policy = await sync_to_async(BankPolicy.load)()
+        per_cell = policy.fire_reward_per_cell
+        floor = policy.fire_reward_floor
+        ceiling = policy.fire_reward_ceiling
+    except Exception:
+        logger.warning(
+            "fire poller: BankPolicy unreadable, using defaults", exc_info=True
+        )
+        per_cell, floor, ceiling = 50, 4_000, 40_000
+    if per_cell <= 0:
+        return FIRE_RESPONSE_REWARD
+    return max(floor, min(cells * per_cell, ceiling))
 
 
 def parse_location(location: str | None) -> tuple[float, float, float] | None:
@@ -286,7 +320,9 @@ async def monitor_fires(ctx):
         seen.add(incident.id)
 
         try:
-            await _track_responders(incident, radius, location, http_client, now)
+            await _track_responders(
+                incident, radius, location, http_client, now, _read_sprayers(fire)
+            )
         except Exception:
             logger.warning("fire poller: responder tracking failed", exc_info=True)
 
@@ -325,6 +361,28 @@ def _read_fire(
     return fire_id, cells, radius, location
 
 
+def _read_sprayers(fire: dict) -> list[dict]:
+    """Characters the game says are spraying this fire, keyed by guid.
+
+    The payload carries unique_id, character_guid and character_name. The name
+    is display-only — it comes back wearing the player's AMC tags
+    (``[G37L14] yuyou``) and can change mid-session — so attribution keys on
+    the guid and falls back to the numeric unique_id.
+    """
+    out = []
+    for entry in fire.get("extinguishing_players") or []:
+        if not isinstance(entry, dict):
+            continue
+        guid = (entry.get("character_guid") or "").strip().upper()
+        unique_id = str(entry.get("unique_id") or "").strip()
+        if not guid and not unique_id:
+            continue
+        out.append(
+            {"guid": guid, "unique_id": unique_id, "name": entry.get("character_name")}
+        )
+    return out
+
+
 async def _announce_new_fire(cells, http_client, primed: bool):
     """Announce a fresh fire only when someone is actually on fire duty.
 
@@ -350,10 +408,48 @@ async def _announce_new_fire(cells, http_client, primed: bool):
         logger.warning("fire poller: announce failed", exc_info=True)
 
 
-async def _track_responders(incident, radius, location, http_client, now):
-    players = await get_players_with_location(http_client)
-    if not players:
+async def _mark_responder(incident, character, now, *, spray_reported=False):
+    """Upsert one responder row, never downgrading what was already known."""
+    responder = await FireIncidentResponder.objects.filter(
+        incident=incident, character=character
+    ).afirst()
+    if responder is None:
+        await FireIncidentResponder.objects.acreate(
+            incident=incident,
+            character=character,
+            first_seen=now,
+            last_seen=now,
+            observed=True,
+            spray_reported=spray_reported,
+        )
         return
+    responder.last_seen = now
+    update = ["last_seen"]
+    if not responder.observed:
+        responder.observed = True
+        update.append("observed")
+    if spray_reported and not responder.spray_reported:
+        responder.spray_reported = True
+        update.append("spray_reported")
+    await responder.asave(update_fields=update)
+
+
+async def _track_responders(
+    incident, radius, location, http_client, now, sprayers=None
+):
+    """Attribute responders to an incident.
+
+    Two independent signals, in order of trust:
+
+    * ``sprayers`` — the game's own ``extinguishing_players`` list. This is
+      exact: it names the character (guid + unique_id) the server saw spraying,
+      and it is the only signal that survives a fire that dies inside one poll.
+    * presence — anyone within ``presence_radius`` of the fire. Kept as the
+      fallback for a fire that closed without ever reporting a spray, and for
+      a player who was on scene but whose spray the poller never sampled.
+    """
+    sprayers = sprayers or []
+    players = await get_players_with_location(http_client) or []
 
     limit = presence_radius(radius)
     guids = [
@@ -361,6 +457,7 @@ async def _track_responders(incident, radius, location, http_client, now):
         for p in players
         if "CharacterGuid" in p and p.get("Location")
     ]
+    guids += [s["guid"] for s in sprayers if s.get("guid")]
     if not guids:
         return
 
@@ -374,6 +471,28 @@ async def _track_responders(incident, radius, location, http_client, now):
             guid__in=wanted
         )
     }
+    by_unique_id = {}
+    missing_ids = [s["unique_id"] for s in sprayers if s.get("unique_id")]
+    if missing_ids:
+        async for c in Character.objects.select_related("player").filter(
+            player__unique_id__in=missing_ids
+        ):
+            by_unique_id[str(c.player.unique_id)] = c
+
+    # The game naming a sprayer beats anything we can infer from distance.
+    for sprayer in sprayers:
+        character = characters.get(sprayer.get("guid") or "") or by_unique_id.get(
+            sprayer.get("unique_id") or ""
+        )
+        if character is None:
+            logger.info(
+                "fire poller: sprayer %s has no Character row", sprayer.get("name")
+            )
+            continue
+        await _mark_responder(incident, character, now, spray_reported=True)
+
+    if not players:
+        return
 
     for player in players:
         guid = (player.get("CharacterGuid") or "").upper()
@@ -394,21 +513,7 @@ async def _track_responders(incident, radius, location, http_client, now):
         if _distance(coords, location) > limit:
             continue
 
-        responder = await FireIncidentResponder.objects.filter(
-            incident=incident, character=character
-        ).afirst()
-        if responder is None:
-            await FireIncidentResponder.objects.acreate(
-                incident=incident,
-                character=character,
-                first_seen=now,
-                last_seen=now,
-                observed=True,
-            )
-        else:
-            responder.last_seen = now
-            responder.observed = True
-            await responder.asave(update_fields=["last_seen", "observed"])
+        await _mark_responder(incident, character, now)
 
 
 async def _close_vanished(seen, ctx, http_client, http_client_mod, now):
@@ -436,8 +541,11 @@ async def _close_incident(incident, ctx, http_client, http_client_mod, now):
     ]
 
     # A /respond declaration without anyone ever on scene is not an extinguish:
-    # somebody typed a command and drove away. Classification follows presence.
-    if not any(responder.observed for responder in responders):
+    # somebody typed a command and drove away. A spray report from the game is
+    # proof on its own, so it classifies the fire as extinguished even if the
+    # sprayer was never sampled inside our radius.
+    attended = any(r.observed or r.spray_reported for r in responders)
+    if not attended:
         incident.closed_at = now
         incident.closed_reason = "expired"
         await incident.asave(update_fields=["closed_at", "closed_reason"])
@@ -447,6 +555,9 @@ async def _close_incident(incident, ctx, http_client, http_client_mod, now):
     incident.closed_reason = "extinguished"
     await incident.asave(update_fields=["closed_at", "closed_reason"])
 
+    # One fire, one size, one payout — every responder gets the same amount.
+    # Splitting it would punish the crew play this whole feature exists for.
+    reward = await fire_reward_amount(incident.peak_cells)
     paid_total = 0
     for responder in responders:
         if responder.rewarded:
@@ -463,23 +574,22 @@ async def _close_incident(incident, ctx, http_client, http_client_mod, now):
             rewarded_today,
             declared=responder.declared,
             observed=responder.observed,
+            spray_reported=responder.spray_reported,
         ):
             continue
 
         try:
-            await send_fund_to_player_wallet(
-                FIRE_RESPONSE_REWARD, character, FIRE_REWARD_LABEL
-            )
+            await send_fund_to_player_wallet(reward, character, FIRE_REWARD_LABEL)
             await transfer_money(
                 http_client_mod,
-                FIRE_RESPONSE_REWARD,
+                reward,
                 FIRE_REWARD_LABEL,
                 str(character.player.unique_id),
             )
             await on_player_profit(
                 character,
                 0,
-                FIRE_RESPONSE_REWARD,
+                reward,
                 http_client_mod,
                 http_client=http_client,
             )
@@ -493,7 +603,7 @@ async def _close_incident(incident, ctx, http_client, http_client_mod, now):
             F("fire_cells_extinguished") + incident.peak_cells
         )
         await character.asave(update_fields=["fire_cells_extinguished"])
-        paid_total += FIRE_RESPONSE_REWARD
+        paid_total += reward
 
     if paid_total:
         incident.reward_total = paid_total
