@@ -56,12 +56,14 @@ from amc.models import (
 from amc.player_tags import build_display_name, strip_all_tags
 from amc_finance.models import BankPolicy
 
-PLAYED_IDS = (8801, 8802, 8810, 8820)
+PLAYED_IDS = (8801, 8802, 8810, 8820, 8821, 8822)
 TEST_GUIDS = (
     "ffee001122334455ffee001122334455",
     "aabb001122334455aabb001122334455",
     "1234aabbccdd00112233aabbccdd0011",
     "aabbccdd11223344aabbccdd11223300",
+    "aabbccdd11223344aabbccdd11223301",
+    "aabbccdd11223344aabbccdd11223302",
 )
 
 
@@ -148,6 +150,26 @@ class FireDbTestCase(TestCase):
 class FireRewardTest(FireDbTestCase):
     GUID = "ffee001122334455ffee001122334455"
 
+    def tearDown(self):
+        asyncio.run(self._reset_reward_policy())
+        super().tearDown()
+
+    async def _set_reward_policy(self, per_cell=50, floor=4_000, ceiling=40_000):
+        policy, _ = await BankPolicy.objects.aget_or_create(pk=1)
+        policy.fire_reward_per_cell = per_cell
+        policy.fire_reward_floor = floor
+        policy.fire_reward_ceiling = ceiling
+        await policy.asave(
+            update_fields=[
+                "fire_reward_per_cell",
+                "fire_reward_floor",
+                "fire_reward_ceiling",
+            ]
+        )
+
+    async def _reset_reward_policy(self):
+        await self._set_reward_policy(0, 0, 0)
+
     async def _close(self, incident, now):
         await _close_incident(incident, {}, AsyncMock(), AsyncMock(), now)
 
@@ -161,6 +183,7 @@ class FireRewardTest(FireDbTestCase):
         self, mock_fund, mock_transfer, mock_profit
     ):
         async def body():
+            await self._set_reward_policy()
             character = await self._character()
             incident = await self.create_incident()
             now = timezone.now()
@@ -202,6 +225,39 @@ class FireRewardTest(FireDbTestCase):
     @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
     @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
     @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
+    def test_response_reward_off_pays_nothing_but_still_counts(
+        self, mock_fund, mock_transfer, _mock_profit
+    ):
+        """BankPolicy knobs at 0: no money moves, the response still counts."""
+
+        async def body():
+            character = await self._character()
+            incident = await self.create_incident()
+            now = timezone.now()
+            await FireIncidentResponder.objects.acreate(
+                incident=incident,
+                character=character,
+                first_seen=now,
+                last_seen=now,
+                observed=True,
+                spray_reported=True,
+            )
+            await self._close(incident, now)
+
+        asyncio.run(body())
+
+        mock_fund.assert_not_awaited()
+        mock_transfer.assert_not_awaited()
+        incident = FireIncident.objects.get(fire_id=4242)
+        self.assertEqual(incident.closed_reason, "extinguished")
+        self.assertEqual(incident.reward_total, 0)
+        character = Character.objects.get(guid=self.GUID)
+        self.assertEqual(character.fire_responses, 1)
+        self.assertEqual(character.fire_cells_extinguished, 80)
+
+    @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
+    @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
+    @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
     def test_fire_nobody_attended_pays_nothing(
         self, mock_fund, mock_transfer, _mock_profit
     ):
@@ -223,6 +279,7 @@ class FireRewardTest(FireDbTestCase):
     @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
     def test_drive_by_is_not_a_response(self, mock_fund, _t, _p):
         async def body():
+            await self._set_reward_policy()
             character = await self._character()
             incident = await self.create_incident()
             now = timezone.now()
@@ -244,6 +301,7 @@ class FireRewardTest(FireDbTestCase):
     @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
     def test_already_rewarded_responder_is_not_paid_twice(self, mock_fund, _t, _p):
         async def body():
+            await self._set_reward_policy()
             character = await self._character()
             incident = await self.create_incident()
             now = timezone.now()
@@ -273,6 +331,7 @@ class FireRewardTest(FireDbTestCase):
         """
 
         async def body():
+            await self._set_reward_policy()
             character = await self._character()
             incident = await self.create_incident()
             now = timezone.now()
@@ -300,6 +359,7 @@ class FireRewardTest(FireDbTestCase):
         """50/cell, floor 4,000, ceiling 40,000 — real prod fire sizes."""
 
         async def body():
+            await self._set_reward_policy()
             character = await self._character()
             for cells, expected in ((9, 4_000), (102, 5_100), (800, 40_000)):
                 incident = await self.create_incident(
@@ -329,6 +389,7 @@ class FireRewardTest(FireDbTestCase):
         """Typing /respond and driving away must not pay — nor mark it extinguished."""
 
         async def body():
+            await self._set_reward_policy()
             character = await self._character()
             incident = await self.create_incident()
             now = timezone.now()
@@ -572,7 +633,7 @@ class FireSalaryUbiTest(FireDbTestCase):
         await JobPostingConfig.objects.all().adelete()
         policy = await BankPolicy.objects.filter(pk=1).afirst()
         if policy:
-            policy.fire_salary_multiplier = 1.75
+            policy.fire_salary_multiplier = 2
             policy.gov_salary_multiplier = 2
             await policy.asave(
                 update_fields=["fire_salary_multiplier", "gov_salary_multiplier"]
@@ -977,10 +1038,50 @@ class FireBoardCommandTest(FireDbTestCase):
         self.assertIn("Fire Duty", off)
         self.assertIn("You are off duty.", off)
         self.assertIn("UBI", off)
-        self.assertIn("Response reward", off)
+        self.assertNotIn("Response reward", off)
         self.assertIn("Type /fireduty to go on duty.", off)
         self.assertIn("You are on duty ([AMC FD]).", on)
         self.assertIn("Type /fireduty to go off duty.", on)
+
+    def test_board_lists_players_spraying_each_fire(self):
+        """Water-spray detection names who is on which fire; presence alone does not."""
+
+        from amc.commands.fire import cmd_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            sprayer = await self.create_character(
+                8821, "aabbccdd11223344aabbccdd11223301", name="Yuyou"
+            )
+            watcher = await self.create_character(
+                8822, "aabbccdd11223344aabbccdd11223302", name="Bystander"
+            )
+            incident = await self.create_incident(
+                fire_id=7, peak_cells=120, x=10_000.0
+            )
+            now = timezone.now()
+            await FireIncidentResponder.objects.acreate(
+                incident=incident,
+                character=sprayer,
+                first_seen=now,
+                last_seen=now,
+                observed=True,
+                spray_reported=True,
+            )
+            await FireIncidentResponder.objects.acreate(
+                incident=incident,
+                character=watcher,
+                first_seen=now,
+                last_seen=now,
+                observed=True,
+            )
+            ctx = self._ctx(character, {"X": 0.0, "Y": 0.0, "Z": 0.0})
+            await cmd_fire(ctx)
+            return ctx.reply.await_args.args[0]
+
+        text = asyncio.run(body())
+        self.assertIn("Spraying: Yuyou", text)
+        self.assertNotIn("Bystander", text)
 
     def test_board_intro_explains_respond_and_duty(self):
         from amc.commands.fire import cmd_fire

@@ -20,8 +20,6 @@ from django.utils.translation import gettext_lazy
 from amc.command_framework import CommandContext, registry
 from amc.fire_department import (
     FIRE_DECLARE_RADIUS_UNITS,
-    FIRE_RESPONSE_DAILY_CAP,
-    FIRE_RESPONSE_REWARD,
     FIRE_STATUS_BEING_SPRAYED,
     FIRE_STATUS_BURNING,
     FIRE_STATUS_RESPONDING,
@@ -53,6 +51,9 @@ FIRE_LIST_LIMIT = 5
 
 # Rows in the /fire leaderboard section.
 FIRE_LEADERBOARD_LIMIT = 5
+
+# Sprayers named on one fire row before collapsing the rest to a count.
+FIRE_SPRAYER_NAME_LIMIT = 3
 
 FIRE_STATUS_LABELS = {
     FIRE_STATUS_BURNING: gettext_lazy("Burning"),
@@ -99,15 +100,11 @@ async def cmd_fireduty(ctx: CommandContext):
             "<Title>Fire Department</>\n\n"
             "You are now on fire duty as <Highlight>[AMC FD]</>.\n"
             "<Small>Salary: {multiplier}x UBI while on duty</>\n"
-            "Response reward: <Money>{reward:,}</> per completed fire "
-            "you are on scene for (max {cap}/day)\n"
             "<Small>Rank: FD{level} ({cells:,} cells extinguished)</>\n"
             "<Small>Use /firetruck to deploy an engine on the spot.</>\n\n"
             "<Small>Type /fireduty again to go off duty.</>"
         ).format(
             multiplier=f"{multiplier.normalize():f}".rstrip("0").rstrip("."),
-            reward=FIRE_RESPONSE_REWARD,
-            cap=FIRE_RESPONSE_DAILY_CAP,
             level=calculate_fire_level(character.fire_cells_extinguished),
             cells=character.fire_cells_extinguished,
         )
@@ -149,7 +146,7 @@ async def cmd_respond_fire(ctx: CommandContext):
         _(
             "<Title>Responding</>\n\n"
             "Claimed fire #{id} — {distance} km away ({cells} cells).\n"
-            "<Small>Stay on scene — the reward is paid when the fire is out.</>"
+            "<Small>Stay on scene — your response counts when the fire is out.</>"
         ).format(
             id=incident.id,
             distance=f"{distance / 100_000:.1f}",
@@ -194,7 +191,7 @@ async def _show_fire_board(ctx: CommandContext):
     if incidents:
         async for responder in FireIncidentResponder.objects.filter(
             incident_id__in=[incident.id for incident in incidents]
-        ):
+        ).select_related("character"):
             responders_by_incident.setdefault(responder.incident_id, []).append(
                 responder
             )
@@ -208,13 +205,10 @@ async def _show_fire_board(ctx: CommandContext):
     lines: list[str] = [
         _("<Title>Fire Department</>"),
         _("A large fire reported in town is listed below."),
+        _("Respond with <Highlight>/fire <id></> to claim a fire."),
         _(
-            "Respond with <Highlight>/fire <id></> — the reward is paid when "
-            "the fire is out."
-        ),
-        _(
-            "Type <Highlight>/fireduty</> to go on duty: [AMC FD] tag, "
-            "salary bonus and fire response pay."
+            "Type <Highlight>/fireduty</> to go on duty: [AMC FD] tag and "
+            "higher UBI salary."
         ),
         "",
         _("<Title>Active Fires</>"),
@@ -241,6 +235,19 @@ async def _show_fire_board(ctx: CommandContext):
                 details.append(_("{km} km away").format(km=f"{km:.1f}"))
             if details:
                 entry += "\n<Small>" + " · ".join(details) + "</>"
+            sprayers = sorted(
+                responder.character.name
+                for responder in responders_by_incident.get(incident.id, [])
+                if responder.spray_reported
+            )
+            if sprayers:
+                names = ", ".join(sprayers[:FIRE_SPRAYER_NAME_LIMIT])
+                extra = len(sprayers) - FIRE_SPRAYER_NAME_LIMIT
+                if extra > 0:
+                    names += _(" +{more} more").format(more=extra)
+                entry += (
+                    "\n<Small>" + _("Spraying: {names}").format(names=names) + "</>"
+                )
             lines.append(entry)
 
         hidden = len(incidents) - FIRE_LIST_LIMIT
@@ -317,15 +324,9 @@ async def _fire_duty_section(ctx: CommandContext) -> list[str]:
         _("You are on duty ([AMC FD]).") if on_duty else _("You are off duty.")
     )
     lines.append(
-        _("<Small>Salary: {multiplier}x UBI while on duty</>").format(
+        _("Salary: {multiplier}x UBI while on duty").format(
             multiplier=f"{multiplier.normalize():f}".rstrip("0").rstrip("."),
         )
-    )
-    lines.append(
-        _(
-            "Response reward: <Money>{reward:,}</> per completed fire "
-            "you are on scene for (max {cap}/day)"
-        ).format(reward=FIRE_RESPONSE_REWARD, cap=FIRE_RESPONSE_DAILY_CAP)
     )
     lines.append(_("<Small>Use /firetruck to deploy an engine on the spot.</>"))
     lines.append(
@@ -351,6 +352,6 @@ async def _respond_to_fire_id(ctx: CommandContext, fire_id: int):
         _(
             "<Title>Responding</>\n\n"
             "Claimed fire #{id}{place} ({cells} cells).\n"
-            "<Small>Stay on scene — the reward is paid when the fire is out.</>"
+            "<Small>Stay on scene — your response counts when the fire is out.</>"
         ).format(id=incident.id, place=place, cells=incident.peak_cells)
     )
