@@ -38,9 +38,11 @@ from amc.models import (
 )
 from amc.enums import VehicleKey, VehicleKeyByLabel
 from amc.spawnable_objects import (
+    PAWN_GROUND_OFFSET_UNITS,
     SPAWNABLE_OBJECT_CATEGORIES,
     SPAWNABLE_OBJECTS,
     SpawnableObject,
+    WATER_PUMP_ASSET_PATH,
 )
 from amc import static_props
 from django.contrib.gis.geos import Point
@@ -400,6 +402,108 @@ async def cmd_remove_fuel_pump(ctx: CommandContext):
         WorldObject.objects.filter(asset_path=FUEL_PUMP_ASSET_PATH),
         pump_loc,
         noun=_("Fuel Pump"),
+    )
+
+
+# Vanilla water dispenser — the asset path lives in spawnable_objects so the
+# `/spawn_object water_pump` alias and this command cannot drift apart.
+
+
+@registry.register(
+    "/spawn_hydrant",
+    description=gettext_lazy("Spawn a fire hydrant (water pump) at your location"),
+    category="Admin",
+)
+async def cmd_spawn_hydrant(ctx: CommandContext, name: str | None = None):
+    if not ctx.player_info or not ctx.player_info.get("bIsAdmin"):
+        return
+
+    label = (name or "").strip()
+    loc = {**ctx.player_info["Location"]}
+    # Same ground correction the fuel pump uses: the reported Location is the
+    # capsule centre, ~1 m above the road, so an unadjusted spawn floats.
+    loc["Z"] -= PAWN_GROUND_OFFSET_UNITS
+    player_data = await get_player(
+        ctx.http_client_mod, str(ctx.player.unique_id), force_refresh=True
+    )
+    rot = player_data.get("Rotation", {}) if player_data else {}
+
+    wo = await WorldObject.objects.acreate(
+        asset_path=WATER_PUMP_ASSET_PATH,
+        location_x=loc["X"],
+        location_y=loc["Y"],
+        location_z=loc["Z"],
+        yaw=rot.get("Yaw", 0),
+        notes=label or f"Hydrant {ctx.character.name}",
+    )
+    # Deterministic tag so /remove_hydrant can despawn it, including after
+    # restart respawns via /spawn_assets.
+    wo.tag = f"hydrant_{wo.pk}"
+    await wo.asave()
+
+    await spawn_assets(ctx.http_client_mod, [wo.generate_asset_data()])
+    await ctx.reply(
+        _("<Title>Hydrant Spawned</>\n\n'{}' spawned at your location.").format(
+            wo.notes
+        )
+    )
+
+
+@registry.register(
+    "/remove_hydrant",
+    description=gettext_lazy("Remove nearby hydrants (within 10m)"),
+    category="Admin",
+)
+async def cmd_remove_hydrant(ctx: CommandContext):
+    if not ctx.player_info or not ctx.player_info.get("bIsAdmin"):
+        return
+
+    def hydrant_loc(wo):
+        return {"X": wo.location_x, "Y": wo.location_y, "Z": wo.location_z}
+
+    await _remove_nearby_tagged(
+        ctx,
+        WorldObject.objects.filter(asset_path=WATER_PUMP_ASSET_PATH),
+        hydrant_loc,
+        noun="Hydrant",
+    )
+
+
+#: The Brutus Fire Engine's asset path. VEHICLE_DATA is the purchasable-vehicle
+#: catalog and has no entry for the fire engine, so ``spawn_vehicle``'s label
+#: lookup cannot resolve "Brutus Fire Engine" — it would fall back to sending
+#: the label itself as the AssetPath. Pass the path directly instead.
+#:
+#: A freshly spawned engine arrives with its water tank loaded (confirmed live
+#: on staging); no CargoSpaces payload is needed.
+FIRETRUCK_ASSET_PATH = (
+    "/Game/Cars/Models/Brutus/Brutus_FireEngine.Brutus_FireEngine_C"
+)
+
+
+@registry.register(
+    "/firetruck",
+    description=gettext_lazy("Spawn a fire engine with water in the tank"),
+    category="Vehicle Management",
+)
+async def cmd_firetruck(ctx: CommandContext, label: str | None = None):
+    if not ctx.player_info or not ctx.player_info.get("Location"):
+        await ctx.reply(_("Player info not found"))
+        return
+
+    tag = (label or "").strip() or "firetruck"
+    loc = {**ctx.player_info["Location"]}
+    loc["Z"] -= 5  # vehicles sit on their wheels; /spawn uses the same offset
+
+    await spawn_vehicle(
+        ctx.http_client_mod,
+        FIRETRUCK_ASSET_PATH,
+        loc,
+        driver_guid=ctx.character.guid,
+        tag=tag,
+    )
+    await ctx.reply(
+        _("<Title>Fire Truck</>\n\n'{}' spawned with water in the tank.").format(tag)
     )
 
 
@@ -1156,7 +1260,16 @@ async def cmd_spawn_object(ctx: CommandContext, alias: str | None = None):
         player_data = None
 
     view_loc = player_data.get("ViewLocation") if player_data else None
-    if view_loc:
+    if obj.at_pawn:
+        # Drive-up interactables sit on the ground where the caller stands;
+        # the camera-relative point floats them.
+        pawn_loc = ctx.player_info["Location"]
+        loc = {
+            "X": pawn_loc["X"],
+            "Y": pawn_loc["Y"],
+            "Z": pawn_loc["Z"] - PAWN_GROUND_OFFSET_UNITS,
+        }
+    elif view_loc:
         loc = {"X": view_loc["X"], "Y": view_loc["Y"], "Z": view_loc["Z"]}
     else:
         loc = {
