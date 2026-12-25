@@ -14,6 +14,7 @@ by hand in ``tearDown``.
 """
 
 import asyncio
+import re
 from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -996,6 +997,40 @@ class FireBoardCommandTest(FireDbTestCase):
         self.assertIn("/fire <id>", text)
         self.assertIn("/fireduty", text)
         self.assertIn("0.1 km away", text)
+
+    def test_board_markup_never_nests_tags(self):
+        """Game popup markup cannot nest: every <Tag> must close with </>."""
+        from amc.commands.fire import cmd_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            await Character.objects.filter(pk=character.pk).aupdate(
+                fire_responses=3, fire_cells_extinguished=3_000
+            )
+            await FireWeeklyResponse.objects.acreate(
+                character=character,
+                week_start=current_week_start(),
+                responses=2,
+                cells=200,
+            )
+            await self.create_incident(fire_id=7, peak_cells=120, x=10_000.0)
+            ctx = self._ctx(character, {"X": 0.0, "Y": 0.0, "Z": 0.0})
+            await cmd_fire(ctx)
+            return ctx.reply.await_args.args[0]
+
+        text = asyncio.run(body())
+        tag = re.compile(
+            r"<(?:Title|Bold|Small|Highlight|Money|Secondary|Warning|Announce)>|</>"
+        )
+        for line in text.splitlines():
+            opened = False
+            for token in tag.findall(line):
+                if token == "</>":
+                    opened = False
+                else:
+                    self.assertFalse(opened, f"nested tag on line: {line}")
+                    opened = True
+            self.assertFalse(opened, f"unclosed tag on line: {line}")
 
 
 class FireWeeklyAwardTest(FireDbTestCase):
