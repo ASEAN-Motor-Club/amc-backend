@@ -1082,6 +1082,39 @@ class FireIncidentResponder(models.Model):
 
 
 @final
+class FireWeeklyResponse(models.Model):
+    """Credited fire responses bucketed by game-local week.
+
+    The separate 1-week counter behind the weekly top-3 payout: Character
+    .fire_responses counts for life, this counts per week so the Monday award
+    never mixes weeks. Rows are written when a fire closes; awarded_rank and
+    awarded_amount record the payout so a retried cron cannot pay twice.
+    """
+
+    character = models.ForeignKey(
+        Character, on_delete=models.CASCADE, related_name="fire_weekly_responses"
+    )
+    # Monday of the game-local (Asia/Bangkok) week the responses fall in.
+    week_start = models.DateField()
+    responses = models.PositiveIntegerField(default=0)
+    cells = models.PositiveBigIntegerField(default=0)
+    awarded_rank = models.PositiveSmallIntegerField(null=True, blank=True)
+    awarded_amount = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        unique_together = (("character", "week_start"),)
+        indexes = [
+            models.Index(
+                fields=["week_start", "-responses"], name="fire_weekly_board_idx"
+            ),
+        ]
+
+    @override
+    def __str__(self):
+        return f"{self.character_id} week {self.week_start}: {self.responses} fires"
+
+
+@final
 class RaceSetup(models.Model):
     config = models.JSONField(null=True, blank=True)
     hash = models.CharField(max_length=200, unique=True)

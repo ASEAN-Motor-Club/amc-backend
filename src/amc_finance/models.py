@@ -250,6 +250,21 @@ class BankPolicy(models.Model):
         help_text="Maximum fire response reward for a single fire.",
     )
 
+    # Weekly Fire Department leaderboard bonus — paid Monday to the top 3
+    # responders of the week that just ended (0 disables that rank's prize).
+    fire_weekly_bonus_1 = models.PositiveIntegerField(
+        default=100_000,
+        help_text="Weekly bonus for the #1 fire responder.",
+    )
+    fire_weekly_bonus_2 = models.PositiveIntegerField(
+        default=60_000,
+        help_text="Weekly bonus for the #2 fire responder.",
+    )
+    fire_weekly_bonus_3 = models.PositiveIntegerField(
+        default=40_000,
+        help_text="Weekly bonus for the #3 fire responder.",
+    )
+
     wealth_tax_multiplier = models.DecimalField(
         max_digits=6,
         decimal_places=3,

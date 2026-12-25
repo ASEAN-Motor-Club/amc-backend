@@ -14,7 +14,7 @@ by hand in ``tearDown``.
 """
 
 import asyncio
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from django.core.cache import cache
@@ -29,7 +29,9 @@ from amc.fire_department import (
     FIRE_STATUS_RESPONDING,
     FIRE_STATUS_SPOTTED,
     _close_incident,
+    award_weekly_fire_responders,
     calculate_fire_level,
+    current_week_start,
     fire_incident_status,
     ingest_fire_spotted_announcement,
     is_eligible_for_reward,
@@ -44,6 +46,7 @@ from amc.models import (
     FireDutySession,
     FireIncident,
     FireIncidentResponder,
+    FireWeeklyResponse,
     JobPostingConfig,
     Player,
     ServerLog,
@@ -166,8 +169,9 @@ class FireRewardTest(FireDbTestCase):
                 observed=True,
             )
             await self._close(incident, now)
+            return current_week_start(now)
 
-        asyncio.run(body())
+        week_start = asyncio.run(body())
 
         mock_fund.assert_awaited_once()
         # 80 cells x 50/cell = 4,000, which is also the floor.
@@ -185,6 +189,12 @@ class FireRewardTest(FireDbTestCase):
         self.assertEqual(character.fire_cells_extinguished, 80)
         # One fire = one response on the /firetop counter.
         self.assertEqual(character.fire_responses, 1)
+        # ... and on the separate 1-week counter.
+        weekly = FireWeeklyResponse.objects.get(
+            character=character, week_start=week_start
+        )
+        self.assertEqual(weekly.responses, 1)
+        self.assertEqual(weekly.cells, 80)
 
     @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
     @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
@@ -857,6 +867,12 @@ class FireBoardCommandTest(FireDbTestCase):
             await Character.objects.filter(pk=rookie.pk).aupdate(
                 fire_responses=2, fire_cells_extinguished=500
             )
+            await FireWeeklyResponse.objects.acreate(
+                character=ace,
+                week_start=current_week_start(),
+                responses=3,
+                cells=300,
+            )
             ctx = self._ctx(ace)
             await cmd_firetop(ctx)
             return ctx.reply.await_args.args[0]
@@ -868,6 +884,8 @@ class FireBoardCommandTest(FireDbTestCase):
         self.assertIn("Rookie — <Bold>2</> fires", text)
         self.assertIn("FD6", text)
         self.assertIn("Your record: 5 fires responded", text)
+        self.assertIn("This Week", text)
+        self.assertIn("1. Ace — <Bold>3</> fires", text)
 
     def test_firetop_with_no_responses(self):
         from amc.commands.fire import cmd_firetop
@@ -882,3 +900,118 @@ class FireBoardCommandTest(FireDbTestCase):
 
         text = asyncio.run(body())
         self.assertIn("No fires responded to yet", text)
+
+
+class FireWeeklyAwardTest(FireDbTestCase):
+    """Separate 1-week counter -> weekly top-3 bonus payout."""
+
+    GUID = "ffee001122334455ffee001122334455"
+
+    def test_weekly_counter_accumulates_per_week(self):
+        from amc.fire_department import _credit_weekly_response
+
+        async def body():
+            character = await self.create_character(8801, self.GUID)
+            week = date(2026, 1, 5)
+            await _credit_weekly_response(character, week, 60)
+            await _credit_weekly_response(character, week, 40)
+            await _credit_weekly_response(character, date(2026, 1, 12), 90)
+            return character
+
+        character = asyncio.run(body())
+        first = FireWeeklyResponse.objects.get(
+            character=character, week_start=date(2026, 1, 5)
+        )
+        second = FireWeeklyResponse.objects.get(
+            character=character, week_start=date(2026, 1, 12)
+        )
+        self.assertEqual(first.responses, 2)
+        self.assertEqual(first.cells, 100)
+        self.assertEqual(second.responses, 1)
+        self.assertEqual(second.cells, 90)
+
+    @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
+    @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
+    @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
+    def test_awards_top_three_for_last_week(self, mock_fund, mock_transfer, _mock_profit):
+        async def body():
+            chars = [
+                await self.create_character(
+                    uid, guid, name=f"Firefighter{i}"
+                )
+                for i, (uid, guid) in enumerate(zip(PLAYED_IDS, TEST_GUIDS))
+            ]
+            last_week = date(2026, 1, 5)
+            for char, count in zip(chars, [5, 4, 3, 1]):
+                await FireWeeklyResponse.objects.acreate(
+                    character=char,
+                    week_start=last_week,
+                    responses=count,
+                    cells=count * 100,
+                )
+            # Current week must not be paid early.
+            await FireWeeklyResponse.objects.acreate(
+                character=chars[0],
+                week_start=date(2026, 1, 12),
+                responses=9,
+            )
+            now = timezone.make_aware(datetime(2026, 1, 12, 0, 5))
+            paid = await award_weekly_fire_responders(
+                now=now,
+                http_client=AsyncMock(),
+                http_client_mod=AsyncMock(),
+            )
+            return paid, chars
+
+        paid, chars = asyncio.run(body())
+        self.assertEqual(
+            [(character.name, rank, amount) for character, rank, amount in paid],
+            [
+                ("Firefighter0", 1, 100_000),
+                ("Firefighter1", 2, 60_000),
+                ("Firefighter2", 3, 40_000),
+            ],
+        )
+        self.assertEqual(mock_fund.await_count, 3)
+        self.assertEqual(mock_transfer.await_count, 3)
+
+        last_week = date(2026, 1, 5)
+        top = FireWeeklyResponse.objects.get(
+            character=chars[0], week_start=last_week
+        )
+        self.assertEqual(top.awarded_rank, 1)
+        self.assertEqual(top.awarded_amount, 100_000)
+        fourth = FireWeeklyResponse.objects.get(
+            character=chars[3], week_start=last_week
+        )
+        self.assertIsNone(fourth.awarded_rank)
+        current = FireWeeklyResponse.objects.get(
+            character=chars[0], week_start=date(2026, 1, 12)
+        )
+        self.assertIsNone(current.awarded_rank)
+
+    @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
+    @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
+    @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
+    def test_award_is_idempotent(self, mock_fund, _mock_transfer, _mock_profit):
+        async def body():
+            character = await self.create_character(8801, self.GUID)
+            await FireWeeklyResponse.objects.acreate(
+                character=character,
+                week_start=date(2026, 1, 5),
+                responses=4,
+                cells=400,
+            )
+            now = timezone.make_aware(datetime(2026, 1, 12, 0, 5))
+            first = await award_weekly_fire_responders(
+                now=now, http_client=AsyncMock(), http_client_mod=AsyncMock()
+            )
+            second = await award_weekly_fire_responders(
+                now=now, http_client=AsyncMock(), http_client_mod=AsyncMock()
+            )
+            return first, second
+
+        first, second = asyncio.run(body())
+        self.assertEqual(len(first), 1)
+        self.assertEqual(second, [])
+        self.assertEqual(mock_fund.await_count, 1)

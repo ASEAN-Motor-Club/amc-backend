@@ -26,8 +26,10 @@ from amc.fire_department import (
     FIRE_STATUS_BURNING,
     FIRE_STATUS_RESPONDING,
     FIRE_STATUS_SPOTTED,
+    FIRE_WEEKLY_PAYOUT_RANKS,
     activate_fire_duty,
     calculate_fire_level,
+    current_week_start,
     deactivate_fire_duty,
     fire_incident_status,
     get_fire_salary_multiplier,
@@ -36,7 +38,12 @@ from amc.fire_department import (
     respond_to_fire,
     respond_to_nearest_fire,
 )
-from amc.models import Character, FireIncident, FireIncidentResponder
+from amc.models import (
+    Character,
+    FireIncident,
+    FireIncidentResponder,
+    FireWeeklyResponse,
+)
 from amc.mod_server import send_system_message
 from amc.police import is_police
 
@@ -280,4 +287,21 @@ async def cmd_firetop(ctx: CommandContext):
             lines.append(
                 _("<Small>Your record: {count} fires responded</>").format(count=mine)
             )
+
+    week_rows = [
+        (name, responses)
+        async for name, responses in FireWeeklyResponse.objects.filter(
+            week_start=current_week_start(), responses__gt=0
+        )
+        .order_by("-responses", "-cells", "character_id")
+        .values_list("character__name", "responses")[:FIRE_WEEKLY_PAYOUT_RANKS]
+    ]
+    if week_rows:
+        lines.append("")
+        lines.append(_("<Title>This Week</>"))
+        for i, (name, responses) in enumerate(week_rows, start=1):
+            plural = "" if responses == 1 else "s"
+            lines.append(f"{i}. {name} — <Bold>{responses}</> fire{plural}")
+        lines.append(_("<Small>Top 3 each week win a bonus.</>"))
+
     await ctx.reply("\n".join(lines))

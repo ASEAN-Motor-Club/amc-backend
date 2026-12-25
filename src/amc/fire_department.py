@@ -40,6 +40,7 @@ from amc.models import (
     FireDutySession,
     FireIncident,
     FireIncidentResponder,
+    FireWeeklyResponse,
     ServerLog,
 )
 from amc.pipeline.profit import on_player_profit
@@ -51,6 +52,13 @@ logger = logging.getLogger(__name__)
 
 FIRE_DUTY_LABEL = "Fire Department Salary"
 FIRE_REWARD_LABEL = "Fire Response Reward"
+FIRE_WEEKLY_BONUS_LABEL = "Weekly Fire Response Bonus"
+
+# Weekly leaderboard prize: the top 3 responders of the week that just ended
+# are paid this (rank 1, 2, 3). BankPolicy values override; these are the
+# fallbacks when the policy row is unreadable, mirroring fire_reward_amount.
+FIRE_WEEKLY_BONUS_DEFAULTS = (100_000, 60_000, 40_000)
+FIRE_WEEKLY_PAYOUT_RANKS = 3
 
 # Rank: one FD level per this many cells of fire extinguished. Infinite scale,
 # same shape as POLICE_LEVEL_STEP / GOV_LEVEL_STEP.
@@ -766,8 +774,133 @@ async def _close_incident(incident, ctx, http_client, http_client_mod, now):
         await character.asave(
             update_fields=["fire_cells_extinguished", "fire_responses"]
         )
+        await _credit_weekly_response(
+            character, current_week_start(now), incident.peak_cells
+        )
         paid_total += reward
 
     if paid_total:
         incident.reward_total = paid_total
         await incident.asave(update_fields=["reward_total"])
+
+
+def current_week_start(moment=None):
+    """Monday of the game-local (Asia/Bangkok) week containing ``moment``."""
+    local_date = timezone.localtime(moment or timezone.now()).date()
+    return local_date - timedelta(days=local_date.weekday())
+
+
+async def _credit_weekly_response(character, week_start, cells: int):
+    """Bump the separate 1-week counter for one credited fire response."""
+    row, created = await FireWeeklyResponse.objects.aget_or_create(
+        character=character,
+        week_start=week_start,
+        defaults={"responses": 1, "cells": cells},
+    )
+    if created:
+        return row
+    await FireWeeklyResponse.objects.filter(pk=row.pk).aupdate(
+        responses=F("responses") + 1,
+        cells=F("cells") + cells,
+    )
+    return row
+
+
+async def _fire_weekly_bonuses() -> tuple[int, int, int]:
+    try:
+        policy = await sync_to_async(BankPolicy.load)()
+        return (
+            policy.fire_weekly_bonus_1,
+            policy.fire_weekly_bonus_2,
+            policy.fire_weekly_bonus_3,
+        )
+    except Exception:
+        logger.warning(
+            "fire weekly: BankPolicy unreadable, using defaults", exc_info=True
+        )
+        return FIRE_WEEKLY_BONUS_DEFAULTS
+
+
+async def award_weekly_fire_responders(
+    now=None, http_client=None, http_client_mod=None
+):
+    """Pay the top-3 responders of the week that just ended.
+
+    The week is the previous game-local Mon–Sun bucket; rows already carrying
+    an awarded_rank are skipped, so a retried cron can never pay twice.
+    Returns ``[(character, rank, amount), ...]`` for the calls that succeeded.
+    """
+    now = now or timezone.now()
+    week_start = current_week_start(now) - timedelta(days=7)
+    rows = [
+        row
+        async for row in FireWeeklyResponse.objects.filter(
+            week_start=week_start,
+            responses__gt=0,
+            awarded_rank__isnull=True,
+        )
+        .select_related("character__player")
+        .order_by("-responses", "-cells", "character_id")
+    ]
+    if not rows:
+        return []
+
+    bonuses = await _fire_weekly_bonuses()
+    paid = []
+    for rank, row in enumerate(rows[:FIRE_WEEKLY_PAYOUT_RANKS], start=1):
+        amount = bonuses[rank - 1]
+        if amount <= 0:
+            continue
+        character = row.character
+        try:
+            await send_fund_to_player_wallet(amount, character, FIRE_WEEKLY_BONUS_LABEL)
+            await transfer_money(
+                http_client_mod,
+                amount,
+                FIRE_WEEKLY_BONUS_LABEL,
+                str(character.player.unique_id),
+            )
+            await on_player_profit(
+                character, 0, amount, http_client_mod, http_client=http_client
+            )
+        except Exception:
+            logger.warning(
+                "fire weekly bonus failed for %s", character.name, exc_info=True
+            )
+            continue
+
+        row.awarded_rank = rank
+        row.awarded_amount = amount
+        await row.asave(update_fields=["awarded_rank", "awarded_amount"])
+        paid.append((character, rank, amount))
+    return paid
+
+
+async def reward_weekly_fire_responders(ctx):
+    """Cron entry: award the previous week's top-3 fire responders.
+
+    Runs daily just after local midnight; only the previous complete week is
+    eligible and awarded rows are skipped, so the first run of a new week pays
+    and the rest of the week's runs no-op (and a missed Monday self-heals).
+    """
+    paid = await award_weekly_fire_responders(
+        http_client=ctx.get("http_client"),
+        http_client_mod=ctx.get("http_client_mod"),
+    )
+    if not paid:
+        return
+    logger.info(
+        "fire weekly: paid %s",
+        ", ".join(f"#{rank} {character.name} ({amount})" for character, rank, amount in paid),
+    )
+    http_client = ctx.get("http_client")
+    if http_client is None:
+        return
+    try:
+        winners = ", ".join(f"#{rank} {character.name}" for character, rank, _ in paid)
+        await announce(
+            f"🔥 Weekly Fire Response top {len(paid)}: {winners}",
+            http_client,
+        )
+    except Exception:
+        logger.warning("fire weekly: announce failed", exc_info=True)
