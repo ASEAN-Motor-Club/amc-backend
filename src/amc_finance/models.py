@@ -228,25 +228,26 @@ class BankPolicy(models.Model):
     fire_salary_multiplier = models.DecimalField(
         max_digits=6,
         decimal_places=3,
-        default=Decimal("1.750"),
+        default=Decimal("2.000"),
         help_text="UBI multiplier applied to Fire Department Salary for "
-        "on-duty /fireduty players (default 1.75 = 1.75x UBI; kept below the "
-        "gov/police 2x because firefighting already pays in game).",
+        "on-duty /fireduty players (default 2 = 2x UBI).",
     )
 
     # Fire response reward curve: pay per burning cell, so a 9-cell bin fire
     # and an 800-cell blaze do not earn the same. Floor keeps a small fire
     # worth turning out for; ceiling stops one event being a payday.
+    # All three at 0 switches the response reward off (UBI is the incentive).
     fire_reward_per_cell = models.PositiveIntegerField(
-        default=50,
-        help_text="Club payout per burning cell of a completed fire.",
+        default=0,
+        help_text="Club payout per burning cell of a completed fire "
+        "(0 disables the response reward).",
     )
     fire_reward_floor = models.PositiveIntegerField(
-        default=4_000,
+        default=0,
         help_text="Minimum fire response reward, regardless of size.",
     )
     fire_reward_ceiling = models.PositiveIntegerField(
-        default=40_000,
+        default=0,
         help_text="Maximum fire response reward for a single fire.",
     )
 

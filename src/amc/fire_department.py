@@ -82,10 +82,6 @@ MATCH_LOCATION_UNITS = 1_000.0
 # How far away a /respond declaration will look for a fire to claim (5 km).
 FIRE_DECLARE_RADIUS_UNITS = 500_000.0
 
-# Reward curve fallback, used only if the BankPolicy row cannot be read: the
-# live numbers come from BankPolicy.fire_reward_per_cell / _floor / _ceiling so
-# the economy can be retuned without a deploy.
-FIRE_RESPONSE_REWARD = 15_000
 # A drive-by past a burning field is not a response.
 FIRE_RESPONSE_MIN_PRESENCE_SECONDS = 30
 # Bound the treasury exposure of someone idling in a fire truck all day.
@@ -292,6 +288,7 @@ def is_eligible_for_reward(
     declared: bool = False,
     observed: bool = True,
     spray_reported: bool = False,
+    daily_cap: int | None = None,
 ) -> bool:
     """Pure gate for a response reward — kept standalone so it is testable.
 
@@ -307,7 +304,8 @@ def is_eligible_for_reward(
     3. presence for FIRE_RESPONSE_MIN_PRESENCE_SECONDS — the fallback for a
        fire that closed with nobody ever named.
     """
-    if rewarded_today >= FIRE_RESPONSE_DAILY_CAP:
+    cap = FIRE_RESPONSE_DAILY_CAP if daily_cap is None else daily_cap
+    if cap and rewarded_today >= cap:
         return False
     if spray_reported:
         return True
@@ -324,6 +322,9 @@ async def fire_reward_amount(cells: int) -> int:
     Linear in cells between a floor and a ceiling, so a 9-cell bin fire and an
     800-cell blaze do not earn the same. Fire size on prod is measured at
     9-800 cells, a ~90x range that no flat rate covers honestly.
+
+    Returns 0 when the club has the response reward switched off (all three
+    BankPolicy knobs at 0) — nothing is paid, the response still counts.
     """
     try:
         policy = await sync_to_async(BankPolicy.load)()
@@ -334,9 +335,7 @@ async def fire_reward_amount(cells: int) -> int:
         logger.warning(
             "fire poller: BankPolicy unreadable, using defaults", exc_info=True
         )
-        per_cell, floor, ceiling = 50, 4_000, 40_000
-    if per_cell <= 0:
-        return FIRE_RESPONSE_REWARD
+        per_cell, floor, ceiling = 0, 0, 0
     return max(floor, min(cells * per_cell, ceiling))
 
 
@@ -784,27 +783,31 @@ async def _close_incident(incident, ctx, http_client, http_client_mod, now):
             declared=responder.declared,
             observed=responder.observed,
             spray_reported=responder.spray_reported,
+            daily_cap=FIRE_RESPONSE_DAILY_CAP if reward > 0 else 0,
         ):
             continue
 
-        try:
-            await send_fund_to_player_wallet(reward, character, FIRE_REWARD_LABEL)
-            await transfer_money(
-                http_client_mod,
-                reward,
-                FIRE_REWARD_LABEL,
-                str(character.player.unique_id),
-            )
-            await on_player_profit(
-                character,
-                0,
-                reward,
-                http_client_mod,
-                http_client=http_client,
-            )
-        except Exception:
-            logger.warning("fire reward failed for %s", character.name, exc_info=True)
-            continue
+        if reward > 0:
+            try:
+                await send_fund_to_player_wallet(reward, character, FIRE_REWARD_LABEL)
+                await transfer_money(
+                    http_client_mod,
+                    reward,
+                    FIRE_REWARD_LABEL,
+                    str(character.player.unique_id),
+                )
+                await on_player_profit(
+                    character,
+                    0,
+                    reward,
+                    http_client_mod,
+                    http_client=http_client,
+                )
+            except Exception:
+                logger.warning(
+                    "fire reward failed for %s", character.name, exc_info=True
+                )
+                continue
 
         responder.rewarded = True
         await responder.asave(update_fields=["rewarded"])
