@@ -205,7 +205,19 @@ async def _show_fire_board(ctx: CommandContext):
     else:
         incidents.sort(key=lambda incident: (-incident.peak_cells, incident.id))
 
-    lines: list[str] = [_("<Title>Active Fires</>")]
+    lines: list[str] = [
+        _("<Title>Fire Department</>"),
+        _(
+            "<Small>A large fire reported in town is listed below. Respond with "
+            "<Highlight>/fire <id></> — the reward is paid when the fire is out.</>"
+        ),
+        _(
+            "<Small>Type <Highlight>/fireduty</> to go on duty: [AMC FD] tag, "
+            "salary bonus and fire response pay.</>"
+        ),
+        "",
+        _("<Title>Active Fires</>"),
+    ]
     if incidents:
         for incident in incidents[:FIRE_LIST_LIMIT]:
             status = FIRE_STATUS_LABELS[

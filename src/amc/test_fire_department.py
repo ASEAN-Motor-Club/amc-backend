@@ -981,6 +981,22 @@ class FireBoardCommandTest(FireDbTestCase):
         self.assertIn("You are on duty ([AMC FD]).", on)
         self.assertIn("Type /fireduty to go off duty.", on)
 
+    def test_board_intro_explains_respond_and_duty(self):
+        from amc.commands.fire import cmd_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            await self.create_incident(fire_id=7, peak_cells=120, x=10_000.0)
+            ctx = self._ctx(character, {"X": 0.0, "Y": 0.0, "Z": 0.0})
+            await cmd_fire(ctx)
+            return ctx.reply.await_args.args[0]
+
+        text = asyncio.run(body())
+        self.assertIn("Fire Department", text)
+        self.assertIn("/fire <id>", text)
+        self.assertIn("/fireduty", text)
+        self.assertIn("0.1 km away", text)
+
 
 class FireWeeklyAwardTest(FireDbTestCase):
     """Separate 1-week counter -> weekly top-3 bonus payout."""
