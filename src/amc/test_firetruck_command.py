@@ -47,10 +47,27 @@ async def _cleanup(player):
 
 @pytest.mark.asyncio
 @pytest.mark.django_db
-async def test_non_admin_cannot_spawn():
+async def test_non_admin_can_spawn():
     player, character = await _make_pair()
     try:
         ctx = make_ctx(player, character, {"bIsAdmin": False, "Location": dict(PLAYER_LOC)})
+
+        with patch(
+            "amc.commands.admin.spawn_vehicle", new_callable=AsyncMock
+        ) as m_spawn, patch("amc.mod_server.show_popup", new_callable=AsyncMock):
+            await cmd_firetruck(ctx)
+
+        m_spawn.assert_awaited_once()
+    finally:
+        await _cleanup(player)
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_missing_location_is_refused():
+    player, character = await _make_pair()
+    try:
+        ctx = make_ctx(player, character, {})
 
         with patch(
             "amc.commands.admin.spawn_vehicle", new_callable=AsyncMock

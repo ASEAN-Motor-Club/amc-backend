@@ -485,10 +485,11 @@ FIRETRUCK_WATER_LITRES = 500.0
 @registry.register(
     "/firetruck",
     description=gettext_lazy("Spawn a fire engine with water in the tank"),
-    category="Admin",
+    category="Vehicle Management",
 )
 async def cmd_firetruck(ctx: CommandContext, label: str | None = None):
-    if not ctx.player_info or not ctx.player_info.get("bIsAdmin"):
+    if not ctx.player_info or not ctx.player_info.get("Location"):
+        await ctx.reply(_("Player info not found"))
         return
 
     tag = (label or "").strip() or "firetruck"
