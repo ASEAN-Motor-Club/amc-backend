@@ -88,12 +88,12 @@ class HouseViewerAPITest(TestCase):
         self.assertEqual(house["buildingStep"], 0)
         self.assertEqual(house["rotation"]["yaw"], 91.4501953125)
         self.assertEqual(
-            house["modelUrl"], "/api/houses/models/SmallHouse_01/0.glb?v=1"
+            house["modelUrl"], "/api/houses/models/SmallHouse_01/0.glb?v=6"
         )
         # A non-zero building step is part of the model identity.
         self.assertEqual(sofa["buildingStep"], 2)
         self.assertEqual(
-            sofa["modelUrl"], "/api/houses/models/Furniture_Sofa_01A/2.glb?v=1"
+            sofa["modelUrl"], "/api/houses/models/Furniture_Sofa_01A/2.glb?v=6"
         )
 
     @patch("amc.api.house_routes.load_world")
@@ -202,20 +202,45 @@ class HouseViewerAssetsTest(TestCase):
             self.client.get("/models/..%2F..%2Fsecret/0.glb").status_code, 404
         )
 
-    def test_serves_the_ground_textures(self):
-        self._publish("ground_color.png", b"png")
+    def test_serves_a_shared_texture(self):
+        self._publish("tex-0123456789abcdef.webp", b"RIFF-webp")
 
-        response = self.client.get("/ground/color.png")
+        response = self.client.get("/textures/tex-0123456789abcdef.webp")
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/webp")
         self.assertEqual(
-            b"".join(house_routes.get_ground(None, "color").streaming_content), b"png"
+            response["Cache-Control"], "public, max-age=31536000, immutable"
         )
         self.assertEqual(
-            self.client.get("/ground/color.png")["Cache-Control"],
+            b"".join(
+                house_routes.get_texture(None, "tex-0123456789abcdef.webp").streaming_content
+            ),
+            b"RIFF-webp",
+        )
+
+    def test_unknown_or_unsafe_texture_names_are_404(self):
+        self._publish("tex-0123456789abcdef.webp")
+
+        self.assertEqual(self.client.get("/textures/tex-ffffffffffffffff.webp").status_code, 404)
+        self.assertEqual(self.client.get("/textures/not-a-texture.webp").status_code, 404)
+        self.assertEqual(self.client.get("/textures/..%2Fsecret.webp").status_code, 404)
+        self.assertEqual(self.client.get("/textures/tex-0123456789ABCDEF.webp").status_code, 404)
+
+    def test_serves_the_ground_textures(self):
+        self._publish("ground_color.webp", b"webp")
+
+        response = self.client.get("/ground/color.webp")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/webp")
+        self.assertEqual(
+            b"".join(house_routes.get_ground(None, "color").streaming_content), b"webp"
+        )
+        self.assertEqual(
+            self.client.get("/ground/color.webp")["Cache-Control"],
             "public, max-age=31536000, immutable",
         )
-        self.assertEqual(self.client.get("/ground/normal.png").status_code, 404)
-        self.assertEqual(self.client.get("/ground/nope.png").status_code, 404)
+        self.assertEqual(self.client.get("/ground/normal.webp").status_code, 404)
+        self.assertEqual(self.client.get("/ground/nope.webp").status_code, 404)
 
     @patch("amc.api.house_routes.load_world")
     def test_buildings_without_a_published_model_are_dropped(self, mock_world):

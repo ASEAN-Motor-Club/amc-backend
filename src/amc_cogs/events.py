@@ -195,7 +195,7 @@ class EventsCog(commands.Cog):
         self.teams_channel_id = teams_channel_id
         self.last_embed_message = None
         self.player_autocomplete_factory = create_player_autocomplete(
-            self.bot.event_http_client_game
+            self.bot.http_client_game
         )
 
     @commands.Cog.listener()

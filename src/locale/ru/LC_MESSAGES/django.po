@@ -1,0 +1,3494 @@
+# Russian translation for AMC Backend.
+# Copyright (C) 2026
+# This file is distributed under the same license as the AMC Backend package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: 2026-12-07 00:00+0700\n"
+"Last-Translator: Yumemi\n"
+"Language-Team: Russian\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+#: src/amc/commands/admin.py:54
+msgid "Apply decals/parts to world vehicles"
+msgstr ""
+"Применить наклейки/детали к машинам мира"
+
+#: src/amc/commands/admin.py:68
+msgid "World vehicle decals and parts applied."
+msgstr ""
+"Наклейки и детали машин мира применены."
+
+#: src/amc/commands/admin.py:73
+msgid "Spawn display vehicles"
+msgstr ""
+"Заспавнить машины для витрины"
+
+#: src/amc/commands/admin.py:119
+msgid "Spawn dealership vehicles"
+msgstr ""
+"Заспавнить машины автосалона"
+
+#: src/amc/commands/admin.py:130
+msgid "Spawn a vehicle dealership at your position (Admin)"
+msgstr ""
+"Создать автосалон на вашей позиции (админ)"
+
+#: src/amc/commands/admin.py:135 src/amc/commands/admin.py:405 src/amc/commands/admin.py:455 src/amc/commands/admin.py:677 src/amc/commands/admin.py:774 src/amc/commands/admin.py:864 src/amc/commands/admin.py:939 src/amc/commands/admin.py:985 src/amc/commands/admin.py:1085 src/amc/commands/admin.py:1118 src/amc/commands/admin.py:1257 src/amc/commands/admin.py:1315 src/amc/commands/admin.py:1378
+msgid "Admin-only"
+msgstr ""
+"Только для админов"
+
+#: src/amc/commands/admin.py:140
+msgid ""
+"<Title>Spawn Dealership</>\n"
+"\n"
+msgstr ""
+"<Title>Спавн автосалона</>\n"
+"\n"
+""
+
+#: src/amc/commands/admin.py:147
+msgid ""
+"<Title>Unknown vehicle</>\n"
+"\n"
+"Use /spawn to list vehicle labels."
+msgstr ""
+"<Title>Неизвестная машина</>\n"
+"\n"
+"Используйте /spawn, чтобы увидеть список машин."
+
+#: src/amc/commands/admin.py:167
+msgid ""
+"<Title>No location</>\n"
+"\n"
+"Could not read your position."
+msgstr ""
+"<Title>Нет позиции</>\n"
+"\n"
+"Не удалось определить вашу позицию."
+
+#: src/amc/commands/admin.py:181
+msgid ""
+"<Title>Teleport failed</>\n"
+"\n"
+"Dealership not placed."
+msgstr ""
+"<Title>Телепорт не удался</>\n"
+"\n"
+"Автосалон не размещён."
+
+#: src/amc/commands/admin.py:209
+#, python-brace-format
+msgid ""
+"<Title>Dealership placed</>\n"
+"\n"
+"{vehicle} dealer at X={x:.0f} Y={y:.0f} (row {id}). Respawns on restart."
+msgstr ""
+"<Title>Автосалон размещён</>\n"
+"\n"
+"Дилер {vehicle} в X={x:.0f} Y={y:.0f} (запись {id}). Появится заново после перезапуска."
+
+#: src/amc/commands/admin.py:215
+msgid "Spawn world assets"
+msgstr ""
+"Заспавнить объекты мира"
+
+#: src/amc/commands/admin.py:226
+msgid "Spawn garages"
+msgstr ""
+"Заспавнить гаражи"
+
+#: src/amc/commands/admin.py:247
+msgid "Spawn a single garage"
+msgstr ""
+"Заспавнить один гараж"
+
+#: src/amc/commands/admin.py:306
+#, python-brace-format
+msgid ""
+"<Title>{noun} Removed</>\n"
+"\n"
+"Removed {count} {noun_lower}(s) near your location."
+msgstr ""
+"<Title>{noun}: удалено</>\n"
+"\n"
+"Рядом с вами удалено: {count} — {noun_lower}."
+
+#: src/amc/commands/admin.py:310
+#, python-brace-format
+msgid ""
+"\n"
+"\n"
+"<Warning>Failed to despawn {count} {noun_lower}(s) from the game world. They "
+"were removed from the database only.</>"
+msgstr ""
+"\n"
+"\n"
+"<Warning>Не удалось убрать {count} — {noun_lower} из игрового мира. Они удалены только из базы данных.</>"
+
+#: src/amc/commands/admin.py:316
+#, python-brace-format
+msgid ""
+"<Title>No {noun}s Found</>\n"
+"\n"
+"No {noun_lower}s within {radius_m}m of your location."
+msgstr ""
+"<Title>Ничего не найдено: {noun}</>\n"
+"\n"
+"В радиусе {radius_m} м от вас нет: {noun_lower}."
+
+#: src/amc/commands/admin.py:323
+msgid "Remove nearby garages (within 10m)"
+msgstr ""
+"Удалить гаражи рядом (в радиусе 10 м)"
+
+#: src/amc/commands/admin.py:336
+msgid "Garage"
+msgstr ""
+"гараж"
+
+#: src/amc/commands/admin.py:345
+msgid "Spawn a fuel pump at your location"
+msgstr ""
+"Заспавнить топливную колонку на вашей позиции"
+
+#: src/amc/commands/admin.py:374
+#, python-brace-format
+msgid ""
+"<Title>Fuel Pump Spawned</>\n"
+"\n"
+"'{}' spawned at your location."
+msgstr ""
+"<Title>Топливная колонка создана</>\n"
+"\n"
+"'{}' создана на вашей позиции."
+
+#: src/amc/commands/admin.py:382
+msgid "Remove nearby fuel pumps (within 10m)"
+msgstr ""
+"Удалить топливные колонки рядом (в радиусе 10 м)"
+
+#: src/amc/commands/admin.py:396
+msgid "Fuel Pump"
+msgstr ""
+"топливная колонка"
+
+#: src/amc/commands/admin.py:401
+msgid "Spawn a vehicle"
+msgstr ""
+"Заспавнить машину"
+
+#: src/amc/commands/admin.py:409
+msgid ""
+"<Title>Spawn Vehicle</>\n"
+"\n"
+msgstr ""
+"<Title>Спавн машины</>\n"
+"\n"
+""
+
+#: src/amc/commands/admin.py:431
+msgid "Force exit vehicle (Admin)"
+msgstr ""
+"Высадить игрока из машины (админ)"
+
+#: src/amc/commands/admin.py:467 src/amc/commands/admin.py:602 src/amc/commands/admin.py:1453 src/amc/commands/police.py:212 src/amc/commands/police.py:295 src/amc/commands/teleport.py:290
+msgid ""
+"<Title>Player not found</>\n"
+"\n"
+"Please make sure you typed the name correctly."
+msgstr ""
+"<Title>Игрок не найден</>\n"
+"\n"
+"Проверьте, правильно ли написано имя."
+
+#: src/amc/commands/admin.py:477
+msgid "You cannot teleport yourself with this command. Use /tp instead."
+msgstr ""
+"Этой командой нельзя телепортировать себя. Используйте /tp."
+
+#: src/amc/commands/admin.py:495 src/amc/commands/teleport.py:519
+#, python-brace-format
+msgid ""
+"Teleport point not found\n"
+"Choose from one of the following locations:\n"
+"\n"
+"{locations}"
+msgstr ""
+"Точка телепорта не найдена\n"
+"Выберите одну из локаций:\n"
+"\n"
+"{locations}"
+
+#: src/amc/commands/admin.py:526
+#, python-brace-format
+msgid ""
+"<Title>Teleported</>\n"
+"\n"
+"You have been teleported to {location} by {admin}."
+msgstr ""
+"<Title>Телепорт</>\n"
+"\n"
+"{admin} телепортировал вас в {location}."
+
+#: src/amc/commands/admin.py:551
+msgid ""
+"<Title>Arrested</>\n"
+"<Warning>You have been jailed by an admin.</>\n"
+"You will be released in 60 seconds."
+msgstr ""
+"<Title>Арест</>\n"
+"<Warning>Админ отправил вас в тюрьму.</>\n"
+"Вы выйдете через 60 секунд."
+
+#: src/amc/commands/admin.py:558
+#, python-brace-format
+msgid "Teleported {player} to {location}"
+msgstr ""
+"{player} телепортирован в {location}"
+
+#: src/amc/commands/admin.py:566
+msgid "Deprecated: use /tp <player> <location> (Admin)"
+msgstr ""
+"Устарело: используйте /tp <player> <location> (админ)"
+
+#: src/amc/commands/admin.py:570
+msgid ""
+"<Title>Command Deprecated</>\n"
+"Use /tp <player_name> <location> instead."
+msgstr ""
+"<Title>Команда устарела</>\n"
+"Используйте /tp <player_name> <location>."
+
+#: src/amc/commands/admin.py:585
+msgid "Bill a player (Admin)"
+msgstr ""
+"Выставить счёт игроку (админ)"
+
+#: src/amc/commands/admin.py:622 src/amc/commands/admin.py:1471 src/amc/commands/police.py:257 src/amc/commands/police.py:318
+msgid "Character not found in database."
+msgstr ""
+"Персонаж не найден в базе данных."
+
+#: src/amc/commands/admin.py:627
+#, python-brace-format
+msgid "Cannot bill {name}: no driver level."
+msgstr ""
+"Нельзя выставить счёт {name}: нет уровня водителя."
+
+#: src/amc/commands/admin.py:659
+#, python-brace-format
+msgid "Billed {name} for {amount:,} coins."
+msgstr ""
+"Выставлен счёт {name} на {amount:,} монет."
+
+#: src/amc/commands/admin.py:664
+#, python-brace-format
+msgid "{name} has been billed {amount:,} for public service."
+msgstr ""
+"{name}: выставлен счёт на {amount:,} за общественные услуги."
+
+#: src/amc/commands/admin.py:672
+msgid "Check cargo in a player's current vehicle (Admin)"
+msgstr ""
+"Проверить груз в текущей машине игрока (админ)"
+
+#: src/amc/commands/admin.py:684 src/amc/commands/admin.py:779 src/amc/commands/admin.py:869
+msgid "Could not fetch player list."
+msgstr ""
+"Не удалось получить список игроков."
+
+#: src/amc/commands/admin.py:697 src/amc/commands/admin.py:791 src/amc/commands/admin.py:881 src/amc/commands/admin.py:1274 src/amc/commands/admin.py:1323
+#, python-brace-format
+msgid "Player '{name}' not found."
+msgstr ""
+"Игрок '{name}' не найден."
+
+#: src/amc/commands/admin.py:707
+msgid "Could not resolve character GUID."
+msgstr ""
+"Не удалось определить GUID персонажа."
+
+#: src/amc/commands/admin.py:714
+#, python-brace-format
+msgid ""
+"<Title>No Vehicle</>\n"
+"\n"
+"{name} is not in a vehicle."
+msgstr ""
+"<Title>Нет машины</>\n"
+"\n"
+"{name} не находится в машине."
+
+#: src/amc/commands/admin.py:721
+#, python-brace-format
+msgid "<Title>Vehicle Cargo — {name}</>"
+msgstr ""
+"<Title>Груз машины — {name}</>"
+
+#: src/amc/commands/admin.py:745
+#, python-brace-format
+msgid "Delivery #{id}"
+msgstr ""
+"Доставка #{id}"
+
+#: src/amc/commands/admin.py:749
+#, python-brace-format
+msgid "dmg:{d:.0f}%"
+msgstr ""
+"повр:{d:.0f}%"
+
+#: src/amc/commands/admin.py:751
+msgid "(empty container)"
+msgstr ""
+"(пустой контейнер)"
+
+#: src/amc/commands/admin.py:759
+msgid "empty"
+msgstr ""
+"пусто"
+
+#: src/amc/commands/admin.py:762
+msgid ""
+"\n"
+"No cargo loaded."
+msgstr ""
+"\n"
+"Груз не загружен."
+
+#: src/amc/commands/admin.py:769
+msgid "Mute a player (Admin)"
+msgstr ""
+"Заглушить игрока (админ)"
+
+#: src/amc/commands/admin.py:798 src/amc/commands/admin.py:888
+msgid "Could not resolve player ID."
+msgstr ""
+"Не удалось определить ID игрока."
+
+#: src/amc/commands/admin.py:806
+msgid "Invalid duration. Use a number of seconds or omit for permanent."
+msgstr ""
+"Неверная длительность. Укажите число секунд или пропустите для бессрочного мьюта."
+
+#: src/amc/commands/admin.py:812
+#, python-brace-format
+msgid "Failed to mute player: {error}"
+msgstr ""
+"Не удалось заглушить игрока: {error}"
+
+#: src/amc/commands/admin.py:846
+msgid "permanently"
+msgstr ""
+"бессрочно"
+
+#: src/amc/commands/admin.py:848
+#, python-brace-format
+msgid "for {seconds}s"
+msgstr ""
+"на {seconds} с"
+
+#: src/amc/commands/admin.py:851
+#, python-brace-format
+msgid ""
+"<Title>Player Muted</>\n"
+"\n"
+"{name} has been muted {duration}."
+msgstr ""
+"<Title>Игрок заглушён</>\n"
+"\n"
+"{name} заглушён {duration}."
+
+#: src/amc/commands/admin.py:859
+msgid "Unmute a player (Admin)"
+msgstr ""
+"Снять мьют с игрока (админ)"
+
+#: src/amc/commands/admin.py:894
+#, python-brace-format
+msgid "Failed to unmute player: {error}"
+msgstr ""
+"Не удалось снять мьют: {error}"
+
+#: src/amc/commands/admin.py:928
+#, python-brace-format
+msgid ""
+"<Title>Player Unmuted</>\n"
+"\n"
+"{name} has been unmuted."
+msgstr ""
+"<Title>Мьют снят</>\n"
+"\n"
+"С {name} снят мьют."
+
+#: src/amc/commands/admin.py:934
+msgid "Spawn an asset at your location (Admin)"
+msgstr ""
+"Заспавнить объект на вашей позиции (админ)"
+
+#: src/amc/commands/admin.py:970
+#, python-brace-format
+msgid "Spawned asset: {path} (#{id})"
+msgstr ""
+"Объект создан: {path} (#{id})"
+
+#: src/amc/commands/admin.py:979
+msgid "Spawn a garage/world object by alias at your location (Admin)"
+msgstr ""
+"Заспавнить гараж/объект мира по псевдониму на вашей позиции (админ)"
+
+#: src/amc/commands/admin.py:1006
+#, python-brace-format
+msgid ""
+"<Title>Unknown Alias</>\n"
+"\n"
+"No spawnable object named {alias}.\n"
+"Use /spawn_object to list available aliases."
+msgstr ""
+"<Title>Неизвестный псевдоним</>\n"
+"\n"
+"Нет объекта с именем {alias}.\n"
+"Используйте /spawn_object, чтобы увидеть список псевдонимов."
+
+#: src/amc/commands/admin.py:1046
+#, python-brace-format
+msgid ""
+"<Title>Object Spawned</>\n"
+"\n"
+"{desc} (<Bold>{alias}</>) spawned (#{id})."
+msgstr ""
+"<Title>Объект создан</>\n"
+"\n"
+"{desc} (<Bold>{alias}</>) создан (#{id})."
+
+#: src/amc/commands/admin.py:1054
+msgid "Toggle admin status (test server only)"
+msgstr ""
+"Переключить статус админа (только тестовый сервер)"
+
+#: src/amc/commands/admin.py:1069
+msgid ""
+"<Title>Admin Removed</>\n"
+"\n"
+"You are no longer an admin."
+msgstr ""
+"<Title>Права админа сняты</>\n"
+"\n"
+"Вы больше не админ."
+
+#: src/amc/commands/admin.py:1074
+msgid ""
+"<Title>Admin Granted</>\n"
+"\n"
+"You are now an admin."
+msgstr ""
+"<Title>Права админа выданы</>\n"
+"\n"
+"Теперь вы админ."
+
+#: src/amc/commands/admin.py:1080
+msgid "Save your current vehicle with a name (Admin)"
+msgstr ""
+"Сохранить текущую машину под именем (админ)"
+
+#: src/amc/commands/admin.py:1089
+msgid ""
+"<Title>Usage</>\n"
+"\n"
+"/save_vehicle [name]"
+msgstr ""
+"<Title>Использование</>\n"
+"\n"
+"/save_vehicle [name]"
+
+#: src/amc/commands/admin.py:1096
+msgid ""
+"<Title>No Vehicle</>\n"
+"\n"
+"No vehicle found to save."
+msgstr ""
+"<Title>Нет машины</>\n"
+"\n"
+"Нет машины для сохранения."
+
+#: src/amc/commands/admin.py:1103
+#, python-brace-format
+msgid ""
+"<Title>Vehicle Saved</>\n"
+"\n"
+"{vehicle_name} saved as <Bold>{alias}</> (#{id})"
+msgstr ""
+"<Title>Машина сохранена</>\n"
+"\n"
+"{vehicle_name} сохранена как <Bold>{alias}</> (#{id})"
+
+#: src/amc/commands/admin.py:1113
+msgid "Spawn a saved vehicle by name (Admin)"
+msgstr ""
+"Заспавнить сохранённую машину по имени (админ)"
+
+#: src/amc/commands/admin.py:1122
+msgid ""
+"<Title>Usage</>\n"
+"\n"
+"/spawn_vehicle [name]"
+msgstr ""
+"<Title>Использование</>\n"
+"\n"
+"/spawn_vehicle [name]"
+
+#: src/amc/commands/admin.py:1130
+msgid ""
+"<Title>Not Found</>\n"
+"\n"
+"No saved vehicle with that name."
+msgstr ""
+"<Title>Не найдено</>\n"
+"\n"
+"Сохранённая машина с таким именем не найдена."
+
+#: src/amc/commands/admin.py:1144
+#, python-brace-format
+msgid ""
+"<Title>Vehicle Spawned</>\n"
+"\n"
+"{vehicle_name} (<Bold>{alias}</>)"
+msgstr ""
+"<Title>Машина создана</>\n"
+"\n"
+"{vehicle_name} (<Bold>{alias}</>)"
+
+#: src/amc/commands/admin.py:1251
+msgid "Force rename a player (locked vs /rename & character switch) (Admin)"
+msgstr ""
+"Принудительно переименовать игрока (блокирует /rename и смену персонажа) (админ)"
+
+#: src/amc/commands/admin.py:1264
+msgid ""
+"<Title>Invalid Name</>\n"
+"\n"
+"Names must be at most 20 characters and cannot contain '('."
+msgstr ""
+"<Title>Неверное имя</>\n"
+"\n"
+"Имя не должно быть длиннее 20 символов и не может содержать '('."
+
+#: src/amc/commands/admin.py:1298
+#, python-brace-format
+msgid ""
+"<Title>Forced Rename</>\n"
+"\n"
+"{old} is now forced to the name <Bold>{new}</>. They cannot change it via /"
+"rename or by switching characters."
+msgstr ""
+"<Title>Принудительное переименование</>\n"
+"\n"
+"{old} теперь носит имя <Bold>{new}</>. Сменить его через /rename или смену персонажа нельзя."
+
+#: src/amc/commands/admin.py:1302
+#, python-brace-format
+msgid "{admin} force-renamed {player} to {name}."
+msgstr ""
+"{admin} принудительно переименовал {player} в {name}."
+
+#: src/amc/commands/admin.py:1310
+msgid "Remove an admin-imposed name lock (Admin)"
+msgstr ""
+"Снять наложенную админом блокировку имени (админ)"
+
+#: src/amc/commands/admin.py:1329
+#, python-brace-format
+msgid "{name} does not have a forced name."
+msgstr ""
+"У {name} нет принудительного имени."
+
+#: src/amc/commands/admin.py:1351
+#, python-brace-format
+msgid ""
+"<Title>Name Lock Removed</>\n"
+"\n"
+"{name} can now choose their own name again."
+msgstr ""
+"<Title>Блокировка имени снята</>\n"
+"\n"
+"{name} снова может выбрать себе имя."
+
+#: src/amc/commands/admin.py:1356
+#, python-brace-format
+msgid "{admin} removed the forced name on {player}."
+msgstr ""
+"{admin} снял принудительное имя с {player}."
+
+#: src/amc/commands/admin.py:1365
+msgid "Re-arm a character's exclusive-progression flag (Admin)"
+msgstr ""
+"Перезарядить флаг эксклюзивной прогрессии персонажа (админ)"
+
+#: src/amc/commands/admin.py:1387
+#, python-brace-format
+msgid ""
+"<Title>Not Found</>\n"
+"\n"
+"No unambiguous character named {name} — exact names only when several "
+"players share it."
+msgstr ""
+"<Title>Не найдено</>\n"
+"\n"
+"Нет однозначного персонажа с именем {name} — при совпадении имён нужно точное имя."
+
+#: src/amc/commands/admin.py:1397
+#, python-brace-format
+msgid ""
+"<Title>Already Armed</>\n"
+"\n"
+"{name}'s exclusive-progression flag is already True — nothing to do."
+msgstr ""
+"<Title>Уже включён</>\n"
+"\n"
+"Флаг эксклюзивной прогрессии {name} уже True — делать нечего."
+
+#: src/amc/commands/admin.py:1423
+#, python-brace-format
+msgid ""
+"<Title>Progression Re-armed</>\n"
+"\n"
+"{name}'s exclusive-progression flag is True again (was {previous})."
+msgstr ""
+"<Title>Прогрессия перезаряжена</>\n"
+"\n"
+"Флаг эксклюзивной прогрессии {name} снова True (было {previous})."
+
+#: src/amc/commands/admin.py:1432
+msgid "Toggle the invisible server-side no-teleport lock on a player (Admin)"
+msgstr ""
+"Переключить невидимую серверную блокировку телепорта игрока (админ)"
+
+#: src/amc/commands/admin.py:1463
+msgid "Cannot resolve the target's character GUID."
+msgstr ""
+"Не удалось определить GUID персонажа цели."
+
+#: src/amc/commands/admin.py:1482
+msgid "locked"
+msgstr ""
+"заблокирован"
+
+#: src/amc/commands/admin.py:1482
+msgid "unlocked"
+msgstr ""
+"разблокирован"
+
+#: src/amc/commands/admin.py:1484
+#, python-brace-format
+msgid ""
+"<Title>No-Teleport {state}</>\n"
+"\n"
+"{name} is now teleport-{state}."
+msgstr ""
+"<Title>Телепорт {state}</>\n"
+"\n"
+"{name}: телепорт теперь {state}."
+
+#: src/amc/commands/decals.py:9
+msgid "List your saved decals"
+msgstr ""
+"Список ваших наклеек"
+
+#: src/amc/commands/decals.py:21
+#, python-brace-format
+msgid ""
+"<Title>Your Decals</>\n"
+"-<Highlight>/apply_decal [name_or_hash]</> to apply a decal\n"
+"-<Highlight>/save_decal [name_or_hash]</> while in a vehicle to save its "
+"decal\n"
+"\n"
+"<Bold>Your decals:</>\n"
+"{decals}"
+msgstr ""
+"<Title>Ваши наклейки</>\n"
+"-<Highlight>/apply_decal [name_or_hash]</> — применить наклейку\n"
+"-<Highlight>/save_decal [name_or_hash]</> в машине — сохранить её наклейку\n"
+"\n"
+"<Bold>Ваши наклейки:</>\n"
+"{decals}"
+
+#: src/amc/commands/decals.py:33
+msgid "Save your current vehicle decal"
+msgstr ""
+"Сохранить наклейку текущей машины"
+
+#: src/amc/commands/decals.py:56
+#, python-brace-format
+msgid ""
+"<Title>Decal Saved!</>\n"
+"{name} has been saved.\n"
+"ID: <Event>{decal_id}</>\n"
+"Apply with: <Highlight>/apply_decal {name}</>\n"
+"See all: <Highlight>/decals</>"
+msgstr ""
+"<Title>Наклейка сохранена!</>\n"
+"{name} сохранена.\n"
+"ID: <Event>{decal_id}</>\n"
+"Применить: <Highlight>/apply_decal {name}</>\n"
+"Все наклейки: <Highlight>/decals</>"
+
+#: src/amc/commands/decals.py:66
+msgid "Apply a saved decal"
+msgstr ""
+"Применить сохранённую наклейку"
+
+#: src/amc/commands/decals.py:80
+#, python-brace-format
+msgid ""
+"<Title>Decal not found</>\n"
+"\n"
+"{decals}"
+msgstr ""
+"<Title>Наклейка не найдена</>\n"
+"\n"
+"{decals}"
+
+#: src/amc/commands/events.py:34
+msgid "Start event with staggered delay"
+msgstr ""
+"Запустить событие с задержкой между участниками"
+
+#: src/amc/commands/events.py:56 src/amc/commands/events.py:93
+msgid "You are not in an active event. Join it from the Events tab first."
+msgstr ""
+"Вы не в активном событии. Сначала присоединитесь к нему на вкладке Events."
+
+#: src/amc/commands/events.py:71
+msgid ""
+"Automatically grid players for event (optionally by the id of a previous "
+"event, or 'last')"
+msgstr ""
+"Автоматически расставить игроков на решётку (можно по id прошлого события или 'last')"
+
+#: src/amc/commands/events.py:114
+#, python-brace-format
+msgid ""
+"[GRID] {placed} of {ranked} classified finishers from #{event_id} are in "
+"this event."
+msgstr ""
+"[GRID] На решётку поставлено {placed} из {ranked} финишировавших из события #{event_id}."
+
+#: src/amc/commands/events.py:137
+#, python-brace-format
+msgid "Event id must be a number (e.g. /auto_grid 225), not {value}"
+msgstr ""
+"ID события должно быть числом (например, /auto_grid 225), а не {value}"
+
+#: src/amc/commands/events.py:145
+#, python-brace-format
+msgid "No event #{id}"
+msgstr ""
+"Нет события #{id}"
+
+#: src/amc/commands/events.py:149
+#, python-brace-format
+msgid "Event #{id} is not finished yet"
+msgstr ""
+"Событие #{id} ещё не завершено"
+
+#: src/amc/commands/events.py:162
+#, python-brace-format
+msgid ""
+"Event #{id} has no classified finishers (every entry was disqualified or did "
+"not finish)"
+msgstr ""
+"У события #{id} нет финишировавших в зачёте (все дисквалифицированы или не финишировали)"
+
+#: src/amc/commands/events.py:190
+msgid "See the results of active events"
+msgstr ""
+"Показать результаты активных событий"
+
+#: src/amc/commands/events.py:200
+msgid "No active events"
+msgstr ""
+"Нет активных событий"
+
+#: src/amc/commands/events.py:212
+msgid "Creates an event properly"
+msgstr ""
+"Корректно создать событие"
+
+#: src/amc/commands/events.py:237 src/amc/commands/events.py:295
+msgid "No active events right now."
+msgstr ""
+"Сейчас нет активных событий."
+
+#: src/amc/commands/events.py:244
+msgid "There does not seem to be an active event."
+msgstr ""
+"Похоже, активного события нет."
+
+#: src/amc/commands/events.py:250
+#, python-brace-format
+msgid "Event is up: {name}. Open the Events tab and join it to race."
+msgstr ""
+"Событие создано: {name}. Откройте вкладку Events и присоединитесь, чтобы участвовать в гонке."
+
+#: src/amc/commands/events.py:254
+#, python-brace-format
+msgid "Failed to setup event: {error}"
+msgstr ""
+"Не удалось создать событие: {error}"
+
+#: src/amc/commands/events.py:264
+msgid "List current and upcoming scheduled events"
+msgstr ""
+"Список текущих и предстоящих запланированных событий"
+
+#: src/amc/commands/events.py:282
+#, python-brace-format
+msgid ""
+"<Title>{name}</>\n"
+"Use <Highlight>/setup_event</> to start it\n"
+"<Secondary>{start} - {end}</>\n"
+"{description}"
+msgstr ""
+"<Title>{name}</>\n"
+"Запустить: <Highlight>/setup_event</>\n"
+"<Secondary>{start} - {end}</>\n"
+"{description}"
+
+#: src/amc/commands/events.py:298
+#, python-brace-format
+msgid ""
+"[EVENTS]\n"
+"\n"
+"{events}"
+msgstr ""
+"[EVENTS]\n"
+"\n"
+"{events}"
+
+#: src/amc/commands/events.py:303
+msgid "Initiate a 5 second countdown"
+msgstr ""
+"Запустить обратный отсчёт на 5 секунд"
+
+#: src/amc/commands/events.py:393
+#, python-brace-format
+msgid "Repaired {repaired} of {damaged} damaged parts."
+msgstr ""
+"Отремонтировано {repaired} из {damaged} повреждённых деталей."
+
+#: src/amc/commands/events.py:397
+#, python-brace-format
+msgid " ({failed} part writes failed)"
+msgstr ""
+" (не удалось записать {failed} деталей)"
+
+#: src/amc/commands/events.py:400
+msgid "No repair: you are not in a usable vehicle."
+msgstr ""
+"Без ремонта: вы не в исправной машине."
+
+#: src/amc/commands/events.py:402
+msgid "No repair: the repair service is not available on this server."
+msgstr ""
+"Без ремонта: служба ремонта на этом сервере недоступна."
+
+#: src/amc/commands/events.py:403
+#, python-brace-format
+msgid "No repair: request failed (status {status})."
+msgstr ""
+"Без ремонта: запрос не выполнен (статус {status})."
+
+#: src/amc/commands/events.py:420 src/amc/commands/events.py:449
+msgid "Repair cancelled — position unknown."
+msgstr ""
+"Ремонт отменён — позиция неизвестна."
+
+#: src/amc/commands/events.py:428
+#, python-brace-format
+msgid "Repair in {remaining}..."
+msgstr ""
+"Ремонт через {remaining}..."
+
+#: src/amc/commands/events.py:441
+msgid "Repair cancelled — you left the event."
+msgstr ""
+"Ремонт отменён — вы покинули событие."
+
+#: src/amc/commands/events.py:456
+msgid "Repair cancelled — you moved."
+msgstr ""
+"Ремонт отменён — вы сдвинулись."
+
+#: src/amc/commands/events.py:468
+msgid "Repair failed — try again."
+msgstr ""
+"Ремонт не удался — попробуйте ещё раз."
+
+#: src/amc/commands/events.py:479
+msgid ""
+"Repair your vehicle during an active event (5 second countdown, cancelled if "
+"you move)"
+msgstr ""
+"Отремонтировать машину во время активного события (отсчёт 5 секунд, отменяется при движении)"
+
+#: src/amc/commands/events.py:489
+msgid "Repair: the service is unavailable right now."
+msgstr ""
+"Ремонт: служба сейчас недоступна."
+
+#: src/amc/commands/events.py:493
+msgid "Repair: you must be in an active event to repair."
+msgstr ""
+"Ремонт: вы должны быть в активном событии."
+
+#: src/amc/commands/events.py:498
+msgid "Repair: a countdown is already running."
+msgstr ""
+"Ремонт: отсчёт уже идёт."
+
+#: src/amc/commands/events.py:507
+msgid ""
+"Toggle the event you are in between legal and illegal (illegal races get "
+"start-line DQ, the 60s announcement and the star Wanted)"
+msgstr ""
+"Переключить событие между легальной и нелегальной гонкой (нелегальные: дисквалификация на старте, объявление за 60 с и звезда розыска)"
+
+#: src/amc/commands/events.py:536
+msgid ""
+"<Title>No event</>\n"
+"You are not inside an active event."
+msgstr ""
+"<Title>Нет события</>\n"
+"Вы не внутри активного события."
+
+#: src/amc/commands/events.py:543
+msgid ""
+"<Title>Not your event</>\n"
+"Only the event owner can change its legality."
+msgstr ""
+"<Title>Не ваше событие</>\n"
+"Только владелец события может менять его легальность."
+
+#: src/amc/commands/events.py:550
+msgid "ILLEGAL"
+msgstr ""
+"НЕЛЕГАЛЬНАЯ"
+
+#: src/amc/commands/events.py:550
+msgid "LEGAL"
+msgstr ""
+"ЛЕГАЛЬНАЯ"
+
+#: src/amc/commands/events.py:552
+#, python-brace-format
+msgid ""
+"<Title>Race legality updated</>\n"
+"{name} is now <Highlight>{label}</>."
+msgstr ""
+"<Title>Легальность гонки обновлена</>\n"
+"{name} теперь <Highlight>{label}</>."
+
+#: src/amc/commands/faction.py:268
+#, python-brace-format
+msgid ""
+"Confiscated ${total:,} in illegal earnings from {name}. Your share: $"
+"{share:,}."
+msgstr ""
+"Конфисковано ${total:,} нелегального дохода у {name}. Ваша доля: ${share:,}."
+
+#: src/amc/commands/faction.py:280
+#, python-brace-format
+msgid "Police confiscated ${amount:,} in illegal earnings from your account."
+msgstr ""
+"Полиция конфисковала ${amount:,} нелегального дохода с вашего счёта."
+
+#: src/amc/commands/faction.py:376
+#, python-brace-format
+msgid "{names} arrested by {officer}! ${amount:,} confiscated."
+msgstr ""
+"{names} арестован(ы) офицером {officer}! Конфисковано ${amount:,}."
+
+#: src/amc/commands/faction.py:386
+#, python-brace-format
+msgid "{names} arrested by {officer}!"
+msgstr ""
+"{names} арестован(ы) офицером {officer}!"
+
+#: src/amc/commands/faction.py:397
+msgid "Arrest nearby suspects (Cops only) — DEPRECATED"
+msgstr ""
+"Арестовать подозреваемых рядом (только полиция) — УСТАРЕЛО"
+
+#: src/amc/commands/faction.py:404
+msgid ""
+"<Title>Command Deprecated</>\n"
+"\n"
+"/arrest is no longer available. Suspects are now arrested automatically when "
+"they log out near police, enter restricted zones, or use modded vehicles."
+msgstr ""
+"<Title>Команда устарела</>\n"
+"\n"
+"/arrest больше недоступна. Подозреваемые теперь арестовываются автоматически при выходе рядом с полицией, входе в закрытые зоны или использовании модифицированных машин."
+
+#: src/amc/commands/finance.py:37
+#, python-brace-format
+msgid ""
+"<Warning>Invalid amount:</> {amount}\n"
+"Please enter a positive number, e.g. /donate 1,000"
+msgstr ""
+"<Warning>Неверная сумма:</> {amount}\n"
+"Введите положительное число, например /donate 1,000"
+
+#: src/amc/commands/finance.py:43
+msgid "Amount must be greater than 0."
+msgstr ""
+"Сумма должна быть больше 0."
+
+#: src/amc/commands/finance.py:50
+msgid "Access your bank account"
+msgstr ""
+"Доступ к банковскому счёту"
+
+#: src/amc/commands/finance.py:88
+msgid ""
+"<Warning>Your loan is behind on its payment plan. Make deliveries to catch "
+"up.</>"
+msgstr ""
+"<Warning>Ваш кредит отстаёт от графика платежей. Выполняйте доставки, чтобы наверстать.</>"
+
+#: src/amc/commands/finance.py:92
+msgid "<EffectGood>You are meeting your payment plan requirements.</>"
+msgstr ""
+"<EffectGood>Вы выполняете требования графика платежей.</>"
+
+#: src/amc/commands/finance.py:95
+#, python-brace-format
+msgid ""
+"\n"
+"<Bold>Payment Plan</>\n"
+"<Secondary>Period: {period_days} days | Required Repayment: {rate_pct}% of "
+"balance</>\n"
+"<Secondary>Repaid This Period:</> <Money>{repaid:,}</> / <Money>{required:,}"
+"</> <Secondary>required</>\n"
+"{status_line}"
+msgstr ""
+"\n"
+"<Bold>График платежей</>\n"
+"<Secondary>Период: {period_days} дней | Требуемый платёж: {rate_pct}% от баланса</> \n"
+"<Secondary>Выплачено за период:</> <Money>{repaid:,}</> / <Money>{required:,}</> <Secondary>требуется</>\n"
+"{status_line}"
+
+#: src/amc/commands/finance.py:108
+#, python-brace-format
+msgid ""
+"<Title>Your Bank ASEAN Account</>\n"
+"\n"
+"<Bold>Balance:</> <Money>{balance:,}</>\n"
+"<Small>Daily (IRL) Interest Rate: 2.2% (offline), 4.4% (online). Interest "
+"reduces for balances above $10M.</>\n"
+"<Bold>Loans:</> <Money>{loan_balance:,}</>\n"
+"<Bold>Max Available Loan:</> <Money>{max_loan:,}</>\n"
+"<Small>{max_loan_reason}</>\n"
+"<Bold>Credit Score:</> {credit_score} ({credit_label})\n"
+"<Small>Your credit score affects loan fees. Timely repayments improve it.</"
+">\n"
+"<Bold>Earnings Saving Rate:</> <Money>{saving_rate_pct:.0f}%</>\n"
+"<Small>Use /set_saving_rate [percentage] to automatically set aside your "
+"earnings into your account.</>{npl_section}\n"
+"\n"
+"Commands:\n"
+"<Highlight>/set_saving_rate [percentage]</> - Automatically set aside your "
+"earnings into your account\n"
+"<Highlight>/withdraw [amount]</> - Withdraw from your bank account\n"
+"<Highlight>/loan [amount]</> - Take out a loan\n"
+"\n"
+"How to Put Money in the Bank\n"
+"<Secondary>Use the /set_saving_rate command to set how much you want to "
+"save. It's 0 by default.</>\n"
+"<Secondary>You can only fill your bank account by saving your earnings on "
+"this server, not through direct deposits.</>\n"
+"\n"
+"How ASEAN Loans Works\n"
+"<Secondary>Our loans have a flat one-off 10% fee, and you only have to repay "
+"them when you make a profit.</>\n"
+"<Secondary>The repayment will range from 50% to 100% of your income, "
+"depending on the amount of loan you took.</>\n"
+"\n"
+"<Bold>Latest Transactions</>\n"
+"{transactions_str}\n"
+msgstr ""
+"<Title>Ваш счёт Bank ASEAN</>\n"
+"\n"
+"<Bold>Баланс:</> <Money>{balance:,}</>\n"
+"<Small>Ежедневная (реальная) ставка: 2.2% (офлайн), 4.4% (онлайн). Для балансов выше $10M ставка снижается.</>\n"
+"<Bold>Кредиты:</> <Money>{loan_balance:,}</>\n"
+"<Bold>Максимальный доступный кредит:</> <Money>{max_loan:,}</>\n"
+"<Small>{max_loan_reason}</>\n"
+"<Bold>Кредитный рейтинг:</> {credit_score} ({credit_label})\n"
+"<Small>Кредитный рейтинг влияет на комиссию за кредит. Своевременные выплаты его повышают.</>\n"
+"<Bold>Норма сбережений с заработка:</> <Money>{saving_rate_pct:.0f}%</>\n"
+"<Small>Используйте /set_saving_rate [percentage], чтобы автоматически откладывать часть заработка на счёт.</>{npl_section}\n"
+"\n"
+"Команды:\n"
+"<Highlight>/set_saving_rate [percentage]</> - Автоматически откладывать заработок на счёт\n"
+"<Highlight>/withdraw [amount]</> - Снять деньги со счёта\n"
+"<Highlight>/loan [amount]</> - Взять кредит\n"
+"\n"
+"Как положить деньги в банк\n"
+"<Secondary>Командой /set_saving_rate задайте, сколько хотите откладывать. По умолчанию 0.</>\n"
+"<Secondary>Пополнить счёт можно только откладывая заработок на этом сервере, а не прямыми переводами.</>\n"
+"\n"
+"Как работают кредиты ASEAN\n"
+"<Secondary>Комиссия за кредит — разовая и фиксированная: 10%. Погашать его нужно только когда вы получаете прибыль.</>\n"
+"<Secondary>Выплаты составят от 50% до 100% дохода в зависимости от суммы кредита.</>\n"
+"\n"
+"<Bold>Последние операции</>\n"
+"{transactions_str}\n"
+""
+
+#: src/amc/commands/finance.py:140
+msgid "Max available loan depends on your driver+trucking level"
+msgstr ""
+"Максимальный кредит зависит от уровня водителя и грузоперевозок"
+
+#: src/amc/commands/finance.py:152
+msgid "Donate money to the treasury"
+msgstr ""
+"Пожертвовать деньги в казну"
+
+#: src/amc/commands/finance.py:166
+#, python-brace-format
+msgid ""
+"<Title>Donate to the Treasury</>\n"
+"Thank you for wanting to donate <Highlight>{amount:,}</>!\n"
+"To confirm, type: <Highlight>/donate {amount} {code_expected}</>\n"
+"<Secondary>This code is to make sure you don't donate by accident.</>"
+msgstr ""
+"<Title>Пожертвование в казну</>\n"
+"Вы хотите пожертвовать <Highlight>{amount:,}</>!\n"
+"Для подтверждения введите: <Highlight>/donate {amount} {code_expected}</>\n"
+"<Secondary>Код нужен, чтобы вы не пожертвовали случайно.</>"
+
+#: src/amc/commands/finance.py:188
+#, python-brace-format
+msgid "Donated {amount_int:,}!"
+msgstr ""
+"Пожертвовано {amount_int:,}!"
+
+#: src/amc/commands/finance.py:191
+#, python-brace-format
+msgid ""
+"Thank you {name} for donating {amount:,} to the treasury! (Total donations: "
+"{total:,})"
+msgstr ""
+"Спасибо, {name}, за пожертвование {amount:,} в казну! (Всего пожертвовано: {total:,})"
+
+#: src/amc/commands/finance.py:203
+msgid "Withdraw money from your account"
+msgstr ""
+"Снять деньги со счёта"
+
+#: src/amc/commands/finance.py:216
+#, python-brace-format
+msgid "Confirm large withdrawal: /withdraw {amount} {code_gen}"
+msgstr ""
+"Подтвердите крупное снятие: /withdraw {amount} {code_gen}"
+
+#: src/amc/commands/finance.py:232
+msgid "Take out a loan"
+msgstr ""
+"Взять кредит"
+
+#: src/amc/commands/finance.py:236
+msgid "You must have done at least one delivery"
+msgstr ""
+"Сначала нужно выполнить хотя бы одну доставку"
+
+#: src/amc/commands/finance.py:247
+#, python-brace-format
+msgid "You cannot take a loan of {amount}: you have reached your maximum loan."
+msgstr ""
+"Нельзя взять кредит на {amount}: вы достигли максимальной суммы."
+
+#: src/amc/commands/finance.py:271
+#, python-brace-format
+msgid ""
+"<Title>Loan</>\n"
+"Fee: {fee:,}{fee_adj}\n"
+"Credit Score: {credit_label}\n"
+"Confirm: /loan {amount} {code_expected}"
+msgstr ""
+"<Title>Кредит</>\n"
+"Комиссия: {fee:,}{fee_adj}\n"
+"Кредитный рейтинг: {credit_label}\n"
+"Подтвердить: /loan {amount} {code_expected}"
+
+#: src/amc/commands/finance.py:289
+msgid "Loan Approved!"
+msgstr ""
+"Кредит одобрен!"
+
+#: src/amc/commands/finance.py:294
+msgid "Set your automatic saving rate"
+msgstr ""
+"Задать норму автоматических сбережений"
+
+#: src/amc/commands/finance.py:306
+#, python-brace-format
+msgid ""
+"<Title>Savings rate saved</>\n"
+"\n"
+"{rate:.0f}% of your earnings will automatically go into your bank account"
+msgstr ""
+"<Title>Норма сбережений сохранена</>\n"
+"\n"
+"{rate:.0f}% заработка будет автоматически поступать на банковский счёт"
+
+#: src/amc/commands/finance.py:316
+#, python-brace-format
+msgid ""
+"<Title>Set savings rate failed</>\n"
+"\n"
+"{error}"
+msgstr ""
+"<Title>Не удалось задать норму сбережений</>\n"
+"\n"
+"{error}"
+
+#: src/amc/commands/finance.py:325
+msgid "Set your loan repayment rate"
+msgstr ""
+"Задать норму погашения кредита"
+
+#: src/amc/commands/finance.py:337
+#, python-brace-format
+msgid ""
+"<Title>Loan repayment rate saved</>\n"
+"\n"
+"{rate:.0f}% of your earnings will automatically go repaying loans, if any"
+msgstr ""
+"<Title>Норма погашения кредита сохранена</>\n"
+"\n"
+"{rate:.0f}% заработка будет автоматически идти на погашение кредита, если он есть"
+
+#: src/amc/commands/finance.py:347
+#, python-brace-format
+msgid ""
+"<Title>Set loan repayment rate failed</>\n"
+"\n"
+"{error}"
+msgstr ""
+"<Title>Не удалось задать норму погашения</>\n"
+"\n"
+"{error}"
+
+#: src/amc/commands/finance.py:358
+msgid "Toggle Universal Basic Income"
+msgstr ""
+"Переключить безусловный базовый доход (UBI)"
+
+#: src/amc/commands/finance.py:367
+msgid "You will no longer receive UBI and subsidies"
+msgstr ""
+"Вы больше не будете получать UBI и субсидии"
+
+#: src/amc/commands/finance.py:369
+msgid "You will start to receive UBI and subsidies"
+msgstr ""
+"Вы начнёте получать UBI и субсидии"
+
+#: src/amc/commands/finance.py:384
+#, python-brace-format
+msgid ""
+"<Title>Toggle UBI failed</>\n"
+"\n"
+"{error}"
+msgstr ""
+"<Title>Не удалось переключить UBI</>\n"
+"\n"
+"{error}"
+
+#: src/amc/commands/finance.py:393
+msgid "Burn money from your account"
+msgstr ""
+"Сжечь деньги со своего счёта"
+
+#: src/amc/commands/finance.py:408
+#, python-brace-format
+msgid ""
+"<Title>Burn</>\n"
+"\n"
+"To prevent any mishap, please read the following:\n"
+"- This action is non-reversible\n"
+"- Please do not burn more than your wallet balance! You will end up with "
+"negative balance.\n"
+"\n"
+"If you wish to proceed, type the command again followed by the verification "
+"code:\n"
+"<Highlight>/burn {amount} {code_expected}</>"
+msgstr ""
+"<Title>Сжечь</>\n"
+"\n"
+"Во избежание ошибок прочитайте:\n"
+"- Это действие необратимо\n"
+"- Не сжигайте больше, чем у вас на кошельке! Баланс уйдёт в минус.\n"
+"\n"
+"Если хотите продолжить, введите команду снова с кодом подтверждения:\n"
+"<Highlight>/burn {amount} {code_expected}</>"
+
+#: src/amc/commands/finance.py:427
+#, python-brace-format
+msgid ""
+"<Title>Burn</>\n"
+"\n"
+"Sorry, the verification code did not match, please try again:\n"
+"<Highlight>/burn {amount} {code_expected}</>"
+msgstr ""
+"<Title>Сжечь</>\n"
+"\n"
+"Код подтверждения не совпал, попробуйте ещё раз:\n"
+"<Highlight>/burn {amount} {code_expected}</>"
+
+#: src/amc/commands/finance.py:447
+#, python-brace-format
+msgid ""
+"<Title>Burn failed</>\n"
+"\n"
+"{error}"
+msgstr ""
+"<Title>Не удалось сжечь</>\n"
+"\n"
+"{error}"
+
+#: src/amc/commands/finance.py:456
+msgid "Repay loan (Deprecated)"
+msgstr ""
+"Погасить кредит (устарело)"
+
+#: src/amc/commands/finance.py:464
+msgid ""
+"<Title>Command Removed</>\n"
+"\n"
+"You will automatically repay your loan as you earn money on the server"
+msgstr ""
+"<Title>Команда удалена</>\n"
+"\n"
+"Кредит будет погашаться автоматически по мере заработка на сервере"
+
+#: src/amc/commands/finance.py:507
+msgid "Opt in as a Government Employee for 24 hours"
+msgstr ""
+"Стать госслужащим на 24 часа"
+
+#: src/amc/commands/finance.py:531
+#, python-brace-format
+msgid ""
+"<Title>Government Employee Status</>\n"
+"\n"
+"<Bold>Level:</> GOV{level}\n"
+"<Bold>Time Remaining:</> {hours}h {minutes}m\n"
+"<Bold>Total Contributions:</> <Money>{contributions:,}</>\n"
+"{ranking}"
+msgstr ""
+"<Title>Статус госслужащего</>\n"
+"\n"
+"<Bold>Уровень:</> GOV{level}\n"
+"<Bold>Осталось времени:</> {hours} ч {minutes} мин\n"
+"<Bold>Всего взносов:</> <Money>{contributions:,}</>\n"
+"{ranking}"
+
+#: src/amc/commands/finance.py:557
+#, python-brace-format
+msgid ""
+"<Title>Work for Government</>\n"
+"You are about to become a <Highlight>Government Employee</> for 24 hours.\n"
+"\n"
+"<Warning>During this time:</>\n"
+"- ALL your income will go to the treasury\n"
+"- You will receive no subsidies or job bonuses\n"
+"- You will receive <EffectGood>2x UBI</>\n"
+"- Your contributions will count towards your GOV level\n"
+"\n"
+"Your current GOV level: <Highlight>GOV{level}</>\n"
+"To confirm, type: <Highlight>/workforgov {code}</>{ranking}"
+msgstr ""
+"<Title>Работа на государство</>\n"
+"Вы собираетесь стать <Highlight>госслужащим</> на 24 часа.\n"
+"\n"
+"<Warning>В это время:</>\n"
+"- ВСЁ ваш доход будет уходить в казну\n"
+"- Вы не будете получать субсидии и бонусы за работу\n"
+"- Вы будете получать <EffectGood>2x UBI</>\n"
+"- Ваши взносы пойдут в ваш уровень GOV\n"
+"\n"
+"Ваш текущий уровень GOV: <Highlight>GOV{level}</>\n"
+"Для подтверждения введите: <Highlight>/workforgov {code}</>{ranking}"
+
+#: src/amc/commands/finance.py:577
+#, python-brace-format
+msgid "You are now a Government Employee (GOV{level}) for 24 hours!"
+msgstr ""
+"Теперь вы госслужащий (GOV{level}) на 24 часа!"
+
+#: src/amc/commands/finance.py:582
+#, python-brace-format
+msgid "{name} is now working as a Government Employee (GOV{level})!"
+msgstr ""
+"{name} теперь работает госслужащим (GOV{level})!"
+
+#: src/amc/commands/finance.py:590
+msgid "Claim a reward voucher by code"
+msgstr ""
+"Получить наградной ваучер по коду"
+
+#: src/amc/commands/finance.py:602
+#, python-brace-format
+msgid ""
+"<Title>Invalid Code</>\n"
+"\n"
+"No voucher found with code: {code}"
+msgstr ""
+"<Title>Неверный код</>\n"
+"\n"
+"Ваучер с кодом {code} не найден"
+
+#: src/amc/commands/finance.py:610
+msgid ""
+"<Title>Already Claimed</>\n"
+"\n"
+"This voucher has already been claimed."
+msgstr ""
+"<Title>Уже получен</>\n"
+"\n"
+"Этот ваучер уже был получен."
+
+#: src/amc/commands/finance.py:617
+msgid ""
+"<Title>Not Your Voucher</>\n"
+"\n"
+"This voucher belongs to another player."
+msgstr ""
+"<Title>Не ваш ваучер</>\n"
+"\n"
+"Этот ваучер принадлежит другому игроку."
+
+#: src/amc/commands/finance.py:635
+#, python-brace-format
+msgid ""
+"<Title>Voucher Claimed!</>\n"
+"\n"
+"<Bold>Amount:</> <Money>{amount:,}</>\n"
+"<Bold>Reason:</> {reason}\n"
+"Deposited to {character}'s bank account"
+msgstr ""
+"<Title>Ваучер получен!</>\n"
+"\n"
+"<Bold>Сумма:</> <Money>{amount:,}</>\n"
+"<Bold>Причина:</> {reason}\n"
+"Зачислено на банковский счёт игрока {character}"
+
+#: src/amc/commands/general.py:15
+msgid "Show this help message"
+msgstr ""
+"Показать эту справку"
+
+#: src/amc/commands/general.py:40
+msgid ""
+"<Title>Available Commands</> \n"
+"\n"
+msgstr ""
+"<Title>Доступные команды</> \n"
+"\n"
+""
+
+#: src/amc/commands/general.py:44
+msgid ""
+"<Title>Featured</>\n"
+"<Secondary></>\n"
+msgstr ""
+"<Title>Избранное</>\n"
+"<Secondary></>\n"
+""
+
+#: src/amc/commands/general.py:54 src/amc/commands/general.py:83
+#, python-brace-format
+msgid "<Secondary>Shorthand: {shorthands}</>"
+msgstr ""
+"<Secondary>Сокращения: {shorthands}</>"
+
+#: src/amc/commands/general.py:70
+#, python-brace-format
+msgid ""
+"<Title>{cat}</>\n"
+"<Secondary></>\n"
+msgstr ""
+"<Title>{cat}</>\n"
+"<Secondary></>\n"
+""
+
+#: src/amc/commands/general.py:88
+msgid ""
+"<Title>Getting Started</>\n"
+"\n"
+"<Bold>Cops v Criminals</>\n"
+"<Small>Run illicit cargo for the underground, dodge the police, sell at the "
+"drop points. You need the Schedule I client mod - download it from our "
+"Discord.</>\n"
+"\n"
+"<Bold>Discord</>\n"
+"<Small>discord.gg/aseanmotorclub - mod downloads, events, leaderboards and "
+"community.</>\n"
+msgstr ""
+"<Title>С чего начать</>\n"
+"\n"
+"<Bold>Cops v Criminals</>\n"
+"<Small>Возить нелегальный груз для подполья, уходить от полиции, продавать в точках сбыта. Нужен клиентский мод Schedule I — скачайте его в нашем Discord.</>\n"
+"\n"
+"<Bold>Discord</>\n"
+"<Small>discord.gg/aseanmotorclub — моды, события, таблицы лидеров и сообщество.</>\n"
+""
+
+#: src/amc/commands/general.py:106
+msgid "List the awesome people who made this community possible"
+msgstr ""
+"Список людей, благодаря которым существует это сообщество"
+
+#: src/amc/commands/general.py:119
+msgid "See your current coordinates"
+msgstr ""
+"Показать ваши текущие координаты"
+
+#: src/amc/commands/general.py:132
+msgid "Verify your account"
+msgstr ""
+"Подтвердить аккаунт"
+
+#: src/amc/commands/general.py:149
+msgid "You are now verified!"
+msgstr ""
+"Вы подтверждены!"
+
+#: src/amc/commands/general.py:158
+#, python-brace-format
+msgid "Failed to verify: {error}"
+msgstr ""
+"Не удалось подтвердить: {error}"
+
+#: src/amc/commands/general.py:166
+msgid "Rename your character"
+msgstr ""
+"Переименовать персонажа"
+
+#: src/amc/commands/general.py:170
+msgid "This tag is reserved for government employees."
+msgstr ""
+"Этот тег зарезервирован для госслужащих."
+
+#: src/amc/commands/general.py:176
+msgid "Your name is locked by an admin and cannot be changed."
+msgstr ""
+"Имя заблокировано админом, изменить его нельзя."
+
+#: src/amc/commands/general.py:183
+msgid "Invalid name"
+msgstr ""
+"Неверное имя"
+
+#: src/amc/commands/general.py:193
+msgid "Ask the bot a question"
+msgstr ""
+"Задать вопрос боту"
+
+#: src/amc/commands/general.py:205
+msgid "Explain player name tags"
+msgstr ""
+"Объяснить теги в именах игроков"
+
+#: src/amc/commands/general.py:211
+msgid ""
+"<Title>Player Tags</>\n"
+"\n"
+"Tags appear in brackets before your name, e.g. [RM***C2G3] Player\n"
+"\n"
+"<Highlight>[R]</> RP Mode — You are in roleplay mode\n"
+"<Highlight>[M]</> Modded Parts — Your current vehicle has custom/modded "
+"parts\n"
+"<Highlight>[P#]</> Police — On police duty (number = level)\n"
+"<Highlight>[*]</> Wanted — Wanted level (1–5 stars)\n"
+"<Highlight>[C#]</> Criminal — Active criminal record (number = level; hidden "
+"when on police duty)\n"
+"<Highlight>[G#]</> Government — Government employee (number = level)\n"
+"<Highlight>[DOT]</> DOT — Permanent tag for Department of Transport members\n"
+"\n"
+"<Secondary>Tags are automatically updated based on your status. Use /rp_mode "
+"to toggle RP, /police to toggle police duty, /workforgov to become a "
+"government employee.</>"
+msgstr ""
+"<Title>Теги игроков</>\n"
+"\n"
+"Теги стоят в квадратных скобках перед именем, например [RM***C2G3] Player\n"
+"\n"
+"<Highlight>[R]</> RP-режим — вы в ролевом режиме\n"
+"<Highlight>[M]</> Модифицированные детали — на вашей машине стоят кастомные детали\n"
+"<Highlight>[P#]</> Полиция — на полицейской службе (число = уровень)\n"
+"<Highlight>[*]</> Розыск — уровень розыска (1–5 звёзд)\n"
+"<Highlight>[C#]</> Криминал — активная криминальная история (число = уровень; скрывается на полицейской службе)\n"
+"<Highlight>[G#]</> Государство — госслужащий (число = уровень)\n"
+"<Highlight>[DOT]</> DOT — постоянный тег для членов Департамента транспорта\n"
+"\n"
+"<Secondary>Теги обновляются автоматически по вашему статусу. /rp_mode включает RP, /police — полицейскую службу, /workforgov — работу госслужащим.</>"
+
+#: src/amc/commands/general.py:227
+msgid "Request a song for the radio"
+msgstr ""
+"Заказать песню для радио"
+
+#: src/amc/commands/general.py:240
+msgid ""
+"<Title>Your song is being downloaded</>\n"
+"\n"
+"This usually takes 30-60 seconds."
+msgstr ""
+"<Title>Ваша песня загружается</>\n"
+"\n"
+"Обычно это занимает 30-60 секунд."
+
+#: src/amc/commands/general.py:247
+msgid "Song request received"
+msgstr ""
+"Заявка на песню принята"
+
+#: src/amc/commands/heist.py:194
+msgid "vault"
+msgstr ""
+"хранилище"
+
+#: src/amc/commands/heist.py:196
+msgid "wheelman"
+msgstr ""
+"водитель"
+
+#: src/amc/commands/heist.py:198
+msgid "-"
+msgstr ""
+"-"
+
+#: src/amc/commands/heist.py:207
+msgid "<Secondary>Waiting for the creator to start.</>"
+msgstr ""
+"<Secondary>Ждём, когда создатель начнёт.</>"
+
+#: src/amc/commands/heist.py:210
+#, python-brace-format
+msgid "<Secondary>Need {n} crew. Type /heist crew to join.</>"
+msgstr ""
+"<Secondary>Нужно {n} в команде. Введите /heist crew, чтобы присоединиться.</>"
+
+#: src/amc/commands/heist.py:212
+msgid "<Secondary>You are the creator — /heist start when ready.</>"
+msgstr ""
+"<Secondary>Вы создатель — /heist start, когда будете готовы.</>"
+
+#: src/amc/commands/heist.py:214
+msgid "<Secondary>Stand in the vault; a wheelman waits outside.</>"
+msgstr ""
+"<Secondary>Стойте в хранилище; водитель ждёт снаружи.</>"
+
+#: src/amc/commands/heist.py:216
+msgid "<Secondary>Get to the fence. Do not get arrested.</>"
+msgstr ""
+"<Secondary>Доберитесь до скупщика. Не попадитесь полиции.</>"
+
+#: src/amc/commands/heist.py:223
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Nothing running. Head to the Andeok bank.</>\n"
+"\n"
+"/heist crew — join or leave the crew\n"
+"/heist start — creator locks the crew in\n"
+"/heist abort — creator calls it off (before the alarm)"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Secondary>Ничего не идёт. Идите к банку Andeok.</>\n"
+"\n"
+"/heist crew — войти в команду или выйти\n"
+"/heist start — создатель закрывает состав\n"
+"/heist abort — создатель отменяет (до сигнализации)"
+
+#: src/amc/commands/heist.py:233
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist — forming</>\n"
+"<Secondary>Crew {count}/{max}</>\n"
+"{body}\n"
+"{next_step}"
+msgstr ""
+"<Title>Ограбление банка — сбор</>\n"
+"<Secondary>Команда {count}/{max}</>\n"
+"{body}\n"
+"{next_step}"
+
+#: src/amc/commands/heist.py:247
+msgid "<EffectGood>both ok</>"
+msgstr ""
+"<EffectGood>оба в норме</>"
+
+#: src/amc/commands/heist.py:252
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist — scoring</>\n"
+"<Small>{pct}% · {left}s left</>\n"
+"<Small>Condition: {reason}</>"
+msgstr ""
+"<Title>Ограбление банка — взлом</>\n"
+"<Small>{pct}% · осталось {left} с</>\n"
+"<Small>Условие: {reason}</>"
+
+#: src/amc/commands/heist.py:260
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist — escape</>\n"
+"<Small>{left}s to reach the fence</>"
+msgstr ""
+"<Title>Ограбление банка — побег</>\n"
+"<Small>{left} с, чтобы добраться до скупщика</>"
+
+#: src/amc/commands/heist.py:264
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Small>Counting down.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Small>Идёт отсчёт.</>"
+
+#: src/amc/commands/heist.py:269
+msgid "Bank heist status and controls"
+msgstr ""
+"Статус и управление ограблением банка"
+
+#: src/amc/commands/heist.py:279
+msgid "Join or leave a bank heist crew"
+msgstr ""
+"Войти в команду ограбления банка или выйти из неё"
+
+#: src/amc/commands/heist.py:289
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>A run is already under way.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Secondary>Ограбление уже идёт.</>"
+
+#: src/amc/commands/heist.py:297
+msgid "Crew empty — heist cleared."
+msgstr ""
+"Команда пуста — ограбление отменено."
+
+#: src/amc/commands/heist.py:302
+#, python-brace-format
+msgid "Out — {count}/{max}."
+msgstr ""
+"Вне команды — {count}/{max}."
+
+#: src/amc/commands/heist.py:311
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>You must be at the bank.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Secondary>Вы должны быть у банка.</>"
+
+#: src/amc/commands/heist.py:318
+#, python-brace-format
+msgid "In — 1/{max}. You are the creator."
+msgstr ""
+"В команде — 1/{max}. Вы создатель."
+
+#: src/amc/commands/heist.py:324
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Crew is full.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Secondary>Команда заполнена.</>"
+
+#: src/amc/commands/heist.py:330
+#, python-brace-format
+msgid "In — {count}/{max}."
+msgstr ""
+"В команде — {count}/{max}."
+
+#: src/amc/commands/heist.py:336
+msgid "Start a bank heist (creator only)"
+msgstr ""
+"Начать ограбление банка (только создатель)"
+
+#: src/amc/commands/heist.py:342
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Nothing to start.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Secondary>Нечего начинать.</>"
+
+#: src/amc/commands/heist.py:346
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Only the creator can start.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Secondary>Только создатель может начать.</>"
+
+#: src/amc/commands/heist.py:351
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Need {n} crew.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Secondary>Нужно {n} в команде.</>"
+
+#: src/amc/commands/heist.py:367
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Small>Heads up: nobody in the crew has an escort licence fitted — the score "
+"will not tick.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Small>Внимание: ни у кого в команде нет лицензии сопровождения — счёт не будет расти.</>"
+
+#: src/amc/commands/heist.py:374
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Small>Go in {n}s.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Small>Заходим через {n} с.</>"
+
+#: src/amc/commands/heist.py:439
+msgid "<Title>The Andeok bank has been robbed!</>"
+msgstr ""
+"<Title>Банк Andeok ограблен!</>"
+
+#: src/amc/commands/heist.py:473
+msgid "Bank Heist"
+msgstr ""
+"Ограбление банка"
+
+#: src/amc/commands/heist.py:486
+msgid "<Title>Bank heist complete</>"
+msgstr ""
+"<Title>Ограбление банка завершено</>"
+
+#: src/amc/commands/heist.py:487
+#, python-brace-format
+msgid ""
+"\n"
+"<Small>{n} crew paid {share:,} each.</>"
+msgstr ""
+"\n"
+"<Small>{n} участникам команды выплачено по {share:,}.</>"
+
+#: src/amc/commands/heist.py:501
+msgid "Call off a bank heist before the alarm"
+msgstr ""
+"Отменить ограбление банка до сигнализации"
+
+#: src/amc/commands/heist.py:506
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Nothing running.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Secondary>Ничего не идёт.</>"
+
+#: src/amc/commands/heist.py:510
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Only the creator can abort.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Secondary>Только создатель может отменить.</>"
+
+#: src/amc/commands/heist.py:516
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Too late — the alarm is already up.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Secondary>Слишком поздно — сигнализация уже сработала.</>"
+
+#: src/amc/commands/heist.py:524
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Small>Called off. No cooldown.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Small>Отменено. Без перезарядки.</>"
+
+#: src/amc/commands/heist.py:546
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Available here. Type /heist.</>"
+msgstr ""
+"<Title>Ограбление банка</>\n"
+"<Secondary>Доступно здесь. Введите /heist.</>"
+
+#: src/amc/commands/jobs.py:57
+#, python-brace-format
+msgid "<Secondary>Working: {names} ({count} in transit)</>"
+msgstr ""
+"<Secondary>Работают: {names} ({count} в пути)</>"
+
+#: src/amc/commands/jobs.py:64
+msgid "List available server jobs"
+msgstr ""
+"Список доступных работ сервера"
+
+#: src/amc/commands/jobs.py:96
+#, python-brace-format
+msgid ""
+"\n"
+"<Secondary>Convoy Bonus:</> <EffectGood>+{min_pct}–{max_pct}%</>\n"
+"<Secondary>Deliver the same job with party members within {window} minutes!</"
+">"
+msgstr ""
+"\n"
+"<Secondary>Бонус за колонну:</> <EffectGood>+{min_pct}–{max_pct}%</>\n"
+"<Secondary>Доставьте ту же работу с участниками группы в течение {window} минут!</>"
+
+#: src/amc/commands/jobs.py:114
+#, python-brace-format
+msgid "<Secondary>Expiring in {time}</>"
+msgstr ""
+"<Secondary>Истекает через {time}</>"
+
+#: src/amc/commands/jobs.py:117
+#, python-brace-format
+msgid "<Secondary>Cargo: {cargo_key}</>"
+msgstr ""
+"<Secondary>Груз: {cargo_key}</>"
+
+#: src/amc/commands/jobs.py:122
+#, python-brace-format
+msgid "<Secondary>ONLY from: {points}</>"
+msgstr ""
+"<Secondary>ТОЛЬКО из: {points}</>"
+
+#: src/amc/commands/jobs.py:127
+#, python-brace-format
+msgid "<Secondary>ONLY to: {points}</>"
+msgstr ""
+"<Secondary>ТОЛЬКО в: {points}</>"
+
+#: src/amc/commands/jobs.py:139
+#, python-brace-format
+msgid ""
+"<Title>Delivery Jobs</>\n"
+"<Secondary>Complete jobs solo or with others!</>\n"
+"<Secondary>Treasury Boost:</> {boost_str}{convoy_str}\n"
+"\n"
+"{jobs_str}\n"
+"\n"
+"<Title>Subsidies</>: Use /subsidies to view."
+msgstr ""
+"<Title>Работы по доставке</>\n"
+"<Secondary>Выполняйте работы в одиночку или с другими!</>\n"
+"<Secondary>Бонус казны:</> {boost_str}{convoy_str}\n"
+"\n"
+"{jobs_str}\n"
+"\n"
+"<Title>Субсидии</>: смотрите /subsidies."
+
+#: src/amc/commands/jobs.py:155
+msgid "View job subsidies information"
+msgstr ""
+"Информация о субсидиях за работы"
+
+#: src/amc/commands/language.py:7
+msgid "Set your language preference"
+msgstr ""
+"Выбрать язык"
+
+#: src/amc/commands/language.py:28
+msgid ""
+"<Title>Language Settings</>\n"
+"Available languages:\n"
+"- <Highlight>en</> (English)\n"
+"- <Highlight>id</> (Indonesian)\n"
+"- <Highlight>zh</> (Simplified Chinese)\n"
+"- <Highlight>ru</> (Russian)\n"
+"\n"
+"Usage: /language [en|id|zh|ru]"
+msgstr ""
+"<Title>Настройки языка</>\n"
+"Доступные языки:\n"
+"- <Highlight>en</> (Английский)\n"
+"- <Highlight>id</> (Индонезийский)\n"
+"- <Highlight>zh</> (Китайский, упрощённый)\n"
+"- <Highlight>ru</> (Русский)\n"
+"\n"
+"Использование: /language [en|id|zh|ru]"
+
+#: src/amc/commands/language.py:35
+msgid "Invalid language code. Use 'en', 'id', 'zh', or 'ru'."
+msgstr ""
+"Неверный код языка. Используйте 'en', 'id', 'zh' или 'ru'."
+
+#: src/amc/commands/language.py:44
+#, python-brace-format
+msgid "Language set to {lang}"
+msgstr ""
+"Язык установлен: {lang}"
+
+#: src/amc/commands/news.py:113
+msgid "Show latest server news"
+msgstr ""
+"Показать последние новости сервера"
+
+#: src/amc/commands/news.py:119
+msgid "No news at the moment."
+msgstr ""
+"Сейчас новостей нет."
+
+#: src/amc/commands/police.py:39
+msgid "Toggle police duty on/off"
+msgstr ""
+"Переключить полицейскую службу"
+
+#: src/amc/commands/police.py:50
+msgid "You are now off duty."
+msgstr ""
+"Вы больше не на службе."
+
+#: src/amc/commands/police.py:55
+msgid "You are now off police duty."
+msgstr ""
+"Вы больше не на полицейской службе."
+
+#: src/amc/commands/police.py:66
+msgid "You cannot go on police duty while you are wanted."
+msgstr ""
+"Нельзя заступить на полицейскую службу, пока вы в розыске."
+
+#: src/amc/commands/police.py:80
+msgid ""
+"<Title>Cannot Go On Duty</>\n"
+"\n"
+"You must equip the police uniform before going on duty."
+msgstr ""
+"<Title>Нельзя заступить на службу</>\n"
+"\n"
+"Перед службой нужно надеть полицейскую форму."
+
+#: src/amc/commands/police.py:98
+msgid ""
+"<Title>Cannot Go On Duty</>\n"
+"\n"
+"Please exit the vehicle first."
+msgstr ""
+"<Title>Нельзя заступить на службу</>\n"
+"\n"
+"Сначала выйдите из машины."
+
+#: src/amc/commands/police.py:113
+#, python-brace-format
+msgid ""
+"<Title>Criminal Score</>\n"
+"\n"
+"Your criminal score: <Money>{score:,}</>\n"
+"Going on police duty will <Warning>permanently reset</> your criminal score "
+"to <Money>0</>.\n"
+"To confirm, type: <Highlight>/police {code}</>"
+msgstr ""
+"<Title>Криминальный счёт</>\n"
+"\n"
+"Ваш криминальный счёт: <Money>{score:,}</>\n"
+"Заступление на полицейскую службу <Warning>безвозвратно сбросит</> его до <Money>0</>.\n"
+"Для подтверждения введите: <Highlight>/police {code}</>"
+
+#: src/amc/commands/police.py:128
+msgid "Your criminal score has been reset to 0."
+msgstr ""
+"Ваш криминальный счёт сброшен до 0."
+
+#: src/amc/commands/police.py:183
+#, python-brace-format
+msgid "{name} is now on police duty!"
+msgstr ""
+"{name} заступил на полицейскую службу!"
+
+#: src/amc/commands/police.py:195
+msgid ""
+"Mark a nearby player (within 20m): their next illegal delivery is guaranteed "
+"wanted (police duty only)"
+msgstr ""
+"Отметить игрока рядом (в радиусе 20 м): его следующая нелегальная доставка гарантированно даст розыск (только на полицейской службе)"
+
+#: src/amc/commands/police.py:219
+msgid "You cannot mark yourself as wanted."
+msgstr ""
+"Нельзя отметить себя как разыскиваемого."
+
+#: src/amc/commands/police.py:238
+#, python-brace-format
+msgid ""
+"<Title>Location Unknown</>\n"
+"\n"
+"Cannot determine you or {name}'s location."
+msgstr ""
+"<Title>Позиция неизвестна</>\n"
+"\n"
+"Не удалось определить вашу позицию или позицию {name}."
+
+#: src/amc/commands/police.py:246
+#, python-brace-format
+msgid ""
+"<Title>Too Far</>\n"
+"\n"
+"You must be within 20m of {name} to mark them."
+msgstr ""
+"<Title>Слишком далеко</>\n"
+"\n"
+"Вы должны быть в радиусе 20 м от {name}, чтобы отметить его."
+
+#: src/amc/commands/police.py:268
+#, python-brace-format
+msgid ""
+"<Title>Wanted Marked</>\n"
+"\n"
+"{name} is marked. Their next illegal delivery within {minutes} minutes "
+"triggers a wanted level."
+msgstr ""
+"<Title>Розыск назначен</>\n"
+"\n"
+"{name} отмечен. Его следующая нелегальная доставка в течение {minutes} минут даст уровень розыска."
+
+#: src/amc/commands/police.py:280
+msgid "Set a player as wanted (admin only)"
+msgstr ""
+"Объявить игрока в розыск (только админ)"
+
+#: src/amc/commands/police.py:303
+msgid "You cannot set yourself as wanted."
+msgstr ""
+"Нельзя объявить себя в розыск."
+
+#: src/amc/commands/police.py:327
+#, python-brace-format
+msgid ""
+"<Title>Already Wanted</>\n"
+"\n"
+"{name} is already wanted."
+msgstr ""
+"<Title>Уже в розыске</>\n"
+"\n"
+"{name} уже в розыске."
+
+#: src/amc/commands/police.py:343 src/amc/commands/police.py:353
+#, python-brace-format
+msgid ""
+"<Title>Location Unknown</>\n"
+"\n"
+"Cannot determine {name}'s location."
+msgstr ""
+"<Title>Позиция неизвестна</>\n"
+"\n"
+"Не удалось определить позицию {name}."
+
+#: src/amc/commands/police.py:363
+#, python-brace-format
+msgid ""
+"<Title>Player AFK</>\n"
+"\n"
+"{name} is currently AFK and cannot be set as wanted."
+msgstr ""
+"<Title>Игрок AFK</>\n"
+"\n"
+"{name} сейчас AFK, его нельзя объявить в розыск."
+
+#: src/amc/commands/police.py:394
+#, python-brace-format
+msgid ""
+"<Title>Wanted Set</>\n"
+"\n"
+"{name} is now wanted!{note}"
+msgstr ""
+"<Title>Розыск объявлен</>\n"
+"\n"
+"{name} теперь в розыске!{note}"
+
+#: src/amc/commands/police.py:399
+#, python-brace-format
+msgid "{name} has been marked as wanted by {officer}!"
+msgstr ""
+"{name} объявлен в розыск игроком {officer}!"
+
+#: src/amc/commands/power.py:53
+#, python-brace-format
+msgid ""
+"<Title>EV power</>\n"
+"\n"
+"<Bold>{part}</> ({asset})\n"
+"\n"
+"<Small>Peak power: {hp} hp (fixed motor rating)\n"
+"EVs have no intake/turbo options.</>"
+msgstr ""
+"<Title>Мощность EV</>\n"
+"\n"
+"<Bold>{part}</> ({asset})\n"
+"\n"
+"<Small>Пиковая мощность: {hp} л.с. (фиксированный рейтинг мотора)\n"
+"У электромобилей нет впуска и турбины.</>"
+
+#: src/amc/commands/power.py:64
+#, python-brace-format
+msgid "Peak power: {hp} hp @ {rpm} rpm"
+msgstr ""
+"Пиковая мощность: {hp} л.с. при {rpm} об/мин"
+
+#: src/amc/commands/power.py:68
+#, python-brace-format
+msgid "Peak torque: {nm} Nm @ {rpm} rpm"
+msgstr ""
+"Пиковый момент: {nm} Нм при {rpm} об/мин"
+
+#: src/amc/commands/power.py:72
+#, python-brace-format
+msgid "Engine: {part} ({asset})"
+msgstr ""
+"Двигатель: {part} ({asset})"
+
+#: src/amc/commands/power.py:77
+#, python-brace-format
+msgid "Engine mass: {kg} kg"
+msgstr ""
+"Масса двигателя: {kg} кг"
+
+#: src/amc/commands/power.py:79
+#, python-brace-format
+msgid "Intake: {intake}"
+msgstr ""
+"Впуск: {intake}"
+
+#: src/amc/commands/power.py:80
+msgid "stock"
+msgstr ""
+"заводской"
+
+#: src/amc/commands/power.py:84
+#, python-brace-format
+msgid "Induction: {turbo}"
+msgstr ""
+"Наддув: {turbo}"
+
+#: src/amc/commands/power.py:85
+msgid "naturally aspirated"
+msgstr ""
+"атмосферный"
+
+#: src/amc/commands/power.py:89
+#, python-brace-format
+msgid "Part-row cost: ${cost}"
+msgstr ""
+"Стоимость детали: ${cost}"
+
+#: src/amc/commands/power.py:90
+msgid ""
+"<Title>Engine dyno result</>\n"
+"\n"
+msgstr ""
+"<Title>Результат диностенда</>\n"
+"\n"
+""
+
+#: src/amc/commands/power.py:92
+#, python-brace-format
+msgid ""
+"\n"
+"\n"
+"<Small>model {model} · data {data} · in-game dyno validated</>"
+msgstr ""
+"\n"
+"\n"
+"<Small>модель {model} · данные {data} · проверено на игровом диностенде</>"
+
+#: src/amc/commands/power.py:100
+#, python-brace-format
+msgid ""
+"<Title>No builds near {hp} hp</>\n"
+"\n"
+"<Small>No engine/intake/turbo combination peaks within tolerance of that "
+"target. Widen the target, change the induction branch, or relax the weight "
+"filters.</>"
+msgstr ""
+"<Title>Нет сборок около {hp} л.с.</>\n"
+"\n"
+"<Small>Ни одна комбинация двигатель/впуск/турбина не даёт пик в пределах допуска от цели. Расширьте цель, смените тип наддува или ослабьте фильтры по массе.</>"
+
+#: src/amc/commands/power.py:108
+msgid "stock intake"
+msgstr ""
+"заводской впуск"
+
+#: src/amc/commands/power.py:109
+msgid "no turbo"
+msgstr ""
+"без турбины"
+
+#: src/amc/commands/power.py:112
+#, python-brace-format
+msgid ""
+"{hp} hp @ {rpm} — {nm} Nm — {engine} + {intake} + {turbo}{cat} — ${cost}"
+msgstr ""
+"{hp} л.с. при {rpm} — {nm} Нм — {engine} + {intake} + {turbo}{cat} — ${cost}"
+
+#: src/amc/commands/power.py:124
+#, python-brace-format
+msgid ""
+"<Title>Builds near {hp} hp ({count} shown, closest first)</>\n"
+"\n"
+msgstr ""
+"<Title>Сборки около {hp} л.с. (показано {count}, ближайшие первыми)</>\n"
+"\n"
+""
+
+#: src/amc/commands/power.py:129
+msgid ""
+"\n"
+"\n"
+"<Secondary>Use /power setup <engine> [intake] [turbo] to dyno one of these "
+"builds.</>"
+msgstr ""
+"\n"
+"\n"
+"<Secondary>Используйте /power setup <engine> [intake] [turbo], чтобы прогнать сборку на стенде.</>"
+
+#: src/amc/commands/power.py:138
+msgid "Engine power calculator guide (setup, recommend, parts, version)"
+msgstr ""
+"Справка по калькулятору мощности (setup, recommend, parts, version)"
+
+#: src/amc/commands/power.py:145
+msgid ""
+"<Title>Power Calculator</>\n"
+"\n"
+"<Bold>/power setup</>\n"
+"<Small>Dyno an exact engine build and get peak hp/torque and rpm. Takes the "
+"engine part id, then optionally an intake and a turbocharger id. Omit the "
+"intake for stock and the turbo for naturally aspirated.</>\n"
+"\n"
+"<Bold>/power recommend</>\n"
+"<Small>Finds the 15 builds closest to a target hp. Arguments follow a fixed "
+"sequence: target hp, minimum engine weight, maximum engine weight, induction "
+"type (any, na, turbo, eco, ev). Weight pair and branch are optional; weights "
+"must be given together.</>\n"
+"\n"
+"<Bold>/power parts</>\n"
+"<Small>Lists every intake and turbocharger part id with its values — use it "
+"to find the ids for /power setup.</>\n"
+"\n"
+"<Bold>/power version</>\n"
+"<Small>Shows the calculator model and data versions, and how the model "
+"validates against the in-game dyno.</>\n"
+"\n"
+"<Secondary>Part ids are typed exactly, no autocomplete.</>"
+msgstr ""
+"<Title>Калькулятор мощности</>\n"
+"\n"
+"<Bold>/power setup</>\n"
+"<Small>Прогнать точную сборку и получить пиковую мощность, момент и обороты. Принимает id детали двигателя, затем по желанию id впуска и турбины. Пропустите впуск для заводского и турбину для атмосферного.</>\n"
+"\n"
+"<Bold>/power recommend</>\n"
+"<Small>Находит 15 сборок, ближайших к целевой мощности. Аргументы идут в фиксированном порядке: целевая мощность, минимальная масса двигателя, максимальная масса, тип наддува (any, na, turbo, eco, ev). Пару масс и тип можно пропустить; массы задаются вместе.</>\n"
+"\n"
+"<Bold>/power parts</>\n"
+"<Small>Показывает все id впусков и турбин со значениями — по ним выбираются id для /power setup.</>\n"
+"\n"
+"<Bold>/power version</>\n"
+"<Small>Показывает версии модели и данных калькулятора и то, как модель сходится с игровым диностендом.</>\n"
+"\n"
+"<Secondary>Id деталей вводятся точно, без автодополнения.</>"
+
+#: src/amc/commands/power.py:169 src/amc/commands/power.py:186
+msgid "Dyno an exact engine + intake + turbo build"
+msgstr ""
+"Прогнать точную сборку двигатель + впуск + турбина"
+
+#: src/amc/commands/power.py:175
+msgid ""
+"<Title>Usage</>\n"
+"\n"
+"<Bold>/power setup <engine> [intake] [turbo]</>\n"
+"\n"
+"<Small>Omit the intake for stock and the turbo for naturally aspirated. Part "
+"ids are typed exactly — /power parts lists intake and turbo ids.</>"
+msgstr ""
+"<Title>Использование</>\n"
+"\n"
+"<Bold>/power setup <engine> [intake] [turbo]</>\n"
+"\n"
+"<Small>Пропустите впуск для заводского и турбину для атмосферного. Id деталей вводятся точно — /power parts показывает id впусков и турбин.</>"
+
+#: src/amc/commands/power.py:200
+msgid ""
+"<Title>Unknown part</>\n"
+"\n"
+"<Small>That second argument looks like an induction type (na/turbo/eco/ev), "
+"but setup takes part ids. Did you mean /power recommend?</>"
+msgstr ""
+"<Title>Неизвестная деталь</>\n"
+"\n"
+"<Small>Второй аргумент похож на тип наддува (na/turbo/eco/ev), но setup принимает id деталей. Возможно, вы имели в виду /power recommend?</>"
+
+#: src/amc/commands/power.py:212
+#, python-brace-format
+msgid ""
+"<Title>Unknown part</>\n"
+"\n"
+"<Small>{error} — use /power parts for intake and turbo ids.</>"
+msgstr ""
+"<Title>Неизвестная деталь</>\n"
+"\n"
+"<Small>{error} — id впусков и турбин смотрите в /power parts.</>"
+
+#: src/amc/commands/power.py:224 src/amc/commands/power.py:245
+msgid ""
+"Show the 15 builds closest to a target hp (hp, [min_weight max_weight], "
+"[branch])"
+msgstr ""
+"Показать 15 сборок, ближайших к целевой мощности (hp, [min_weight max_weight], [branch])"
+
+#: src/amc/commands/power.py:232
+msgid ""
+"<Title>Usage</>\n"
+"\n"
+"<Bold>/power recommend <hp> [min_weight max_weight] [branch]</>\n"
+"\n"
+"<Small>Shows the 15 builds closest to the target hp. The argument sequence "
+"is fixed: target hp, then optionally a minimum AND maximum engine weight "
+"pair, then optionally the induction type: any, na, turbo, eco, ev.</>"
+msgstr ""
+"<Title>Использование</>\n"
+"\n"
+"<Bold>/power recommend <hp> [min_weight max_weight] [branch]</>\n"
+"\n"
+"<Small>Показывает 15 сборок, ближайших к целевой мощности. Порядок аргументов фиксирован: целевая мощность, затем по желанию пара минимальной И максимальной массы двигателя, затем по желанию тип наддува: any, na, turbo, eco, ev.</>"
+
+#: src/amc/commands/power.py:260
+msgid ""
+"<Title>Weight filter</>\n"
+"\n"
+"<Small>Give minimum AND maximum engine weight together, or neither.</>"
+msgstr ""
+"<Title>Фильтр по массе</>\n"
+"\n"
+"<Small>Укажите минимальную И максимальную массу двигателя вместе или не указывайте ни одной.</>"
+
+#: src/amc/commands/power.py:272
+#, python-brace-format
+msgid ""
+"<Title>Unknown induction</>\n"
+"\n"
+"<Small>'{branch}' is not an induction type. Use one of: any, na, turbo, eco, "
+"ev.</>"
+msgstr ""
+"<Title>Неизвестный наддув</>\n"
+"\n"
+"<Small>'{branch}' не является типом наддува. Используйте один из: any, na, turbo, eco, ev.</>"
+
+#: src/amc/commands/power.py:292
+msgid "List intake and turbocharger part values"
+msgstr ""
+"Список значений деталей впуска и турбин"
+
+#: src/amc/commands/power.py:297
+msgid "Intakes (slope / base rpm ratio)"
+msgstr ""
+"Впуски (наклон / отношение базовых оборотов)"
+
+#: src/amc/commands/power.py:301
+#, python-brace-format
+msgid "{pid} — {slope:+g} from {base}"
+msgstr ""
+"{pid} — {slope:+g} от {base}"
+
+#: src/amc/commands/power.py:308
+msgid "Turbos (torque multiplier)"
+msgstr ""
+"Турбины (множитель момента)"
+
+#: src/amc/commands/power.py:313
+#, python-brace-format
+msgid "{pid} — x{mult:g}{note}"
+msgstr ""
+"{pid} — x{mult:g}{note}"
+
+#: src/amc/commands/power.py:318
+msgid ""
+"<Title>Induction parts</>\n"
+"\n"
+msgstr ""
+"<Title>Детали наддува</>\n"
+"\n"
+""
+
+#: src/amc/commands/power.py:326
+msgid "Calculator model/data versions"
+msgstr ""
+"Версии модели и данных калькулятора"
+
+#: src/amc/commands/power.py:333
+#, python-brace-format
+msgid ""
+"model {model} · data {data}\n"
+"validated against in-game dyno ({method}):\n"
+"in-game {ig_t} Nm @{ig_tr} / {ig_p} hp @{ig_pr}\n"
+"model   {mo_t} Nm @{mo_tr} / {mo_p} hp @{mo_pr}"
+msgstr ""
+"модель {model} · данные {data}\n"
+"сверено с игровым диностендом ({method}):\n"
+"в игре {ig_t} Нм @{ig_tr} / {ig_p} л.с. @{ig_pr}\n"
+"модель {mo_t} Нм @{mo_tr} / {mo_p} л.с. @{mo_pr}"
+
+#: src/amc/commands/power.py:350
+#, python-brace-format
+msgid ""
+"<Title>powercalc</>\n"
+"\n"
+"<Small>{desc}</>"
+msgstr ""
+"<Title>powercalc</>\n"
+"\n"
+"<Small>{desc}</>"
+
+#: src/amc/commands/refuel.py:361
+msgid "On-call refuel, priced by vehicle class"
+msgstr ""
+"Выездная заправка по вызову, цена зависит от класса машины"
+
+#: src/amc/commands/refuel.py:371
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>On-call refuelling is unavailable in RP mode — find a pump, or call /"
+"rescue.</>"
+msgstr ""
+"<Bold>Заправка</>\n"
+"\n"
+"<Small>Выездная заправка недоступна в RP-режиме — найдите колонку или вызовите /rescue.</>"
+
+#: src/amc/commands/refuel.py:383
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>No vehicle found to refuel — get in a vehicle first.</>"
+msgstr ""
+"<Bold>Заправка</>\n"
+"\n"
+"<Small>Нет машины для заправки — сначала сядьте в машину.</>"
+
+#: src/amc/commands/refuel.py:394
+#, python-brace-format
+msgid ""
+"<Bold>Tank Already Full</>\n"
+"\n"
+"<Small>Fuel: {fuel:.1f} / {cap:.1f} L.</>"
+msgstr ""
+"<Bold>Бак уже полон</>\n"
+"\n"
+"<Small>Топливо: {fuel:.1f} / {cap:.1f} л.</>"
+
+#: src/amc/commands/refuel.py:406
+#, python-brace-format
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>Insufficient bank balance — {fee:,} required for {litres:.1f} L at "
+"{rate}/L ({label}).</>"
+msgstr ""
+"<Bold>Заправка</>\n"
+"\n"
+"<Small>Недостаточно денег на счёте — нужно {fee:,} за {litres:.1f} л по {rate}/л ({label}).</>"
+
+#: src/amc/commands/refuel.py:419
+#, python-brace-format
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>Insufficient bank balance — {fee:,} required.</>"
+msgstr ""
+"<Bold>Заправка</>\n"
+"\n"
+"<Small>Недостаточно денег на счёте — нужно {fee:,}.</>"
+
+#: src/amc/commands/refuel.py:426
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>Could not take the fee — nothing has been charged.</>"
+msgstr ""
+"<Bold>Заправка</>\n"
+"\n"
+"<Small>Не удалось списать плату — ничего не списано.</>"
+
+#: src/amc/commands/refuel.py:437
+#, python-brace-format
+msgid ""
+"<Bold>Refuel Dispatched</>\n"
+"\n"
+"<Small>On-call truck is filling your tank — {litres:.1f} L, about "
+"{seconds:.0f}s.\n"
+"Fee: {fee:,}</>"
+msgstr ""
+"<Bold>Заправка вызвана</>\n"
+"\n"
+"<Small>Выездной грузовик заправляет ваш бак — {litres:.1f} л, около {seconds:.0f} с.\n"
+"Плата: {fee:,}</>"
+
+#: src/amc/commands/refuel.py:454
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>No vehicle found to refuel — your fee has been refunded.</>"
+msgstr ""
+"<Bold>Заправка</>\n"
+"\n"
+"<Small>Нет машины для заправки — плата возвращена.</>"
+
+#: src/amc/commands/refuel.py:460
+#, python-brace-format
+msgid ""
+"<Bold>Tank Already Full</>\n"
+"\n"
+"<Small>Fuel: {fuel:.1f} / {cap:.1f} L. No fee charged.</>"
+msgstr ""
+"<Bold>Бак уже полон</>\n"
+"\n"
+"<Small>Топливо: {fuel:.1f} / {cap:.1f} л. Плата не списана.</>"
+
+#: src/amc/commands/refuel.py:466
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>Refuel failed — your fee has been refunded.</>"
+msgstr ""
+"<Bold>Заправка</>\n"
+"\n"
+"<Small>Заправка не удалась — плата возвращена.</>"
+
+#: src/amc/commands/refuel.py:482
+#, python-brace-format
+msgid ""
+"<Bold>Refuelled</>\n"
+"\n"
+"<Small>{litres:.1f} L at {rate}/L ({label}) + {call_out:,} call-out\n"
+"Fee: {fee:,}</>"
+msgstr ""
+"<Bold>Заправлено</>\n"
+"\n"
+"<Small>{litres:.1f} л по {rate}/л ({label}) + {call_out:,} за вызов\n"
+"Плата: {fee:,}</>"
+
+#: src/amc/commands/refuel.py:493
+#, python-brace-format
+msgid ""
+"<Bold>Refuelled</>\n"
+"\n"
+"<Small>{litres:.1f} L at {rate}/L ({label}) + {call_out:,} call-out\n"
+"Fee: {fee:,}\n"
+"The truck stopped early — you were only charged for what was delivered.</>"
+msgstr ""
+"<Bold>Заправлено</>\n"
+"\n"
+"<Small>{litres:.1f} л по {rate}/л ({label}) + {call_out:,} за вызов\n"
+"Плата: {fee:,}\n"
+"Грузовик остановился раньше — списано только за доставленное топливо.</>"
+
+#: src/amc/commands/rp_rescue.py:24
+msgid "Toggle RP mode on your character"
+msgstr ""
+"Включить или выключить RP-режим персонажа"
+
+#: src/amc/commands/rp_rescue.py:39
+#, python-brace-format
+msgid ""
+"<Title>RP Mode</>\n"
+"You must remain in RP mode for at least {hours}h. Time remaining: {minutes}"
+"min."
+msgstr ""
+"<Title>RP-режим</>\n"
+"Вы должны оставаться в RP-режиме не менее {hours} ч. Осталось: {minutes} мин."
+
+#: src/amc/commands/rp_rescue.py:52
+#, python-brace-format
+msgid ""
+"<Title>Disable RP Mode</>\n"
+"Are you sure you want to disable RP mode?\n"
+"\n"
+"To confirm, type: <Highlight>/rp {code}</>"
+msgstr ""
+"<Title>Отключение RP-режима</>\n"
+"Вы уверены, что хотите отключить RP-режим?\n"
+"\n"
+"Для подтверждения введите: <Highlight>/rp {code}</>"
+
+#: src/amc/commands/rp_rescue.py:66
+msgid "<Title>RP Mode Disabled</>"
+msgstr ""
+"<Title>RP-режим отключён</>"
+
+#: src/amc/commands/rp_rescue.py:75
+#, python-brace-format
+msgid ""
+"<Title>Enable RP Mode</>\n"
+"RP mode enforces realistic driving restrictions. You must stay in RP mode "
+"for at least <Highlight>{hours} hour(s)</>.\n"
+"\n"
+"<Warning>When RP mode is ON:</>\n"
+"- Roadside recovery is <Warning>disabled</> (use /rescue for help)\n"
+"- Teleporting is <Warning>disabled</>\n"
+"- Autopilot / AI driving is <Warning>disabled</>\n"
+"- Your personal vehicles will be <Warning>despawned</>\n"
+"- You will receive the <Highlight>[R]</> tag in your name\n"
+"\n"
+"To confirm, type: <Highlight>/rp {code}</>"
+msgstr ""
+"<Title>Включение RP-режима</>\n"
+"RP-режим включает реалистичные дорожные ограничения. Вы должны оставаться в нём не менее <Highlight>{hours} ч</>.\n"
+"\n"
+"<Warning>Когда RP-режим включён:</>\n"
+"- Дорожная помощь <Warning>отключена</> (для помощи используйте /rescue)\n"
+"- Телепорт <Warning>отключён</>\n"
+"- Автопилот / ИИ-вождение <Warning>отключены</>\n"
+"- Ваши личные машины будут <Warning>убраны</>\n"
+"- В имени появится тег <Highlight>[R]</>\n"
+"\n"
+"Для подтверждения введите: <Highlight>/rp {code}</>"
+
+#: src/amc/commands/rp_rescue.py:95
+#, python-brace-format
+msgid ""
+"<EffectGood>RP Mode Enabled</>\n"
+"You may no longer use roadside recovery to reset vehicles. Call /rescue if "
+"you need help.\n"
+"Minimum RP duration: {hours}h."
+msgstr ""
+"<EffectGood>RP-режим включён</>\n"
+"Дорожная помощь больше не может сбрасывать машины. Если нужна помощь, вызовите /rescue.\n"
+"Минимальная длительность RP: {hours} ч."
+
+#: src/amc/commands/rp_rescue.py:105
+msgid "Calls for rescue service"
+msgstr ""
+"Вызов службы спасения"
+
+#: src/amc/commands/rp_rescue.py:113
+msgid "You have requested a rescue less than 5 minutes ago"
+msgstr ""
+"Вы уже вызывали спасение менее 5 минут назад"
+
+#: src/amc/commands/rp_rescue.py:125
+msgid "Vehicles"
+msgstr ""
+"Машины"
+
+#: src/amc/commands/rp_rescue.py:136
+#, python-brace-format
+msgid "{name} needs help!"
+msgstr ""
+"{name} нужна помощь!"
+
+#: src/amc/commands/rp_rescue.py:156
+#, python-brace-format
+msgid ""
+"{name} needs a rescue! {vehicle_name}. Respond with /respond {request_id}"
+msgstr ""
+"{name} нуждается в спасении! {vehicle_name}. Ответить: /respond {request_id}"
+
+#: src/amc/commands/rp_rescue.py:164
+msgid "<EffectGood>Request Sent>\n"
+msgstr ""
+"<EffectGood>Запрос отправлен</>\n"
+""
+
+#: src/amc/commands/rp_rescue.py:166
+msgid "Help is on the way."
+msgstr ""
+"Помощь уже в пути."
+
+#: src/amc/commands/rp_rescue.py:168
+msgid "Rescuers offline, notified Discord."
+msgstr ""
+"Спасатели не в сети, уведомление отправлено в Discord."
+
+#: src/amc/commands/rp_rescue.py:181
+#, python-brace-format
+msgid ""
+"@here **{name}** requested rescue.\n"
+"Msg: {message}"
+msgstr ""
+"@here **{name}** запросил спасение.\n"
+"Сообщение: {message}"
+
+#: src/amc/commands/rp_rescue.py:196
+msgid "Respond to a rescue request"
+msgstr ""
+"Ответить на запрос о спасении"
+
+#: src/amc/commands/rp_rescue.py:210
+msgid "Invalid or expired rescue request."
+msgstr ""
+"Неверный или истёкший запрос о спасении."
+
+#: src/amc/commands/rp_rescue.py:216
+#, python-brace-format
+msgid "{responder} is responding to {requester}'s rescue request!"
+msgstr ""
+"{responder} откликнулся на запрос о спасении от {requester}!"
+
+#: src/amc/commands/rp_rescue.py:223
+#, python-brace-format
+msgid ""
+"<Title>Rescue Response</>\n"
+"You are responding to {requester}'s rescue!\n"
+"\n"
+"<EffectGood>Teleport Enabled</>\n"
+"Use <Highlight>/tp</> with your custom destination marker to teleport within "
+"10,000 units of {requester} for the next 10 minutes."
+msgstr ""
+"<Title>Отклик на спасение</>\n"
+"Вы откликнулись на спасение {requester}!\n"
+"\n"
+"<EffectGood>Телепорт включён</>\n"
+"Используйте <Highlight>/tp</> с личной меткой назначения, чтобы в течение 10 минут телепортироваться в пределах 10 000 единиц от {requester}."
+
+#: src/amc/commands/social.py:14
+msgid "Thank another player to increase their social score"
+msgstr ""
+"Поблагодарить другого игрока и повысить его социальный счёт"
+
+#: src/amc/commands/social.py:35
+msgid "Player not found"
+msgstr ""
+"Игрок не найден"
+
+#: src/amc/commands/social.py:41
+msgid "Player not found in DB"
+msgstr ""
+"Игрок не найден в базе данных"
+
+#: src/amc/commands/social.py:49
+msgid "Already thanked recently."
+msgstr ""
+"Вы уже благодарили недавно."
+
+#: src/amc/commands/social.py:64
+msgid "Thank sent"
+msgstr ""
+"Благодарность отправлена"
+
+#: src/amc/commands/social.py:70
+#, python-brace-format
+msgid "{sender} thanked you"
+msgstr ""
+"{sender} поблагодарил вас"
+
+#: src/amc/commands/teleport.py:197
+msgid "Teleport to and enter your last used vehicle (Police Only)"
+msgstr ""
+"Телепортироваться в последнюю использованную машину и сесть в неё (только полиция)"
+
+#: src/amc/commands/teleport.py:207
+msgid "Police Only"
+msgstr ""
+"Только для полиции"
+
+#: src/amc/commands/teleport.py:217
+msgid "Could not fetch vehicles"
+msgstr ""
+"Не удалось получить список машин"
+
+#: src/amc/commands/teleport.py:222
+msgid "No vehicles found"
+msgstr ""
+"Машины не найдены"
+
+#: src/amc/commands/teleport.py:227
+msgid "No police vehicle found"
+msgstr ""
+"Полицейская машина не найдена"
+
+#: src/amc/commands/teleport.py:232
+msgid "Could not determine vehicle location"
+msgstr ""
+"Не удалось определить позицию машины"
+
+#: src/amc/commands/teleport.py:246
+#, python-brace-format
+msgid "Could not enter vehicle: {error}"
+msgstr ""
+"Не удалось сесть в машину: {error}"
+
+#: src/amc/commands/teleport.py:254
+msgid "Teleport to coordinates (Admin Only)"
+msgstr ""
+"Телепорт к координатам (только админ)"
+
+#: src/amc/commands/teleport.py:259 src/amc/commands/teleport.py:279 src/amc/commands/teleport.py:381
+msgid "Admin Only"
+msgstr ""
+"Только для админов"
+
+#: src/amc/commands/teleport.py:272
+msgid "Teleport another player to coordinates (Admin Only)"
+msgstr ""
+"Телепортировать другого игрока к координатам (только админ)"
+
+#: src/amc/commands/teleport.py:319
+#, python-brace-format
+msgid ""
+"<Title>Teleported</>\n"
+"\n"
+"You have been teleported to coordinates {x}, {y}, {z} by {admin}."
+msgstr ""
+"<Title>Телепорт</>\n"
+"\n"
+"Админ {admin} телепортировал вас к координатам {x}, {y}, {z}."
+
+#: src/amc/commands/teleport.py:325
+#, python-brace-format
+msgid "Teleported {player} to coordinates {x}, {y}, {z}"
+msgstr ""
+"{player} телепортирован к координатам {x}, {y}, {z}"
+
+#: src/amc/commands/teleport.py:333
+msgid "Teleport another player to a location (Admin Only)"
+msgstr ""
+"Телепортировать другого игрока к локации (только админ)"
+
+#: src/amc/commands/teleport.py:366
+#, python-brace-format
+msgid ""
+"<Title>Player not found</>\n"
+"\n"
+"Could not find a player named {name}."
+msgstr ""
+"<Title>Игрок не найден</>\n"
+"\n"
+"Не удалось найти игрока с именем {name}."
+
+#: src/amc/commands/teleport.py:374
+msgid ""
+"Teleport to a player (/tpto <player>). Admins may teleport one player to "
+"another (/tpto <player> <player>) (Admin Only)"
+msgstr ""
+"Телепорт к игроку (/tpto <player>). Админы могут телепортировать одного игрока к другому (/tpto <player> <player>) (только админ)"
+
+#: src/amc/commands/teleport.py:409
+#, python-brace-format
+msgid ""
+"<Title>Teleported</>\n"
+"\n"
+"You have been teleported to {name} by {admin}."
+msgstr ""
+"<Title>Телепорт</>\n"
+"\n"
+"Админ {admin} телепортировал вас к игроку {name}."
+
+#: src/amc/commands/teleport.py:414
+#, python-brace-format
+msgid "Teleported {player_a} to {player_b}"
+msgstr ""
+"{player_a} телепортирован к {player_b}"
+
+#: src/amc/commands/teleport.py:422 src/amc/commands/teleport.py:666
+msgid "Teleporting is disabled while in RP mode."
+msgstr ""
+"Телепорт отключён в RP-режиме."
+
+#: src/amc/commands/teleport.py:430
+msgid "Teleporting to a player is restricted while on police duty."
+msgstr ""
+"Телепорт к игроку ограничен на полицейской службе."
+
+#: src/amc/commands/teleport.py:439
+#, python-brace-format
+msgid "Could not determine {name}'s position."
+msgstr ""
+"Не удалось определить позицию {name}."
+
+#: src/amc/commands/teleport.py:455
+msgid "Teleport to a location"
+msgstr ""
+"Телепорт к локации"
+
+#: src/amc/commands/teleport.py:504
+msgid "This teleport location is restricted while on police duty."
+msgstr ""
+"Эта точка телепорта ограничена на полицейской службе."
+
+#: src/amc/commands/teleport.py:560 src/amc/commands/teleport.py:674
+msgid "Custom destination teleport is restricted while on police duty."
+msgstr ""
+"Телепорт к своей метке ограничен на полицейской службе."
+
+#: src/amc/commands/teleport.py:590
+#, python-brace-format
+msgid ""
+"<Title>Rescue Teleport Restricted</>\n"
+"Destination is {distance:.0f} units from {requester}.\n"
+"Maximum allowed distance: <Highlight>10,000 units</>.\n"
+"\n"
+"Move your custom destination marker closer to the requester."
+msgstr ""
+"<Title>Спасательный телепорт ограничен</>\n"
+"Расстояние до {requester}: {distance:.0f} единиц.\n"
+"Максимально допустимо: <Highlight>10 000 единиц</>.\n"
+"\n"
+"Придвиньте личную метку ближе к {requester}."
+
+#: src/amc/commands/teleport.py:614
+#, python-brace-format
+msgid ""
+"<Title>Teleport</>\n"
+"Usage: <Highlight>/tp [location]</>\n"
+"Choose from one of the following locations:\n"
+"\n"
+"{locations}"
+msgstr ""
+"<Title>Телепорт</>\n"
+"Использование: <Highlight>/tp [location]</>\n"
+"Выберите одну из локаций:\n"
+"\n"
+"{locations}"
+
+#: src/amc/commands/teleport.py:627 src/amc/commands/teleport.py:682
+msgid "Teleporting is blocked right now."
+msgstr ""
+"Телепорт сейчас заблокирован."
+
+#: src/amc/commands/teleport.py:653
+msgid "Teleport to your map destination marker (paid per km, from bank)"
+msgstr ""
+"Телепорт к метке на карте (платно за км, со счёта)"
+
+#: src/amc/commands/teleport.py:662
+msgid "Could not determine your position — try again."
+msgstr ""
+"Не удалось определить вашу позицию — попробуйте снова."
+
+#: src/amc/commands/teleport.py:692
+msgid ""
+"<Title>Teleport to Marker</>\n"
+"No destination marker set. Place a marker on the map first (set "
+"destination), then use <Highlight>/tp2marker</>."
+msgstr ""
+"<Title>Телепорт к метке</>\n"
+"Метка назначения не задана. Сначала поставьте метку на карте (задайте пункт назначения), затем используйте <Highlight>/tp2marker</>."
+
+#: src/amc/commands/teleport.py:710
+#, python-brace-format
+msgid ""
+"<Title>Teleport to Marker</>\n"
+"Distance: <Highlight>{km:.1f} km</> ({mode})\n"
+"Cost: <Money>{cost:,}</> from your bank (balance: <Money>{balance:,}</>)\n"
+"<Warning>Cargo and trailers will be reset!</>\n"
+"To confirm, type: <Highlight>/tp2marker {code}</>"
+msgstr ""
+"<Title>Телепорт к метке</>\n"
+"Расстояние: <Highlight>{km:.1f} км</> ({mode})\n"
+"Стоимость: <Money>{cost:,}</> с вашего счёта (баланс: <Money>{balance:,}</>)\n"
+"<Warning>Груз и прицепы будут сброшены!</>\n"
+"Для подтверждения введите: <Highlight>/tp2marker {code}</>"
+
+#: src/amc/commands/teleport.py:731
+#, python-brace-format
+msgid "Insufficient bank balance — {cost:,} required."
+msgstr ""
+"Недостаточно денег на счёте — нужно {cost:,}."
+
+#: src/amc/commands/teleport.py:748
+msgid "Teleport failed — your fee has been refunded."
+msgstr ""
+"Телепорт не удался — плата возвращена."
+
+#: src/amc/commands/teleport.py:753
+#, python-brace-format
+msgid "{name} teleported {km:.1f} km to their map marker ({mode}) for {cost:,}"
+msgstr ""
+"{name} телепортировался на {km:.1f} км к своей метке ({mode}) за {cost:,}"
+
+#: src/amc/commands/teleport.py:757
+msgid "on foot"
+msgstr ""
+"пешком"
+
+#: src/amc/commands/teleport.py:757
+msgid "by vehicle"
+msgstr ""
+"на машине"
+
+#: src/amc/commands/vehicles.py:42
+msgid "Despawn your vehicle"
+msgstr ""
+"Убрать вашу машину"
+
+#: src/amc/commands/vehicles.py:76
+msgid "Check a player's vehicle for custom parts"
+msgstr ""
+"Проверить машину игрока на кастомные детали"
+
+#: src/amc/commands/vehicles.py:89 src/amc/commands/vehicles.py:193
+msgid ""
+"<Title>Player not found</>\n"
+"\n"
+"Could not find a player matching that name."
+msgstr ""
+"<Title>Игрок не найден</>\n"
+"\n"
+"Не удалось найти игрока с таким именем."
+
+#: src/amc/commands/vehicles.py:112 src/amc/commands/vehicles.py:214
+msgid ""
+"<Title>Error</>\n"
+"\n"
+"Failed to fetch vehicle data. Is the player online?"
+msgstr ""
+"<Title>Ошибка</>\n"
+"\n"
+"Не удалось получить данные машины. Игрок в сети?"
+
+#: src/amc/commands/vehicles.py:119 src/amc/commands/vehicles.py:221
+#, python-brace-format
+msgid ""
+"<Title>No Vehicle</>\n"
+"\n"
+"{name} has no active vehicle."
+msgstr ""
+"<Title>Нет машины</>\n"
+"\n"
+"У {name} нет активной машины."
+
+#: src/amc/commands/vehicles.py:143
+#, python-brace-format
+msgid ""
+"\n"
+"{count} custom part(s):\n"
+"\n"
+"{parts}"
+msgstr ""
+"\n"
+"Кастомных деталей: {count}.\n"
+"\n"
+"{parts}"
+
+#: src/amc/commands/vehicles.py:150
+#, python-brace-format
+msgid ""
+"\n"
+"{count} incompatible part(s):\n"
+"\n"
+"{parts}"
+msgstr ""
+"\n"
+"Несовместимых деталей: {count}.\n"
+"\n"
+"{parts}"
+
+#: src/amc/commands/vehicles.py:159
+#, python-brace-format
+msgid ""
+"<Title>Mod Check</>\n"
+"\n"
+"<Bold>{name}</> — {vehicle}{issues}"
+msgstr ""
+"<Title>Проверка модификаций</>\n"
+"\n"
+"<Bold>{name}</> — {vehicle}{issues}"
+
+#: src/amc/commands/vehicles.py:169
+#, python-brace-format
+msgid ""
+"<Title>Parts Check</>\n"
+"\n"
+"<Bold>{name}</> — {vehicle}\n"
+"\n"
+"All stock parts."
+msgstr ""
+"<Title>Проверка деталей</>\n"
+"\n"
+"<Bold>{name}</> — {vehicle}\n"
+"\n"
+"Все детали заводские."
+
+#: src/amc/commands/vehicles.py:181
+msgid "List all parts on a player's vehicle"
+msgstr ""
+"Список всех деталей машины игрока"
+
+#: src/amc/commands/vehicles.py:233
+#, python-brace-format
+msgid ""
+"<Title>Parts List</>\n"
+"\n"
+"<Bold>{name}</> — {vehicle}\n"
+"\n"
+"No parts found."
+msgstr ""
+"<Title>Список деталей</>\n"
+"\n"
+"<Bold>{name}</> — {vehicle}\n"
+"\n"
+"Детали не найдены."
+
+#: src/amc/commands/vehicles.py:314
+#, python-brace-format
+msgid ""
+"<Title>Parts Check</>\n"
+"\n"
+"<Bold>{name}</> — {vehicle}"
+msgstr ""
+"<Title>Проверка деталей</>\n"
+"\n"
+"<Bold>{name}</> — {vehicle}"
+
+#: src/amc/commands/vehicles.py:327
+msgid "Stop renting out your vehicle"
+msgstr ""
+"Прекратить сдавать машину в аренду"
+
+#: src/amc/commands/vehicles.py:340
+msgid ""
+"<Title>Removing rentals</>\n"
+"Usage: /unrental, /unrental 2345, /unrental all"
+msgstr ""
+"<Title>Удаление аренды</>\n"
+"Использование: /unrental, /unrental 2345, /unrental all"
+
+#: src/amc/commands/vehicles.py:349
+msgid "Rentals removed"
+msgstr ""
+"Аренда удалена"
+
+#: src/amc/commands/vehicles.py:354
+msgid "Mark vehicle as for rental"
+msgstr ""
+"Сдать машину в аренду"
+
+#: src/amc/commands/vehicles.py:400
+msgid ""
+"<Title>Rental System</>\n"
+"You have multiple rentals. Sit in the original vehicle and run /rental to "
+"move it."
+msgstr ""
+"<Title>Система аренды</>\n"
+"У вас несколько аренд. Сядьте в исходную машину и выполните /rental, чтобы переместить её."
+
+#: src/amc/commands/vehicles.py:448
+#, python-brace-format
+msgid ""
+"<Title>Rental System</>\n"
+"#{id} - {name} moved to your current position."
+msgstr ""
+"<Title>Система аренды</>\n"
+"#{id} - {name} перемещена на вашу текущую позицию."
+
+#: src/amc/commands/vehicles.py:482
+msgid ""
+"<Title>Rental System</>\n"
+"No rentable vehicle found. Sit in your vehicle and run /rental."
+msgstr ""
+"<Title>Система аренды</>\n"
+"Машина для аренды не найдена. Сядьте в машину и выполните /rental."
+
+#: src/amc/commands/vehicles.py:499
+msgid ""
+"<Title>Rental System</>\n"
+"Only the company owner can rent out corporation vehicles."
+msgstr ""
+"<Title>Система аренды</>\n"
+"Только владелец компании может сдавать корпоративные машины."
+
+#: src/amc/commands/vehicles.py:555
+#, python-brace-format
+msgid ""
+"<Title>Marked as rental</>\n"
+"Players can /rent these:\n"
+"\n"
+"{names}{note}"
+msgstr ""
+"<Title>Помечено для аренды</>\n"
+"Игроки могут взять эти машины через /rent:\n"
+"\n"
+"{names}{note}"
+
+#: src/amc/commands/vehicles.py:563
+msgid "Rent a vehicle"
+msgstr ""
+"Взять машину в аренду"
+
+#: src/amc/commands/vehicles.py:583
+msgid ""
+"<Title>Rentals</>\n"
+"No rentals found."
+msgstr ""
+"<Title>Аренда</>\n"
+"Аренда не найдена."
+
+#: src/amc/commands/vehicles.py:606
+#, python-brace-format
+msgid ""
+"<Title>Available Rentals</>\n"
+"Type /rent [id] to rent.\n"
+"\n"
+"{names}"
+msgstr ""
+"<Title>Доступная аренда</>\n"
+"Введите /rent [id], чтобы взять машину.\n"
+"\n"
+"{names}"
+
+#: src/amc/commands/vehicles.py:614
+msgid "Player info not found"
+msgstr ""
+"Данные игрока не найдены"
+
+#: src/amc/commands/vehicles.py:626
+#, python-brace-format
+msgid "Brought to you by {company}"
+msgstr ""
+"Предоставлено компанией {company}"
+
+#: src/amc/commands/vehicles.py:632
+msgid "Rental not found"
+msgstr ""
+"Аренда не найдена"
+
+#: src/amc/commands/wanted.py:21
+msgid "List wanted criminals"
+msgstr ""
+"Список преступников в розыске"
+
+#: src/amc/commands/wanted.py:76
+msgid "No wanted criminals"
+msgstr ""
+"Преступников в розыске нет"
+
+#: src/amc/commands/wanted.py:150
+msgid "Criminal leaderboard — top 10 by criminal score"
+msgstr ""
+"Таблица криминала — топ-10 по криминальному счёту"
+
+#: src/amc/commands/wanted.py:169
+msgid "No criminals yet"
+msgstr ""
+"Преступников пока нет"
+
+#: src/amc/command_framework.py:217
+msgid ""
+"<Title>Command Deprecated</>\n"
+"This command is no longer available."
+msgstr ""
+"<Title>Команда устарела</>\n"
+"Эта команда больше недоступна."
+
+#: src/amc/command_framework.py:271
+#, python-brace-format
+msgid ""
+"<Title>Error</>\n"
+"{error}"
+msgstr ""
+"<Title>Ошибка</>\n"
+"{error}"
+
+#: src/amc/command_framework.py:292
+#, python-brace-format
+msgid ""
+"<Title>Usage</>\n"
+"{usage}"
+msgstr ""
+"<Title>Использование</>\n"
+"{usage}"
+
+#: src/amc_backend/settings.py:249
+msgid "English"
+msgstr ""
+"Английский"
+
+#: src/amc_backend/settings.py:250
+msgid "Indonesian"
+msgstr ""
+"Индонезийский"
+
+#: src/amc_backend/settings.py:251
+msgid "Simplified Chinese"
+msgstr ""
+"Китайский (упрощённый)"
+
+#: src/amc_backend/settings.py:252
+msgid "Russian"
+msgstr ""
+"Русский"
+
+#: src/amc/commands/general.py
+msgid "General"
+msgstr ""
+"Общее"
+
+#: src/amc/commands/general.py
+msgid "Admin"
+msgstr ""
+"Админ"
+
+#: src/amc/commands/general.py
+msgid "Vehicle Management"
+msgstr ""
+"Управление машинами"
+
+#: src/amc/commands/general.py
+msgid "Finance"
+msgstr ""
+"Финансы"
+
+#: src/amc/commands/general.py
+msgid "Events"
+msgstr ""
+"События"
+
+#: src/amc/commands/general.py
+msgid "Faction"
+msgstr ""
+"Фракция"
+
+#: src/amc/commands/general.py
+msgid "Teleportation"
+msgstr ""
+"Телепортация"
+
+#: src/amc/commands/general.py
+msgid "RP & Rescue"
+msgstr ""
+"RP и спасение"
+
+#: src/amc/commands/general.py
+msgid "Decals"
+msgstr ""
+"Наклейки"
+
+#: src/amc/commands/general.py
+msgid "Jobs"
+msgstr ""
+"Работы"
+
+#: src/amc/commands/general.py
+msgid "Social"
+msgstr ""
+"Общение"

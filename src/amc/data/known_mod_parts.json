@@ -623,5 +623,22 @@
       "PD_SC_Standard",
       "PoliceTire"
     ]
+  },
+  "hams-engines": {
+    "label": "AMC Hams Engines",
+    "source": "AMC Hams Engines pack (pak zzz_AMC_HamsEngines_v0.7.8_0.7.20_P.pak, sha256 3b71664785e78e5cadd1f70ff5209434254d69dd172121b1f29a3f478b5f6061, 2426648 bytes, 2026-12-09) - full Engines DataTable superset: 48 rows = the 36 parsed vanilla engine rows carried intact (stock cost/mass, 0 drift) plus these 10 new rows, with 4 new torque curves (Barra/I6Vtec/Rotary/Thumper) and engine sound cues. Keys are the DataTable ROW names (the part ids the client sends), e.g. TestEngine_MOAD = in-game 'M.O.A.D 900'; the asset names (Test_AMC_TruckSounder etc.) are powercalc keys only. Registry-only, not gated on install",
+    "updated": "2026-12-09",
+    "keys": [
+      "AMCEngine_Barra40",
+      "AMCEngine_BeetleF4",
+      "AMCEngine_Ecoshed3800",
+      "AMCEngine_Radial8",
+      "TestEngine_13bV6",
+      "TestEngine_330Kart",
+      "TestEngine_AMCI4Sounder",
+      "TestEngine_MOAD",
+      "TestEngine_Thumper",
+      "TestEngine_VTEC_I6_9K"
+    ]
   }
 }

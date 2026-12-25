@@ -219,7 +219,7 @@ class DefaultFetchTests(SimpleTestCase):
             self.assertEqual(roster[0]["UniqueID"], "42")
             self.assertEqual(roster[0]["PlayerName"], "P1")
             self.assertEqual(roster[0]["Location"], {"X": 5, "Y": 6, "Z": 7})
-            self.assertEqual(roster[0]["VehicleKey"], "")
+            self.assertEqual(roster[0]["VehicleKey"], "None")
             self.assertFalse(roster[0]["hidden"])
             self.assertAlmostEqual(cpp_ts, now_ms / 1000.0, places=2)
 
@@ -397,4 +397,34 @@ class DefaultFetchTests(SimpleTestCase):
         self.assertFalse(ok["hidden"])
         self.assertEqual(ok["Location"], {"X": 1, "Y": 2, "Z": 3})
         self.assertEqual(ok["PlayerName"], "O")
+
+    async def test_merged_roster_on_foot_marker_normalised(self):
+        """The C++ feed marks on-foot with an empty vehicle key; the merged
+        roster must expose the "None" sentinel the position-stream consumers
+        (amc-web) use to label a player as on foot, not a vehicle key they
+        cannot resolve."""
+        from amc.api.player_positions_common import _merge_masked_roster
+
+        locations = [
+            {"CharacterGuid": "G-FOOT", "Location": {"X": 1, "Y": 2, "Z": 3},
+             "VehicleKey": None},
+            {"CharacterGuid": "G-EMPTY", "Location": {"X": 4, "Y": 5, "Z": 6},
+             "VehicleKey": ""},
+            {"CharacterGuid": "G-CAR", "Location": {"X": 7, "Y": 8, "Z": 9},
+             "VehicleKey": "DUKE"},
+        ]
+        identity = [
+            {"CharacterGuid": "g-foot", "UniqueID": "1", "PlayerName": "F"},
+            {"CharacterGuid": "g-empty", "UniqueID": "2", "PlayerName": "E"},
+            {"CharacterGuid": "g-car", "UniqueID": "3", "PlayerName": "C"},
+        ]
+        with patch(
+            "amc.api.player_positions_common._get_hidden_player_unique_ids",
+            new=AsyncMock(return_value=(set(), set(), set())),
+        ):
+            roster, _ts = await _merge_masked_roster(locations, identity)
+        by_guid = {r["CharacterGuid"]: r for r in roster}
+        self.assertEqual(by_guid["G-FOOT"]["VehicleKey"], "None")
+        self.assertEqual(by_guid["G-EMPTY"]["VehicleKey"], "None")
+        self.assertEqual(by_guid["G-CAR"]["VehicleKey"], "DUKE")
 

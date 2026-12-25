@@ -359,6 +359,17 @@ class Character(models.Model):
     # Cached from CharacterLocation — updated by monitor_locations
     last_location = models.PointField(srid=0, dim=3, null=True, blank=True)
     last_vehicle_key = models.CharField(max_length=100, null=True, blank=True)
+    # /display cap: how many vehicles this character may keep as permanent
+    # world displays. Default 1; raise per character in the admin to allow
+    # more (livery artists, event showcases).
+    max_display_vehicles = models.PositiveIntegerField(
+        default=1,
+        help_text=(
+            "Maximum number of vehicles this character may keep marked as "
+            "permanent world displays via /display. Raise per character to "
+            "allow more; 0 blocks /display entirely."
+        ),
+    )
     last_online = models.DateTimeField(null=True, blank=True)
     # Legacy per-character login reward columns, retained for rollback safety.
     # Live streak state is account-level on Player (see above); these are no
@@ -1164,7 +1175,13 @@ class ScheduledEventManager(models.Manager.from_queryset(ScheduledEventQuerySet)
 
 
 def _default_underground_vehicle_types() -> list[str]:
-    return ["Small", "Pickup"]
+    """Empty = no vehicle-type restriction (Yuuka 2026-12-08).
+
+    Modded vehicles carry no ``vehicle_type`` in their data table, so a
+    default whitelist DQ'd them as unverifiable.  An empty list means every
+    vehicle type is allowed and skips the vehicle-type check entirely.
+    """
+    return []
 
 
 @final
@@ -1187,8 +1204,9 @@ class TTClass(models.Model):
             "Vehicle types allowed in races of this class. Values are gamedata "
             "vehicle_type strings (Small, Pickup, Truck, SemiTractor, "
             "SemiTrailer, Bus, SmallTrailer, Bike, Kart, HeavyMachinery, "
-            "Racecar, Motorhome). Fail-closed: an unmapped vehicle type is "
-            "always a violation."
+            "Racecar, Motorhome). Empty = no restriction (every vehicle type "
+            "allowed). When set, fail-closed: an unmapped vehicle type is a "
+            "violation."
         ),
     )
 
@@ -1272,9 +1290,9 @@ class ScheduledEvent(models.Model):
         blank=True,
         default=_default_underground_vehicle_types,
         help_text=(
-            "Allowed vehicle types (Yuuka 2026-10-04: default Small + "
-            "Pickup for ALL new SEs); empty = inherit the pinned HP "
-            "class's list"
+            "Allowed vehicle types. Empty = no restriction (every vehicle "
+            "type allowed, including modded vehicles with no vehicle_type); "
+            "otherwise this list overrides the pinned HP class's list."
         ),
     )
     is_rotation_instance = models.BooleanField(
@@ -1867,6 +1885,19 @@ class ChatTranslation(models.Model):
                 name="chat_translation_unique_source_lang",
             )
         ]
+
+
+@final
+class DiscordChatMessage(models.Model):
+    """Public message originating in one of Discord's translation channels."""
+
+    discord_message_id = models.BigIntegerField(unique=True)
+    channel_id = models.BigIntegerField(db_index=True)
+    source_language = models.CharField(max_length=16, blank=True, default="")
+    author_name = models.CharField(max_length=128)
+    discord_user_id = models.BigIntegerField(null=True, blank=True)
+    text = models.TextField()
+    timestamp = models.DateTimeField(db_index=True)
 
 
 @final
@@ -3509,6 +3540,13 @@ class WorldObject(models.Model):
     # Orientation and Scale
     yaw = models.FloatField(default=0.0, help_text="Rotation in degrees (0=X+, 90=Y+)")
     scale = models.FloatField(default=1.0, help_text="Uniform scale factor")
+    # Per-axis transform, written by /transform_object. NULL means "not set",
+    # which keeps every row written before these existed on yaw + uniform scale.
+    pitch = models.FloatField(null=True, blank=True, help_text="Rotation in degrees")
+    roll = models.FloatField(null=True, blank=True, help_text="Rotation in degrees")
+    scale_x = models.FloatField(null=True, blank=True, help_text="Length scale factor")
+    scale_y = models.FloatField(null=True, blank=True, help_text="Width scale factor")
+    scale_z = models.FloatField(null=True, blank=True, help_text="Height scale factor")
 
     tag = models.CharField(max_length=256, null=True, blank=True)
     notes = models.TextField(blank=True)
@@ -3519,12 +3557,21 @@ class WorldObject(models.Model):
             "X": self.location_x,
             "Y": self.location_y,
         }
+        # The per-axis fields win when they exist; the uniform `scale` and yaw
+        # stay the fallback for rows that predate them.
+        sx = self.scale_x if self.scale_x is not None else self.scale
+        sy = self.scale_y if self.scale_y is not None else self.scale
+        sz = self.scale_z if self.scale_z is not None else self.scale
         data = {
             "AssetPath": self.asset_path,
             "decal": {"DecalLayers": {}},
             "Location": current_location,
-            "scale": {"X": self.scale, "Z": self.scale, "Y": self.scale},
-            "Rotation": {"Roll": 0, "Pitch": 0, "Yaw": self.yaw},
+            "scale": {"X": sx, "Z": sz, "Y": sy},
+            "Rotation": {
+                "Roll": self.roll if self.roll is not None else 0,
+                "Pitch": self.pitch if self.pitch is not None else 0,
+                "Yaw": self.yaw,
+            },
         }
         if self.tag:
             data["tag"] = self.tag

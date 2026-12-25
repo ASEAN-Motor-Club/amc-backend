@@ -67,7 +67,7 @@ async def cmd_help(ctx: CommandContext):
         if cat != "General":
             # Translate category name if needed, but categories are usually IDs.
             # We can try to translate them or assume they are capitalized keys.
-            msg += _("<Title>{cat}</>\n<Secondary></>\n").format(cat=cat)
+            msg += _("<Title>{cat}</>\n<Secondary></>\n").format(cat=_(cat))
 
         for cmd in categories[cat]:
             name = cmd["name"]
@@ -146,7 +146,7 @@ async def cmd_verify(ctx: CommandContext, signed_message: str):
         asyncio.create_task(
             show_popup(
                 ctx.http_client_mod,
-                "You are now verified!",
+                _("You are now verified!"),
                 character_guid=ctx.character.guid,
                 player_id=str(ctx.player.unique_id),
             )
@@ -155,7 +155,7 @@ async def cmd_verify(ctx: CommandContext, signed_message: str):
         asyncio.create_task(
             show_popup(
                 ctx.http_client_mod,
-                f"Failed to verify: {e}",
+                _("Failed to verify: {error}").format(error=e),
                 character_guid=ctx.character.guid,
                 player_id=str(ctx.player.unique_id),
             )
@@ -167,20 +167,20 @@ async def cmd_verify(ctx: CommandContext, signed_message: str):
 )
 async def cmd_rename(ctx: CommandContext, name: str):
     if re.search(r"\[GOV\d*\]", name, re.IGNORECASE) and not ctx.character.is_gov_employee:
-        await ctx.reply("This tag is reserved for government employees.")
+        await ctx.reply(_("This tag is reserved for government employees."))
         return
 
     # Admin-imposed name lock — cannot be lifted by the player via /rename.
     if ctx.player.forced_name:
         await ctx.reply(
-            "Your name is locked by an admin and cannot be changed."
+            _("Your name is locked by an admin and cannot be changed.")
         )
         return
 
     clean_name = strip_all_tags(name)
 
     if len(clean_name) > 20 or "(" in clean_name:
-        await ctx.reply("Invalid name")
+        await ctx.reply(_("Invalid name"))
         return
 
     ctx.character.name = clean_name
@@ -236,10 +236,12 @@ async def cmd_song_request(ctx: CommandContext, song: str):
         asyncio.create_task(
             show_popup(
                 ctx.http_client_mod,
-                "<Title>Your song is being downloaded</>\n\nThis usually takes 30-60 seconds.",
+                _(
+                    "<Title>Your song is being downloaded</>\n\nThis usually takes 30-60 seconds."
+                ),
                 character_guid=ctx.character.guid,
                 player_id=str(ctx.player.unique_id),
             )
         )
     else:
-        await ctx.reply("Song request received")
+        await ctx.reply(_("Song request received"))

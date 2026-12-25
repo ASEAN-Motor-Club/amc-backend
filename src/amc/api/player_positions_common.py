@@ -226,7 +226,12 @@ async def _merge_masked_roster(locations, identity_players):
             "PlayerName": str(ident.get("PlayerName", "") or ""),
             "CharacterGuid": guid,
             "Location": e.get("Location") or {"X": 0.0, "Y": 0.0, "Z": 0.0},
-            "VehicleKey": e.get("VehicleKey") or "",
+            # The C++ telemetry feed sends "" for on foot; the Lua roster path
+            # sends "None". Position-stream consumers only recognise the
+            # literal "None" as on foot, so normalise the empty marker here —
+            # otherwise every player on foot renders as "driving unknown
+            # vehicle" (hidden players are re-masked to "" below).
+            "VehicleKey": e.get("VehicleKey") or "None",
         }
         if _should_hide_player(player, wanted_ids, police_ids, costume_ids, any_wanted):
             merged.append(_mask_hidden_player(player))

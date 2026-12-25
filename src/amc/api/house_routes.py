@@ -7,8 +7,11 @@ assembled):
 - `GET /api/houses/{housingKey}` — who owns the plot and every building placed on it, each with
   a model URL.
 - `GET /api/houses/models/{buildingKey}/{step}.glb` — the building as a GLB (glTF space:
-  meters, Y-up, origin = actor root).
-- `GET /api/houses/ground/{color|normal}.png` — the Jeju landscape grass the plot sits on.
+  meters, Y-up, origin = actor root). Its base-color textures are externalised as
+  `tex-<hash>.webp` files (`EXT_texture_webp`), shared across every building that uses them.
+- `GET /api/houses/textures/{name}` — those shared `tex-<sha16>.webp` texture files.
+- `GET /api/houses/ground/{color|normal}.webp` — the Jeju landscape grass the plot sits on
+  (opaque lossy WebP, no alpha).
 
 Both asset routes are static per game version, so they answer `immutable` for a year; the `?v=`
 carries `HOUSE_MODELS_VERSION` and is what actually invalidates them after a regenerate.
@@ -43,6 +46,8 @@ house_router = Router()
 
 # Building keys and ground texture kinds arrive in URLs; only ever open names that pass these.
 BUILDING_KEY_RE = re.compile(r"^[A-Za-z0-9_]+$")
+# Externalised, content-addressed shared textures written by the house-server exporter.
+TEXTURE_NAME_RE = re.compile(r"^tex-[0-9a-f]{16}\.webp$")
 GROUND_KINDS = {"color", "normal"}
 
 # The world save is a ~7 MB encrypted JSON; /world/ re-reads it per request, but this endpoint is
@@ -51,7 +56,7 @@ _world_cache: tuple[float, dict] | None = None
 # Published model names (`<buildingKey>_<step>`), keyed by the models dir's mtime.
 _models_cache: tuple[float, set[str]] | None = None
 
-# Models and ground PNGs only change when the set is republished, and every URL carries
+# Models and ground textures only change when the set is republished, and every URL carries
 # `?v=<HOUSE_MODELS_VERSION>`, so let browsers keep them for a year instead of re-downloading
 # up to 76 MB per view. Bumping the version is the only way to evict them.
 ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable"
@@ -135,16 +140,32 @@ def get_model(request, building_key: str, step: int):
     return response
 
 
-@house_router.get("/ground/{kind}.png")
+@house_router.get("/textures/{name}")
+def get_texture(request, name: str):
+    """A shared WebP texture referenced by the models (`tex-<sha256-16>.webp`). The name is
+    content-addressed, so it can be cached like the models."""
+    if not TEXTURE_NAME_RE.match(name):
+        raise Http404()
+
+    path = Path(settings.HOUSE_MODELS_PATH) / name
+    if not path.is_file():
+        raise Http404()
+
+    response = FileResponse(path.open("rb"), content_type="image/webp")
+    response["Cache-Control"] = ASSET_CACHE_CONTROL
+    return response
+
+
+@house_router.get("/ground/{kind}.webp")
 def get_ground(request, kind: str):
     if kind not in GROUND_KINDS:
         raise Http404()
 
-    path = Path(settings.HOUSE_MODELS_PATH) / f"ground_{kind}.png"
+    path = Path(settings.HOUSE_MODELS_PATH) / f"ground_{kind}.webp"
     if not path.is_file():
         raise Http404()
 
-    response = FileResponse(path.open("rb"), content_type="image/png")
+    response = FileResponse(path.open("rb"), content_type="image/webp")
     response["Cache-Control"] = ASSET_CACHE_CONTROL
     return response
 

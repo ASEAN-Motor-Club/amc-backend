@@ -6,9 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-03-19 19:39+0700\n"
-"PO-Revision-Date: 2025-12-21 21:51+0700\n"
-"Last-Translator: \n"
+"PO-Revision-Date: 2026-12-07 00:00+0700\n"
+"Last-Translator: Yumemi\n"
 "Language-Team: Indonesian\n"
 "Language: id\n"
 "MIME-Version: 1.0\n"
@@ -16,79 +15,176 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid ""
-"<Title>Command Deprecated</>\n"
-"This command is no longer available."
+#: src/amc/commands/admin.py:54
+msgid "Apply decals/parts to world vehicles"
 msgstr ""
+"Terapkan decal/suku cadang ke kendaraan dunia"
 
-#, python-brace-format
-msgid ""
-"<Title>Error</>\n"
-"{error}"
+#: src/amc/commands/admin.py:68
+msgid "World vehicle decals and parts applied."
 msgstr ""
-"<Title>Kesalahan</>\n"
-"{error}"
+"Decal dan suku cadang kendaraan dunia telah diterapkan."
 
-#, fuzzy, python-brace-format
-#| msgid ""
-#| "<Title>Error</>\n"
-#| "{error}"
-msgid ""
-"<Title>Usage</>\n"
-"{usage}"
-msgstr ""
-"<Title>Kesalahan</>\n"
-"{error}"
-
+#: src/amc/commands/admin.py:73
 msgid "Spawn display vehicles"
 msgstr "Munculkan kendaraan pajangan"
 
+#: src/amc/commands/admin.py:119
 msgid "Spawn dealership vehicles"
 msgstr "Munculkan kendaraan dealer"
 
-msgid "Spawn world assets"
-msgstr "Munculkan aset dunia"
-
-msgid "Spawn garages"
-msgstr "Munculkan garasi"
-
-msgid "Spawn a single garage"
-msgstr "Munculkan satu garasi"
-
-#, python-brace-format
-msgid "Garage spawned! Tag: {tag}"
-msgstr "Garasi muncul! Tag: {tag}"
-
-msgid "Remove nearby garages (within 100 units)"
+#: src/amc/commands/admin.py:130
+msgid "Spawn a vehicle dealership at your position (Admin)"
 msgstr ""
+"Buat dealer kendaraan di posisi Anda (Admin)"
 
-#, python-brace-format
-msgid ""
-"<Title>Garage Removed</>\n"
-"\n"
-"Removed {count} garage(s) near your location."
-msgstr ""
-
-#, python-brace-format
-msgid ""
-"\n"
-"\n"
-"<Warning>{no_tag} garage(s) had no tag and could not be despawned from the "
-"game world. They were only removed from the database.</>"
-msgstr ""
-
-msgid ""
-"<Title>No Garages Found</>\n"
-"\n"
-"No garages within 100 units of your location."
-msgstr ""
-
-msgid "Spawn a vehicle"
-msgstr "Munculkan kendaraan"
-
+#: src/amc/commands/admin.py:135 src/amc/commands/admin.py:405
+#: src/amc/commands/admin.py:455 src/amc/commands/admin.py:677
+#: src/amc/commands/admin.py:774 src/amc/commands/admin.py:864
+#: src/amc/commands/admin.py:939 src/amc/commands/admin.py:985
+#: src/amc/commands/admin.py:1085 src/amc/commands/admin.py:1118
+#: src/amc/commands/admin.py:1257 src/amc/commands/admin.py:1315
+#: src/amc/commands/admin.py:1378
 msgid "Admin-only"
 msgstr "Khusus Admin"
 
+#: src/amc/commands/admin.py:140
+msgid ""
+"<Title>Spawn Dealership</>\n"
+"\n"
+msgstr ""
+"<Title>Munculkan Dealer</>\n"
+"\n"
+""
+
+#: src/amc/commands/admin.py:147
+msgid ""
+"<Title>Unknown vehicle</>\n"
+"\n"
+"Use /spawn to list vehicle labels."
+msgstr ""
+"<Title>Kendaraan tidak dikenal</>\n"
+"\n"
+"Gunakan /spawn untuk melihat daftar kendaraan."
+
+#: src/amc/commands/admin.py:167
+msgid ""
+"<Title>No location</>\n"
+"\n"
+"Could not read your position."
+msgstr ""
+"<Title>Tidak ada lokasi</>\n"
+"\n"
+"Tidak dapat membaca posisi Anda."
+
+#: src/amc/commands/admin.py:181
+msgid ""
+"<Title>Teleport failed</>\n"
+"\n"
+"Dealership not placed."
+msgstr ""
+"<Title>Teleport gagal</>\n"
+"\n"
+"Dealer tidak ditempatkan."
+
+#: src/amc/commands/admin.py:209
+#, python-brace-format
+msgid ""
+"<Title>Dealership placed</>\n"
+"\n"
+"{vehicle} dealer at X={x:.0f} Y={y:.0f} (row {id}). Respawns on restart."
+msgstr ""
+"<Title>Dealer ditempatkan</>\n"
+"\n"
+"Dealer {vehicle} di X={x:.0f} Y={y:.0f} (baris {id}). Muncul kembali saat restart."
+
+#: src/amc/commands/admin.py:215
+msgid "Spawn world assets"
+msgstr "Munculkan aset dunia"
+
+#: src/amc/commands/admin.py:226
+msgid "Spawn garages"
+msgstr "Munculkan garasi"
+
+#: src/amc/commands/admin.py:247
+msgid "Spawn a single garage"
+msgstr "Munculkan satu garasi"
+
+#: src/amc/commands/admin.py:306
+#, python-brace-format
+msgid ""
+"<Title>{noun} Removed</>\n"
+"\n"
+"Removed {count} {noun_lower}(s) near your location."
+msgstr ""
+"<Title>{noun} Dihapus</>\n"
+"\n"
+"{count} {noun_lower} dihapus di sekitar lokasi Anda."
+
+#: src/amc/commands/admin.py:310
+#, python-brace-format
+msgid ""
+"\n"
+"\n"
+"<Warning>Failed to despawn {count} {noun_lower}(s) from the game world. They "
+"were removed from the database only.</>"
+msgstr ""
+"\n"
+"\n"
+"<Warning>Gagal menghapus {count} {noun_lower} dari dunia game. Hanya dihapus dari database.</>"
+
+#: src/amc/commands/admin.py:316
+#, python-brace-format
+msgid ""
+"<Title>No {noun}s Found</>\n"
+"\n"
+"No {noun_lower}s within {radius_m}m of your location."
+msgstr ""
+"<Title>{noun} Tidak Ditemukan</>\n"
+"\n"
+"Tidak ada {noun_lower} dalam {radius_m}m dari lokasi Anda."
+
+#: src/amc/commands/admin.py:323
+msgid "Remove nearby garages (within 10m)"
+msgstr ""
+"Hapus garasi di sekitar (dalam 10m)"
+
+#: src/amc/commands/admin.py:336
+msgid "Garage"
+msgstr ""
+"Garasi"
+
+#: src/amc/commands/admin.py:345
+msgid "Spawn a fuel pump at your location"
+msgstr ""
+"Munculkan pompa bahan bakar di lokasi Anda"
+
+#: src/amc/commands/admin.py:374
+#, python-brace-format
+msgid ""
+"<Title>Fuel Pump Spawned</>\n"
+"\n"
+"'{}' spawned at your location."
+msgstr ""
+"<Title>Pompa Bahan Bakar Dimunculkan</>\n"
+"\n"
+"'{}' dimunculkan di lokasi Anda."
+
+#: src/amc/commands/admin.py:382
+msgid "Remove nearby fuel pumps (within 10m)"
+msgstr ""
+"Hapus pompa bahan bakar di sekitar (dalam 10m)"
+
+#: src/amc/commands/admin.py:396
+msgid "Fuel Pump"
+msgstr ""
+"Pompa Bahan Bakar"
+
+#: src/amc/commands/admin.py:401
+msgid "Spawn a vehicle"
+msgstr "Munculkan kendaraan"
+
+#: src/amc/commands/admin.py:409
 msgid ""
 "<Title>Spawn Vehicle</>\n"
 "\n"
@@ -96,14 +192,13 @@ msgstr ""
 "<Title>Munculkan Kendaraan</>\n"
 "\n"
 
+#: src/amc/commands/admin.py:431
 msgid "Force exit vehicle (Admin)"
 msgstr "Paksa keluar kendaraan (Admin)"
 
-#, fuzzy
-#| msgid "Teleport to a location"
-msgid "Teleport a player to a location (Admin)"
-msgstr "Teleportasi ke lokasi"
-
+#: src/amc/commands/admin.py:467 src/amc/commands/admin.py:602
+#: src/amc/commands/admin.py:1453 src/amc/commands/police.py:212
+#: src/amc/commands/police.py:295 src/amc/commands/teleport.py:290
 msgid ""
 "<Title>Player not found</>\n"
 "\n"
@@ -113,10 +208,12 @@ msgstr ""
 "\n"
 "Pastikan Anda mengetik nama dengan benar."
 
+#: src/amc/commands/admin.py:477
 msgid "You cannot teleport yourself with this command. Use /tp instead."
 msgstr ""
 "Anda tidak dapat memindahkan diri sendiri dengan perintah ini. Gunakan /tp."
 
+#: src/amc/commands/admin.py:495 src/amc/commands/teleport.py:519
 #, python-brace-format
 msgid ""
 "Teleport point not found\n"
@@ -129,74 +226,854 @@ msgstr ""
 "\n"
 "{locations}"
 
-#, fuzzy, python-brace-format
-#| msgid "Teleport to a location"
-msgid "Teleported {player} to {location}"
-msgstr "Teleportasi ke lokasi"
+#: src/amc/commands/admin.py:526
+#, python-brace-format
+msgid ""
+"<Title>Teleported</>\n"
+"\n"
+"You have been teleported to {location} by {admin}."
+msgstr ""
+"<Title>Diteleportasi</>\n"
+"\n"
+"Anda telah diteleportasi ke {location} oleh {admin}."
 
+#: src/amc/commands/admin.py:551
+msgid ""
+"<Title>Arrested</>\n"
+"<Warning>You have been jailed by an admin.</>\n"
+"You will be released in 60 seconds."
+msgstr ""
+"<Title>Ditangkap</>\n"
+"<Warning>Anda dipenjara oleh admin.</>\n"
+"Anda akan dibebaskan dalam 60 detik."
+
+#: src/amc/commands/admin.py:558
+#, python-brace-format
+msgid "Teleported {player} to {location}"
+msgstr ""
+"{player} diteleportasi ke {location}"
+
+#: src/amc/commands/admin.py:566
+msgid "Deprecated: use /tp <player> <location> (Admin)"
+msgstr ""
+"Usang: gunakan /tp <player> <location> (Admin)"
+
+#: src/amc/commands/admin.py:570
+msgid ""
+"<Title>Command Deprecated</>\n"
+"Use /tp <player_name> <location> instead."
+msgstr ""
+"<Title>Perintah Usang</>\n"
+"Gunakan /tp <player_name> <location>."
+
+#: src/amc/commands/admin.py:585
+msgid "Bill a player (Admin)"
+msgstr ""
+"Tagih pemain (Admin)"
+
+#: src/amc/commands/admin.py:622 src/amc/commands/admin.py:1471
+#: src/amc/commands/police.py:257 src/amc/commands/police.py:318
+msgid "Character not found in database."
+msgstr ""
+"Karakter tidak ditemukan di database."
+
+#: src/amc/commands/admin.py:627
+#, python-brace-format
+msgid "Cannot bill {name}: no driver level."
+msgstr ""
+"Tidak dapat menagih {name}: tidak ada level pengemudi."
+
+#: src/amc/commands/admin.py:659
+msgid "Billed {name} for {amount:,} coins."
+msgstr ""
+"{name} ditagih {amount:,} koin."
+
+#: src/amc/commands/admin.py:664
+msgid "{name} has been billed {amount:,} for public service."
+msgstr ""
+"{name} ditagih {amount:,} untuk layanan publik."
+
+#: src/amc/commands/admin.py:672
+msgid "Check cargo in a player's current vehicle (Admin)"
+msgstr ""
+"Periksa kargo di kendaraan pemain saat ini (Admin)"
+
+#: src/amc/commands/admin.py:684 src/amc/commands/admin.py:779
+#: src/amc/commands/admin.py:869
+msgid "Could not fetch player list."
+msgstr ""
+"Tidak dapat mengambil daftar pemain."
+
+#: src/amc/commands/admin.py:697 src/amc/commands/admin.py:791
+#: src/amc/commands/admin.py:881 src/amc/commands/admin.py:1274
+#: src/amc/commands/admin.py:1323
+#, python-brace-format
+msgid "Player '{name}' not found."
+msgstr ""
+"Pemain '{name}' tidak ditemukan."
+
+#: src/amc/commands/admin.py:707
+msgid "Could not resolve character GUID."
+msgstr ""
+"Tidak dapat menemukan GUID karakter."
+
+#: src/amc/commands/admin.py:714
+#, python-brace-format
+msgid ""
+"<Title>No Vehicle</>\n"
+"\n"
+"{name} is not in a vehicle."
+msgstr ""
+"<Title>Tidak Ada Kendaraan</>\n"
+"\n"
+"{name} tidak berada di kendaraan."
+
+#: src/amc/commands/admin.py:721
+#, python-brace-format
+msgid "<Title>Vehicle Cargo — {name}</>"
+msgstr ""
+"<Title>Kargo Kendaraan — {name}</>"
+
+#: src/amc/commands/admin.py:745
+#, python-brace-format
+msgid "Delivery #{id}"
+msgstr ""
+"Pengiriman #{id}"
+
+#: src/amc/commands/admin.py:749
+#, python-brace-format
+msgid "dmg:{d:.0f}%"
+msgstr ""
+"rusak:{d:.0f}%"
+
+#: src/amc/commands/admin.py:751
+msgid "(empty container)"
+msgstr ""
+"(kontainer kosong)"
+
+#: src/amc/commands/admin.py:759
+msgid "empty"
+msgstr ""
+"kosong"
+
+#: src/amc/commands/admin.py:762
+msgid ""
+"\n"
+"No cargo loaded."
+msgstr ""
+"\n"
+"Tidak ada kargo dimuat."
+
+#: src/amc/commands/admin.py:769
+msgid "Mute a player (Admin)"
+msgstr ""
+"Bisukan pemain (Admin)"
+
+#: src/amc/commands/admin.py:798 src/amc/commands/admin.py:888
+msgid "Could not resolve player ID."
+msgstr ""
+"Tidak dapat menemukan ID pemain."
+
+#: src/amc/commands/admin.py:806
+msgid "Invalid duration. Use a number of seconds or omit for permanent."
+msgstr ""
+"Durasi tidak valid. Gunakan jumlah detik atau kosongkan untuk permanen."
+
+#: src/amc/commands/admin.py:812
+#, python-brace-format
+msgid "Failed to mute player: {error}"
+msgstr ""
+"Gagal membisukan pemain: {error}"
+
+#: src/amc/commands/admin.py:846
+msgid "permanently"
+msgstr ""
+"permanen"
+
+#: src/amc/commands/admin.py:848
+#, python-brace-format
+msgid "for {seconds}s"
+msgstr ""
+"selama {seconds} detik"
+
+#: src/amc/commands/admin.py:851
+#, python-brace-format
+msgid ""
+"<Title>Player Muted</>\n"
+"\n"
+"{name} has been muted {duration}."
+msgstr ""
+"<Title>Pemain Dibisukan</>\n"
+"\n"
+"{name} telah dibisukan {duration}."
+
+#: src/amc/commands/admin.py:859
+msgid "Unmute a player (Admin)"
+msgstr ""
+"Bunyikan kembali pemain (Admin)"
+
+#: src/amc/commands/admin.py:894
+#, python-brace-format
+msgid "Failed to unmute player: {error}"
+msgstr ""
+"Gagal membunyikan pemain: {error}"
+
+#: src/amc/commands/admin.py:928
+#, python-brace-format
+msgid ""
+"<Title>Player Unmuted</>\n"
+"\n"
+"{name} has been unmuted."
+msgstr ""
+"<Title>Bisukan Dibuka</>\n"
+"\n"
+"{name} tidak lagi dibisukan."
+
+#: src/amc/commands/admin.py:934
+msgid "Spawn an asset at your location (Admin)"
+msgstr ""
+"Munculkan aset di lokasi Anda (Admin)"
+
+#: src/amc/commands/admin.py:970
+#, python-brace-format
+msgid "Spawned asset: {path} (#{id})"
+msgstr ""
+"Aset dimunculkan: {path} (#{id})"
+
+#: src/amc/commands/admin.py:979
+msgid "Spawn a garage/world object by alias at your location (Admin)"
+msgstr ""
+"Munculkan garasi/objek dunia berdasarkan alias di lokasi Anda (Admin)"
+
+#: src/amc/commands/admin.py:1006
+#, python-brace-format
+msgid ""
+"<Title>Unknown Alias</>\n"
+"\n"
+"No spawnable object named {alias}.\n"
+"Use /spawn_object to list available aliases."
+msgstr ""
+"<Title>Alias Tidak Dikenal</>\n"
+"\n"
+"Tidak ada objek yang bisa dimunculkan bernama {alias}.\n"
+"Gunakan /spawn_object untuk melihat daftar alias."
+
+#: src/amc/commands/admin.py:1046
+#, python-brace-format
+msgid ""
+"<Title>Object Spawned</>\n"
+"\n"
+"{desc} (<Bold>{alias}</>) spawned (#{id})."
+msgstr ""
+"<Title>Objek Dimunculkan</>\n"
+"\n"
+"{desc} (<Bold>{alias}</>) dimunculkan (#{id})."
+
+#: src/amc/commands/admin.py:1054
+msgid "Toggle admin status (test server only)"
+msgstr ""
+"Alihkan status admin (hanya server uji)"
+
+#: src/amc/commands/admin.py:1069
+msgid ""
+"<Title>Admin Removed</>\n"
+"\n"
+"You are no longer an admin."
+msgstr ""
+"<Title>Admin Dicabut</>\n"
+"\n"
+"Anda bukan lagi admin."
+
+#: src/amc/commands/admin.py:1074
+msgid ""
+"<Title>Admin Granted</>\n"
+"\n"
+"You are now an admin."
+msgstr ""
+"<Title>Admin Diberikan</>\n"
+"\n"
+"Anda sekarang admin."
+
+#: src/amc/commands/admin.py:1080
+msgid "Save your current vehicle with a name (Admin)"
+msgstr ""
+"Simpan kendaraan Anda saat ini dengan nama (Admin)"
+
+#: src/amc/commands/admin.py:1089
+msgid ""
+"<Title>Usage</>\n"
+"\n"
+"/save_vehicle [name]"
+msgstr ""
+"<Title>Penggunaan</>\n"
+"\n"
+"/save_vehicle [name]"
+
+#: src/amc/commands/admin.py:1096
+msgid ""
+"<Title>No Vehicle</>\n"
+"\n"
+"No vehicle found to save."
+msgstr ""
+"<Title>Tidak Ada Kendaraan</>\n"
+"\n"
+"Tidak ada kendaraan untuk disimpan."
+
+#: src/amc/commands/admin.py:1103
+#, python-brace-format
+msgid ""
+"<Title>Vehicle Saved</>\n"
+"\n"
+"{vehicle_name} saved as <Bold>{alias}</> (#{id})"
+msgstr ""
+"<Title>Kendaraan Disimpan</>\n"
+"\n"
+"{vehicle_name} disimpan sebagai <Bold>{alias}</> (#{id})"
+
+#: src/amc/commands/admin.py:1113
+msgid "Spawn a saved vehicle by name (Admin)"
+msgstr ""
+"Munculkan kendaraan tersimpan berdasarkan nama (Admin)"
+
+#: src/amc/commands/admin.py:1122
+msgid ""
+"<Title>Usage</>\n"
+"\n"
+"/spawn_vehicle [name]"
+msgstr ""
+"<Title>Penggunaan</>\n"
+"\n"
+"/spawn_vehicle [name]"
+
+#: src/amc/commands/admin.py:1130
+msgid ""
+"<Title>Not Found</>\n"
+"\n"
+"No saved vehicle with that name."
+msgstr ""
+"<Title>Tidak Ditemukan</>\n"
+"\n"
+"Tidak ada kendaraan tersimpan dengan nama itu."
+
+#: src/amc/commands/admin.py:1144
+#, python-brace-format
+msgid ""
+"<Title>Vehicle Spawned</>\n"
+"\n"
+"{vehicle_name} (<Bold>{alias}</>)"
+msgstr ""
+"<Title>Kendaraan Dimunculkan</>\n"
+"\n"
+"{vehicle_name} (<Bold>{alias}</>)"
+
+#: src/amc/commands/admin.py:1251
+msgid "Force rename a player (locked vs /rename & character switch) (Admin)"
+msgstr ""
+"Paksa ganti nama pemain (mengunci terhadap /rename & pergantian karakter) (Admin)"
+
+#: src/amc/commands/admin.py:1264
+msgid ""
+"<Title>Invalid Name</>\n"
+"\n"
+"Names must be at most 20 characters and cannot contain '('."
+msgstr ""
+"<Title>Nama Tidak Valid</>\n"
+"\n"
+"Nama maksimal 20 karakter dan tidak boleh mengandung '(' ."
+
+#: src/amc/commands/admin.py:1298
+#, python-brace-format
+msgid ""
+"<Title>Forced Rename</>\n"
+"\n"
+"{old} is now forced to the name <Bold>{new}</>. They cannot change it via /"
+"rename or by switching characters."
+msgstr ""
+"<Title>Ganti Nama Paksa</>\n"
+"\n"
+"{old} sekarang dipaksa memakai nama <Bold>{new}</>. Mereka tidak dapat mengubahnya lewat /rename atau dengan mengganti karakter."
+
+#: src/amc/commands/admin.py:1302
+#, python-brace-format
+msgid "{admin} force-renamed {player} to {name}."
+msgstr ""
+"{admin} memaksa mengganti nama {player} menjadi {name}."
+
+#: src/amc/commands/admin.py:1310
+msgid "Remove an admin-imposed name lock (Admin)"
+msgstr ""
+"Hapus kunci nama yang dipasang admin (Admin)"
+
+#: src/amc/commands/admin.py:1329
+#, python-brace-format
+msgid "{name} does not have a forced name."
+msgstr ""
+"{name} tidak memiliki nama paksa."
+
+#: src/amc/commands/admin.py:1351
+#, python-brace-format
+msgid ""
+"<Title>Name Lock Removed</>\n"
+"\n"
+"{name} can now choose their own name again."
+msgstr ""
+"<Title>Kunci Nama Dihapus</>\n"
+"\n"
+"{name} sekarang dapat memilih namanya sendiri lagi."
+
+#: src/amc/commands/admin.py:1356
+#, python-brace-format
+msgid "{admin} removed the forced name on {player}."
+msgstr ""
+"{admin} menghapus nama paksa pada {player}."
+
+#: src/amc/commands/admin.py:1365
+msgid "Re-arm a character's exclusive-progression flag (Admin)"
+msgstr ""
+"Aktifkan ulang flag progresi eksklusif karakter (Admin)"
+
+#: src/amc/commands/admin.py:1387
+#, python-brace-format
+msgid ""
+"<Title>Not Found</>\n"
+"\n"
+"No unambiguous character named {name} — exact names only when several "
+"players share it."
+msgstr ""
+"<Title>Tidak Ditemukan</>\n"
+"\n"
+"Tidak ada karakter yang jelas bernama {name} — gunakan nama persis jika beberapa pemain memakainya."
+
+#: src/amc/commands/admin.py:1397
+#, python-brace-format
+msgid ""
+"<Title>Already Armed</>\n"
+"\n"
+"{name}'s exclusive-progression flag is already True — nothing to do."
+msgstr ""
+"<Title>Sudah Aktif</>\n"
+"\n"
+"Flag progresi eksklusif {name} sudah True — tidak ada yang perlu dilakukan."
+
+#: src/amc/commands/admin.py:1423
+#, python-brace-format
+msgid ""
+"<Title>Progression Re-armed</>\n"
+"\n"
+"{name}'s exclusive-progression flag is True again (was {previous})."
+msgstr ""
+"<Title>Progresi Diaktifkan Ulang</>\n"
+"\n"
+"Flag progresi eksklusif {name} kembali True (sebelumnya {previous})."
+
+#: src/amc/commands/admin.py:1432
+msgid "Toggle the invisible server-side no-teleport lock on a player (Admin)"
+msgstr ""
+"Alihkan kunci tanpa-teleport tak terlihat di sisi server pada pemain (Admin)"
+
+#: src/amc/commands/admin.py:1463
+msgid "Cannot resolve the target's character GUID."
+msgstr ""
+"Tidak dapat menemukan GUID karakter target."
+
+#: src/amc/commands/admin.py:1482
+msgid "locked"
+msgstr ""
+"terkunci"
+
+#: src/amc/commands/admin.py:1482
+msgid "unlocked"
+msgstr ""
+"dibuka"
+
+#: src/amc/commands/admin.py:1484
+#, python-brace-format
+msgid ""
+"<Title>No-Teleport {state}</>\n"
+"\n"
+"{name} is now teleport-{state}."
+msgstr ""
+"<Title>Teleport {state}</>\n"
+"\n"
+"{name}: teleport kini {state}."
+
+#: src/amc/commands/decals.py:9
 msgid "List your saved decals"
 msgstr "Lihat stiker tersimpan Anda"
 
+#: src/amc/commands/decals.py:21
+#, python-brace-format
+msgid ""
+"<Title>Your Decals</>\n"
+"-<Highlight>/apply_decal [name_or_hash]</> to apply a decal\n"
+"-<Highlight>/save_decal [name_or_hash]</> while in a vehicle to save its "
+"decal\n"
+"\n"
+"<Bold>Your decals:</>\n"
+"{decals}"
+msgstr ""
+"<Title>Decal Anda</>\n"
+"-<Highlight>/apply_decal [name_or_hash]</> untuk menerapkan decal\n"
+"-<Highlight>/save_decal [name_or_hash]</> saat di kendaraan untuk menyimpan decalnya\n"
+"\n"
+"<Bold>Decal Anda:</>\n"
+"{decals}"
+
+#: src/amc/commands/decals.py:33
 msgid "Save your current vehicle decal"
 msgstr "Simpan stiker kendaraan Anda saat ini"
 
+#: src/amc/commands/decals.py:56
+#, python-brace-format
+msgid ""
+"<Title>Decal Saved!</>\n"
+"{name} has been saved.\n"
+"ID: <Event>{decal_id}</>\n"
+"Apply with: <Highlight>/apply_decal {name}</>\n"
+"See all: <Highlight>/decals</>"
+msgstr ""
+"<Title>Decal Disimpan!</>\n"
+"{name} telah disimpan.\n"
+"ID: <Event>{decal_id}</>\n"
+"Terapkan dengan: <Highlight>/apply_decal {name}</>\n"
+"Lihat semua: <Highlight>/decals</>"
+
+#: src/amc/commands/decals.py:66
 msgid "Apply a saved decal"
 msgstr "Terapkan stiker tersimpan"
 
+#: src/amc/commands/decals.py:80
+#, python-brace-format
+msgid ""
+"<Title>Decal not found</>\n"
+"\n"
+"{decals}"
+msgstr ""
+"<Title>Decal tidak ditemukan</>\n"
+"\n"
+"{decals}"
+
+#: src/amc/commands/events.py:34
 msgid "Start event with staggered delay"
 msgstr "Mulai acara dengan penundaan bertahap"
 
-msgid "Automatically grid players for event"
-msgstr "Atur grid pemain secara otomatis untuk acara"
+#: src/amc/commands/events.py:56 src/amc/commands/events.py:93
+msgid "You are not in an active event. Join it from the Events tab first."
+msgstr ""
+"Anda tidak berada dalam event aktif. Bergabunglah lewat tab Events terlebih dahulu."
 
+#: src/amc/commands/events.py:71
+msgid ""
+"Automatically grid players for event (optionally by the id of a previous "
+"event, or 'last')"
+msgstr ""
+"Atur grid pemain secara otomatis untuk event (opsional berdasarkan id event sebelumnya, atau 'last')"
+
+#: src/amc/commands/events.py:114
+#, python-brace-format
+msgid ""
+"[GRID] {placed} of {ranked} classified finishers from #{event_id} are in "
+"this event."
+msgstr ""
+"[GRID] {placed} dari {ranked} finisher terklasifikasi dari #{event_id} ada di event ini."
+
+#: src/amc/commands/events.py:137
+#, python-brace-format
+msgid "Event id must be a number (e.g. /auto_grid 225), not {value}"
+msgstr ""
+"ID event harus berupa angka (misalnya /auto_grid 225), bukan {value}"
+
+#: src/amc/commands/events.py:145
+#, python-brace-format
+msgid "No event #{id}"
+msgstr ""
+"Tidak ada event #{id}"
+
+#: src/amc/commands/events.py:149
+#, python-brace-format
+msgid "Event #{id} is not finished yet"
+msgstr ""
+"Event #{id} belum selesai"
+
+#: src/amc/commands/events.py:162
+#, python-brace-format
+msgid ""
+"Event #{id} has no classified finishers (every entry was disqualified or did "
+"not finish)"
+msgstr ""
+"Event #{id} tidak memiliki finisher terklasifikasi (semua peserta didiskualifikasi atau tidak finis)"
+
+#: src/amc/commands/events.py:190
 msgid "See the results of active events"
 msgstr "Lihat hasil acara aktif"
 
+#: src/amc/commands/events.py:200
+msgid "No active events"
+msgstr ""
+"Tidak ada event aktif"
+
+#: src/amc/commands/events.py:212
 msgid "Creates an event properly"
 msgstr "Membuat acara dengan benar"
 
+#: src/amc/commands/events.py:237 src/amc/commands/events.py:295
+msgid "No active events right now."
+msgstr ""
+"Tidak ada event aktif saat ini."
+
+#: src/amc/commands/events.py:244
+msgid "There does not seem to be an active event."
+msgstr ""
+"Sepertinya tidak ada event aktif."
+
+#: src/amc/commands/events.py:250
+#, python-brace-format
+msgid "Event is up: {name}. Open the Events tab and join it to race."
+msgstr ""
+"Event sudah aktif: {name}. Buka tab Events dan bergabunglah untuk balapan."
+
+#: src/amc/commands/events.py:254
+#, python-brace-format
+msgid "Failed to setup event: {error}"
+msgstr ""
+"Gagal menyiapkan event: {error}"
+
+#: src/amc/commands/events.py:264
 msgid "List current and upcoming scheduled events"
 msgstr "Lihat acara terjadwal saat ini dan mendatang"
 
+#: src/amc/commands/events.py:282
+#, python-brace-format
+msgid ""
+"<Title>{name}</>\n"
+"Use <Highlight>/setup_event</> to start it\n"
+"<Secondary>{start} - {end}</>\n"
+"{description}"
+msgstr ""
+"<Title>{name}</>\n"
+"Gunakan <Highlight>/setup_event</> untuk memulainya\n"
+"<Secondary>{start} - {end}</>\n"
+"{description}"
+
+#: src/amc/commands/events.py:298
+#, python-brace-format
+msgid ""
+"[EVENTS]\n"
+"\n"
+"{events}"
+msgstr ""
+"[EVENTS]\n"
+"\n"
+"{events}"
+
+#: src/amc/commands/events.py:303
 msgid "Initiate a 5 second countdown"
 msgstr "Mulai hitungan mundur 5 detik"
 
+#: src/amc/commands/events.py:393
+#, python-brace-format
+msgid "Repaired {repaired} of {damaged} damaged parts."
+msgstr ""
+"Memperbaiki {repaired} dari {damaged} suku cadang rusak."
+
+#: src/amc/commands/events.py:397
+#, python-brace-format
+msgid " ({failed} part writes failed)"
+msgstr ""
+" ({failed} penulisan suku cadang gagal)"
+
+#: src/amc/commands/events.py:400
+msgid "No repair: you are not in a usable vehicle."
+msgstr ""
+"Tidak ada perbaikan: Anda tidak berada di kendaraan yang bisa dipakai."
+
+#: src/amc/commands/events.py:402
+msgid "No repair: the repair service is not available on this server."
+msgstr ""
+"Tidak ada perbaikan: layanan perbaikan tidak tersedia di server ini."
+
+#: src/amc/commands/events.py:403
+#, python-brace-format
+msgid "No repair: request failed (status {status})."
+msgstr ""
+"Tidak ada perbaikan: permintaan gagal (status {status})."
+
+#: src/amc/commands/events.py:420 src/amc/commands/events.py:449
+msgid "Repair cancelled — position unknown."
+msgstr ""
+"Perbaikan dibatalkan — posisi tidak diketahui."
+
+#: src/amc/commands/events.py:428
+#, python-brace-format
+msgid "Repair in {remaining}..."
+msgstr ""
+"Perbaikan dalam {remaining}..."
+
+#: src/amc/commands/events.py:441
+msgid "Repair cancelled — you left the event."
+msgstr ""
+"Perbaikan dibatalkan — Anda keluar dari event."
+
+#: src/amc/commands/events.py:456
+msgid "Repair cancelled — you moved."
+msgstr ""
+"Perbaikan dibatalkan — Anda bergerak."
+
+#: src/amc/commands/events.py:468
+msgid "Repair failed — try again."
+msgstr ""
+"Perbaikan gagal — coba lagi."
+
+#: src/amc/commands/events.py:479
+msgid ""
+"Repair your vehicle during an active event (5 second countdown, cancelled if "
+"you move)"
+msgstr ""
+"Perbaiki kendaraan Anda selama event aktif (hitung mundur 5 detik, batal jika Anda bergerak)"
+
+#: src/amc/commands/events.py:489
+msgid "Repair: the service is unavailable right now."
+msgstr ""
+"Perbaikan: layanan sedang tidak tersedia."
+
+#: src/amc/commands/events.py:493
+msgid "Repair: you must be in an active event to repair."
+msgstr ""
+"Perbaikan: Anda harus berada di event aktif."
+
+#: src/amc/commands/events.py:498
+msgid "Repair: a countdown is already running."
+msgstr ""
+"Perbaikan: hitung mundur sudah berjalan."
+
+#: src/amc/commands/events.py:507
+msgid ""
+"Toggle the event you are in between legal and illegal (illegal races get "
+"start-line DQ, the 60s announcement and the star Wanted)"
+msgstr ""
+"Alihkan event Anda antara legal dan ilegal (balapan ilegal mendapat DQ di garis start, pengumuman 60 detik, dan bintang Wanted)"
+
+#: src/amc/commands/events.py:536
+msgid ""
+"<Title>No event</>\n"
+"You are not inside an active event."
+msgstr ""
+"<Title>Tidak ada event</>\n"
+"Anda tidak berada di dalam event aktif."
+
+#: src/amc/commands/events.py:543
+msgid ""
+"<Title>Not your event</>\n"
+"Only the event owner can change its legality."
+msgstr ""
+"<Title>Bukan event Anda</>\n"
+"Hanya pemilik event yang dapat mengubah legalitasnya."
+
+#: src/amc/commands/events.py:550
+msgid "ILLEGAL"
+msgstr ""
+"ILEGAL"
+
+#: src/amc/commands/events.py:550
+msgid "LEGAL"
+msgstr ""
+"LEGAL"
+
+#: src/amc/commands/events.py:552
+#, python-brace-format
+msgid ""
+"<Title>Race legality updated</>\n"
+"{name} is now <Highlight>{label}</>."
+msgstr ""
+"<Title>Legalitas balapan diperbarui</>\n"
+"{name} sekarang <Highlight>{label}</>."
+
+#: src/amc/commands/faction.py:268
+msgid ""
+"Confiscated ${total:,} in illegal earnings from {name}. Your share: $"
+"{share:,}."
+msgstr ""
+"Menyita ${total:,} penghasilan ilegal dari {name}. Bagian Anda: ${share:,}."
+
+#: src/amc/commands/faction.py:280
+msgid "Police confiscated ${amount:,} in illegal earnings from your account."
+msgstr ""
+"Polisi menyita ${amount:,} penghasilan ilegal dari akun Anda."
+
+#: src/amc/commands/faction.py:376
+msgid "{names} arrested by {officer}! ${amount:,} confiscated."
+msgstr ""
+"{names} ditangkap oleh {officer}! ${amount:,} disita."
+
+#: src/amc/commands/faction.py:386
+#, python-brace-format
+msgid "{names} arrested by {officer}!"
+msgstr ""
+"{names} ditangkap oleh {officer}!"
+
+#: src/amc/commands/faction.py:397
+msgid "Arrest nearby suspects (Cops only) — DEPRECATED"
+msgstr ""
+"Tangkap tersangka di sekitar (hanya polisi) — USANG"
+
+#: src/amc/commands/faction.py:404
+msgid ""
+"<Title>Command Deprecated</>\n"
+"\n"
+"/arrest is no longer available. Suspects are now arrested automatically when "
+"they log out near police, enter restricted zones, or use modded vehicles."
+msgstr ""
+"<Title>Perintah Usang</>\n"
+"\n"
+"/arrest tidak lagi tersedia. Tersangka kini ditangkap otomatis saat keluar di dekat polisi, memasuki zona terlarang, atau memakai kendaraan modifikasi."
+
+#: src/amc/commands/finance.py:37
+#, python-brace-format
+msgid ""
+"<Warning>Invalid amount:</> {amount}\n"
+"Please enter a positive number, e.g. /donate 1,000"
+msgstr ""
+"<Warning>Jumlah tidak valid:</> {amount}\n"
+"Masukkan angka positif, misalnya /donate 1,000"
+
+#: src/amc/commands/finance.py:43
+msgid "Amount must be greater than 0."
+msgstr ""
+"Jumlah harus lebih dari 0."
+
+#: src/amc/commands/finance.py:50
 msgid "Access your bank account"
 msgstr "Akses rekening bank Anda"
 
-#, fuzzy
-#| msgid ""
-#| "<Title>Your Bank ASEAN Account</>\n"
-#| "\n"
-#| "<Bold>Balance:</> <Money>{balance:,}</>\n"
-#| "<Small>Daily (IRL) Interest Rate: 2.2% (offline), 4.4% (online).</>\n"
-#| "<Bold>Loans:</> <Money>{loan_balance:,}</>\n"
-#| "<Bold>Max Available Loan:</> <Money>{max_loan:,}</>\n"
-#| "<Small>{max_loan_reason}</>\n"
-#| "<Bold>Earnings Saving Rate:</> <Money>{saving_rate_pct:.0f}%</>\n"
-#| "<Small>Use /set_saving_rate [percentage] to automatically set aside your "
-#| "earnings into your account.</>\n"
-#| "\n"
-#| "Commands:\n"
-#| "<Highlight>/set_saving_rate [percentage]</> - Automatically set aside "
-#| "your earnings into your account\n"
-#| "<Highlight>/withdraw [amount]</> - Withdraw from your bank account\n"
-#| "<Highlight>/loan [amount]</> - Take out a loan\n"
-#| "\n"
-#| "How to Put Money in the Bank\n"
-#| "<Secondary>Use the /set_saving_rate command to set how much you want to "
-#| "save. It's 0 by default.</>\n"
-#| "<Secondary>You can only fill your bank account by saving your earnings on "
-#| "this server, not through direct deposits.</>\n"
-#| "\n"
-#| "How ASEAN Loans Works\n"
-#| "<Secondary>Our loans have a flat one-off 10% fee, and you only have to "
-#| "repay them when you make a profit.</>\n"
-#| "<Secondary>The repayment will range from 10% to 80% of your income, "
-#| "depending on the amount of loan you took.</>\n"
-#| "\n"
-#| "<Bold>Latest Transactions</>\n"
-#| "{transactions_str}\n"
+#: src/amc/commands/finance.py:88
+msgid ""
+"<Warning>Your loan is behind on its payment plan. Make deliveries to catch "
+"up.</>"
+msgstr ""
+"<Warning>Pinjaman Anda tertinggal dari rencana pembayaran. Lakukan pengiriman untuk mengejar.</>"
+
+#: src/amc/commands/finance.py:92
+msgid "<EffectGood>You are meeting your payment plan requirements.</>"
+msgstr ""
+"<EffectGood>Anda memenuhi persyaratan rencana pembayaran.</>"
+
+#: src/amc/commands/finance.py:95
+msgid ""
+"\n"
+"<Bold>Payment Plan</>\n"
+"<Secondary>Period: {period_days} days | Required Repayment: {rate_pct}% of "
+"balance</>\n"
+"<Secondary>Repaid This Period:</> <Money>{repaid:,}</> / <Money>{required:,}"
+"</> <Secondary>required</>\n"
+"{status_line}"
+msgstr ""
+"\n"
+"<Bold>Rencana Pembayaran</>\n"
+"<Secondary>Periode: {period_days} hari | Pembayaran Wajib: {rate_pct}% dari saldo</>\n"
+"<Secondary>Dibayar Periode Ini:</> <Money>{repaid:,}</> / <Money>{required:,}</> <Secondary>wajib</>\n"
+"{status_line}"
+
+#: src/amc/commands/finance.py:108
 msgid ""
 "<Title>Your Bank ASEAN Account</>\n"
 "\n"
@@ -206,9 +1083,12 @@ msgid ""
 "<Bold>Loans:</> <Money>{loan_balance:,}</>\n"
 "<Bold>Max Available Loan:</> <Money>{max_loan:,}</>\n"
 "<Small>{max_loan_reason}</>\n"
+"<Bold>Credit Score:</> {credit_score} ({credit_label})\n"
+"<Small>Your credit score affects loan fees. Timely repayments improve it.</"
+">\n"
 "<Bold>Earnings Saving Rate:</> <Money>{saving_rate_pct:.0f}%</>\n"
 "<Small>Use /set_saving_rate [percentage] to automatically set aside your "
-"earnings into your account.</>\n"
+"earnings into your account.</>{npl_section}\n"
 "\n"
 "Commands:\n"
 "<Highlight>/set_saving_rate [percentage]</> - Automatically set aside your "
@@ -225,99 +1105,128 @@ msgid ""
 "How ASEAN Loans Works\n"
 "<Secondary>Our loans have a flat one-off 10% fee, and you only have to repay "
 "them when you make a profit.</>\n"
-"<Secondary>The repayment will range from 10% to 80% of your income, "
+"<Secondary>The repayment will range from 50% to 100% of your income, "
 "depending on the amount of loan you took.</>\n"
 "\n"
 "<Bold>Latest Transactions</>\n"
 "{transactions_str}\n"
 msgstr ""
-"<Title>Akun Bank ASEAN Anda</>\n"
+"<Title>Rekening Bank ASEAN Anda</>\n"
 "\n"
 "<Bold>Saldo:</> <Money>{balance:,}</>\n"
-"<Small>Tingkat Bunga Harian (IRL): 2.2% (offline), 4.4% (online).</>\n"
+"<Small>Bunga Harian (IRL): 2.2% (offline), 4.4% (online). Bunga berkurang untuk saldo di atas $10M.</>\n"
 "<Bold>Pinjaman:</> <Money>{loan_balance:,}</>\n"
-"<Bold>Pinjaman Maksimal Tersedia:</> <Money>{max_loan:,}</>\n"
+"<Bold>Pinjaman Maksimal:</> <Money>{max_loan:,}</>\n"
 "<Small>{max_loan_reason}</>\n"
-"<Bold>Tingkat Tabungan Penghasilan:</> <Money>{saving_rate_pct:.0f}%</>\n"
-"<Small>Gunakan /set_saving_rate [persentase] untuk menyisihkan penghasilan "
-"Anda ke akun Anda secara otomatis.</>\n"
+"<Bold>Skor Kredit:</> {credit_score} ({credit_label})\n"
+"<Small>Skor kredit memengaruhi biaya pinjaman. Pelunasan tepat waktu meningkatkannya.</>\n"
+"<Bold>Rasio Tabungan Penghasilan:</> <Money>{saving_rate_pct:.0f}%</>\n"
+"<Small>Gunakan /set_saving_rate [percentage] untuk otomatis menyisihkan penghasilan ke rekening Anda.</>{npl_section}\n"
 "\n"
 "Perintah:\n"
-"<Highlight>/set_saving_rate [persentase]</> - Menyisihkan penghasilan Anda "
-"ke akun Anda secara otomatis\n"
-"<Highlight>/withdraw [jumlah]</> - Menarik dari akun bank Anda\n"
-"<Highlight>/loan [jumlah]</> - Mengambil pinjaman\n"
+"<Highlight>/set_saving_rate [percentage]</> - Otomatis menyisihkan penghasilan ke rekening Anda\n"
+"<Highlight>/withdraw [amount]</> - Tarik dana dari rekening bank\n"
+"<Highlight>/loan [amount]</> - Ambil pinjaman\n"
 "\n"
 "Cara Menabung di Bank\n"
-"<Secondary>Gunakan perintah /set_saving_rate untuk menetapkan seberapa "
-"banyak yang ingin Anda simpan. Standarnya adalah 0.</>\n"
-"<Secondary>Anda hanya dapat mengisi akun bank dengan menabung penghasilan "
-"Anda di server ini, bukan melalui deposit langsung.</>\n"
+"<Secondary>Gunakan perintah /set_saving_rate untuk menentukan berapa banyak yang ingin ditabung. Default 0.</>\n"
+"<Secondary>Anda hanya dapat mengisi rekening dengan menabung penghasilan di server ini, bukan lewat setoran langsung.</>\n"
 "\n"
 "Cara Kerja Pinjaman ASEAN\n"
-"<Secondary>Pinjaman kami memiliki biaya datar sekali bayar sebesar 10%, dan "
-"Anda hanya perlu melunasinya saat Anda mendapat keuntungan.</>\n"
-"<Secondary>Pembayaran kembali berkisar dari 10% hingga 80% dari pendapatan "
-"Anda, tergantung pada jumlah pinjaman yang Anda ambil.</>\n"
+"<Secondary>Pinjaman kami dikenakan biaya sekali 10%, dan Anda hanya perlu melunasinya saat mendapat untung.</>\n"
+"<Secondary>Pelunasan berkisar 50% hingga 100% dari penghasilan Anda, tergantung jumlah pinjaman.</>\n"
 "\n"
-"<Bold>Transaksi Terbaru</>\n"
+"<Bold>Transaksi Terakhir</>\n"
 "{transactions_str}\n"
+""
 
+#: src/amc/commands/finance.py:140
 msgid "Max available loan depends on your driver+trucking level"
 msgstr "Pinjaman maksimal tersedia tergantung pada level pengemudi+truk Anda"
 
-msgid "Donate money to another player"
-msgstr "Donasi uang ke pemain lain"
+#: src/amc/commands/finance.py:152
+msgid "Donate money to the treasury"
+msgstr ""
+"Donasikan uang ke kas"
 
+#: src/amc/commands/finance.py:166
 msgid ""
 "<Title>Donate to the Treasury</>\n"
 "Thank you for wanting to donate <Highlight>{amount:,}</>!\n"
 "To confirm, type: <Highlight>/donate {amount} {code_expected}</>\n"
 "<Secondary>This code is to make sure you don't donate by accident.</>"
 msgstr ""
+"<Title>Donasi ke Kas</>\n"
+"Terima kasih ingin berdonasi <Highlight>{amount:,}</>!\n"
+"Untuk konfirmasi, ketik: <Highlight>/donate {amount} {code_expected}</>\n"
+"<Secondary>Kode ini untuk memastikan Anda tidak berdonasi secara tidak sengaja.</>"
 
+#: src/amc/commands/finance.py:188
 msgid "Donated {amount_int:,}!"
 msgstr "Mendonorkan {amount_int:,}!"
 
+#: src/amc/commands/finance.py:191
+msgid ""
+"Thank you {name} for donating {amount:,} to the treasury! (Total donations: "
+"{total:,})"
+msgstr ""
+"Terima kasih {name} telah berdonasi {amount:,} ke kas! (Total donasi: {total:,})"
+
+#: src/amc/commands/finance.py:203
 msgid "Withdraw money from your account"
 msgstr "Tarik uang dari rekening Anda"
 
+#: src/amc/commands/finance.py:216
 #, python-brace-format
 msgid "Confirm large withdrawal: /withdraw {amount} {code_gen}"
 msgstr "Konfirmasi penarikan besar: /withdraw {amount} {code_gen}"
 
+#: src/amc/commands/finance.py:232
 msgid "Take out a loan"
 msgstr "Ajukan pinjaman"
 
+#: src/amc/commands/finance.py:236
 msgid "You must have done at least one delivery"
 msgstr "Anda harus telah melakukan setidaknya satu pengiriman"
 
+#: src/amc/commands/finance.py:247
 #, python-brace-format
+msgid "You cannot take a loan of {amount}: you have reached your maximum loan."
+msgstr ""
+"Anda tidak dapat mengambil pinjaman {amount}: Anda telah mencapai batas maksimum."
+
+#: src/amc/commands/finance.py:271
 msgid ""
 "<Title>Loan</>\n"
-"Fee: {fee}\n"
+"Fee: {fee:,}{fee_adj}\n"
+"Credit Score: {credit_label}\n"
 "Confirm: /loan {amount} {code_expected}"
 msgstr ""
 "<Title>Pinjaman</>\n"
-"Biaya: {fee}\n"
+"Biaya: {fee:,}{fee_adj}\n"
+"Skor Kredit: {credit_label}\n"
 "Konfirmasi: /loan {amount} {code_expected}"
 
+#: src/amc/commands/finance.py:289
 msgid "Loan Approved!"
 msgstr "Pinjaman Disetujui!"
 
+#: src/amc/commands/finance.py:294
 msgid "Set your automatic saving rate"
 msgstr "Atur tingkat tabungan otomatis Anda"
 
-#, python-format, python-brace-format
+#: src/amc/commands/finance.py:306
+#, python-brace-format
 msgid ""
 "<Title>Savings rate saved</>\n"
 "\n"
 "{rate:.0f}% of your earnings will automatically go into your bank account"
 msgstr ""
-"<Title>Tingkat tabungan disimpan</>\n"
+"<Title>Rasio tabungan disimpan</>\n"
 "\n"
-"{rate:.0f}% dari penghasilan Anda akan otomatis masuk ke akun bank Anda"
+"{rate:.0f}% penghasilan Anda akan otomatis masuk ke rekening bank"
 
+#: src/amc/commands/finance.py:316
 #, python-brace-format
 msgid ""
 "<Title>Set savings rate failed</>\n"
@@ -328,20 +1237,22 @@ msgstr ""
 "\n"
 "{error}"
 
+#: src/amc/commands/finance.py:325
 msgid "Set your loan repayment rate"
 msgstr "Atur tingkat pembayaran pinjaman Anda"
 
-#, python-format, python-brace-format
+#: src/amc/commands/finance.py:337
+#, python-brace-format
 msgid ""
 "<Title>Loan repayment rate saved</>\n"
 "\n"
 "{rate:.0f}% of your earnings will automatically go repaying loans, if any"
 msgstr ""
-"<Title>Tingkat pembayaran pinjaman disimpan</>\n"
+"<Title>Rasio pelunasan pinjaman disimpan</>\n"
 "\n"
-"{rate:.0f}% dari penghasilan Anda akan otomatis digunakan untuk melunasi "
-"pinjaman, jika ada"
+"{rate:.0f}% penghasilan Anda akan otomatis melunasi pinjaman, jika ada"
 
+#: src/amc/commands/finance.py:347
 #, python-brace-format
 msgid ""
 "<Title>Set loan repayment rate failed</>\n"
@@ -352,15 +1263,19 @@ msgstr ""
 "\n"
 "{error}"
 
+#: src/amc/commands/finance.py:358
 msgid "Toggle Universal Basic Income"
 msgstr "Alihkan Pendapatan Dasar Universal (UBI)"
 
+#: src/amc/commands/finance.py:367
 msgid "You will no longer receive UBI and subsidies"
 msgstr "Anda tidak akan lagi menerima UBI dan subsidi"
 
+#: src/amc/commands/finance.py:369
 msgid "You will start to receive UBI and subsidies"
 msgstr "Anda akan mulai menerima UBI dan subsidi"
 
+#: src/amc/commands/finance.py:384
 #, python-brace-format
 msgid ""
 "<Title>Toggle UBI failed</>\n"
@@ -371,9 +1286,11 @@ msgstr ""
 "\n"
 "{error}"
 
+#: src/amc/commands/finance.py:393
 msgid "Burn money from your account"
 msgstr "Bakar uang dari rekening Anda"
 
+#: src/amc/commands/finance.py:408
 #, python-brace-format
 msgid ""
 "<Title>Burn</>\n"
@@ -398,6 +1315,7 @@ msgstr ""
 "verifikasi:\n"
 "<Highlight>/burn {amount} {code_expected}</>"
 
+#: src/amc/commands/finance.py:427
 #, python-brace-format
 msgid ""
 "<Title>Burn</>\n"
@@ -410,6 +1328,7 @@ msgstr ""
 "Maaf, kode verifikasi tidak cocok, harap coba lagi:\n"
 "<Highlight>/burn {amount} {code_expected}</>"
 
+#: src/amc/commands/finance.py:447
 #, python-brace-format
 msgid ""
 "<Title>Burn failed</>\n"
@@ -420,9 +1339,11 @@ msgstr ""
 "\n"
 "{error}"
 
+#: src/amc/commands/finance.py:456
 msgid "Repay loan (Deprecated)"
 msgstr "Lunasi pinjaman (Tidak digunakan lagi)"
 
+#: src/amc/commands/finance.py:464
 msgid ""
 "<Title>Command Removed</>\n"
 "\n"
@@ -433,16 +1354,11 @@ msgstr ""
 "Anda akan otomatis melunasi pinjaman saat Anda memperoleh penghasilan di "
 "server"
 
+#: src/amc/commands/finance.py:507
 msgid "Opt in as a Government Employee for 24 hours"
 msgstr "Daftar sebagai Pegawai Pemerintah selama 24 jam"
 
-#, fuzzy
-#| msgid ""
-#| "<Title>Government Employee Status</>\n"
-#| "\n"
-#| "<Bold>Level:</> GOV{level}\n"
-#| "<Bold>Time Remaining:</> {hours}h {minutes}m\n"
-#| "<Bold>Total Contributions:</> <Money>{contributions:,}</>"
+#: src/amc/commands/finance.py:531
 msgid ""
 "<Title>Government Employee Status</>\n"
 "\n"
@@ -454,23 +1370,12 @@ msgstr ""
 "<Title>Status Pegawai Pemerintah</>\n"
 "\n"
 "<Bold>Level:</> GOV{level}\n"
-"<Bold>Waktu Tersisa:</> {hours}j {minutes}m\n"
-"<Bold>Total Kontribusi:</> <Money>{contributions:,}</>"
+"<Bold>Sisa Waktu:</> {hours}j {minutes}m\n"
+"<Bold>Total Kontribusi:</> <Money>{contributions:,}</>\n"
+"{ranking}"
 
-#, fuzzy, python-brace-format
-#| msgid ""
-#| "<Title>Work for Government</>\n"
-#| "You are about to become a <Highlight>Government Employee</> for 24 "
-#| "hours.\n"
-#| "\n"
-#| "<Warning>During this time:</>\n"
-#| "- ALL your income will go to the treasury\n"
-#| "- You will receive no subsidies or job bonuses\n"
-#| "- You will receive <EffectGood>2x UBI</>\n"
-#| "- Your contributions will count towards your GOV level\n"
-#| "\n"
-#| "Your current GOV level: <Highlight>GOV{level}</>\n"
-#| "To confirm, type: <Highlight>/workforgov {code}</>"
+#: src/amc/commands/finance.py:557
+#, python-brace-format
 msgid ""
 "<Title>Work for Government</>\n"
 "You are about to become a <Highlight>Government Employee</> for 24 hours.\n"
@@ -488,193 +1393,1385 @@ msgstr ""
 "Anda akan menjadi <Highlight>Pegawai Pemerintah</> selama 24 jam.\n"
 "\n"
 "<Warning>Selama waktu ini:</>\n"
-"- SEMUA pendapatan Anda akan masuk ke kas negara\n"
-"- Anda tidak akan menerima subsidi atau bonus pekerjaan\n"
-"- Anda akan menerima <EffectGood>2x UBI</>\n"
-"- Kontribusi Anda akan dihitung untuk level GOV Anda\n"
+"- SELURUH penghasilan Anda masuk ke kas\n"
+"- Anda tidak menerima subsidi atau bonus pekerjaan\n"
+"- Anda menerima <EffectGood>UBI 2x</>\n"
+"- Kontribusi Anda dihitung untuk level GOV Anda\n"
 "\n"
 "Level GOV Anda saat ini: <Highlight>GOV{level}</>\n"
-"Untuk konfirmasi, ketik: <Highlight>/workforgov {code}</>"
+"Untuk konfirmasi, ketik: <Highlight>/workforgov {code}</>{ranking}"
 
+#: src/amc/commands/finance.py:577
 #, python-brace-format
 msgid "You are now a Government Employee (GOV{level}) for 24 hours!"
 msgstr "Anda sekarang menjadi Pegawai Pemerintah (GOV{level}) selama 24 jam!"
 
+#: src/amc/commands/finance.py:582
+#, python-brace-format
+msgid "{name} is now working as a Government Employee (GOV{level})!"
+msgstr ""
+"{name} sekarang bekerja sebagai Pegawai Pemerintah (GOV{level})!"
+
+#: src/amc/commands/finance.py:590
+msgid "Claim a reward voucher by code"
+msgstr ""
+"Klaim voucher hadiah dengan kode"
+
+#: src/amc/commands/finance.py:602
+#, python-brace-format
+msgid ""
+"<Title>Invalid Code</>\n"
+"\n"
+"No voucher found with code: {code}"
+msgstr ""
+"<Title>Kode Tidak Valid</>\n"
+"\n"
+"Tidak ada voucher dengan kode: {code}"
+
+#: src/amc/commands/finance.py:610
+msgid ""
+"<Title>Already Claimed</>\n"
+"\n"
+"This voucher has already been claimed."
+msgstr ""
+"<Title>Sudah Diklaim</>\n"
+"\n"
+"Voucher ini sudah pernah diklaim."
+
+#: src/amc/commands/finance.py:617
+msgid ""
+"<Title>Not Your Voucher</>\n"
+"\n"
+"This voucher belongs to another player."
+msgstr ""
+"<Title>Bukan Voucher Anda</>\n"
+"\n"
+"Voucher ini milik pemain lain."
+
+#: src/amc/commands/finance.py:635
+msgid ""
+"<Title>Voucher Claimed!</>\n"
+"\n"
+"<Bold>Amount:</> <Money>{amount:,}</>\n"
+"<Bold>Reason:</> {reason}\n"
+"Deposited to {character}'s bank account"
+msgstr ""
+"<Title>Voucher Diklaim!</>\n"
+"\n"
+"<Bold>Jumlah:</> <Money>{amount:,}</>\n"
+"<Bold>Alasan:</> {reason}\n"
+"Disetorkan ke rekening bank {character}"
+
+#: src/amc/commands/general.py:15
 msgid "Show this help message"
 msgstr "Tampilkan pesan bantuan ini"
 
-#, fuzzy
-#| msgid ""
-#| "<Title>Available Commands</>\n"
-#| "\n"
+#: src/amc/commands/general.py:40
 msgid ""
 "<Title>Available Commands</> \n"
 "\n"
 msgstr ""
-"<Title>Perintah Tersedia</>\n"
+"<Title>Perintah Tersedia</> \n"
 "\n"
+""
 
+#: src/amc/commands/general.py:44
 msgid ""
 "<Title>Featured</>\n"
 "<Secondary></>\n"
 msgstr ""
+"<Title>Unggulan</>\n"
+"<Secondary></>\n"
+""
 
+#: src/amc/commands/general.py:54 src/amc/commands/general.py:83
 #, python-brace-format
 msgid "<Secondary>Shorthand: {shorthands}</>"
 msgstr "<Secondary>Singkatan: {shorthands}</>"
 
+#: src/amc/commands/general.py:70
 #, python-brace-format
 msgid ""
 "<Title>{cat}</>\n"
 "<Secondary></>\n"
 msgstr ""
+"<Title>{cat}</>\n"
+"<Secondary></>\n"
+""
 
+#: src/amc/commands/general.py:88
+msgid ""
+"<Title>Getting Started</>\n"
+"\n"
+"<Bold>Cops v Criminals</>\n"
+"<Small>Run illicit cargo for the underground, dodge the police, sell at the "
+"drop points. You need the Schedule I client mod - download it from our "
+"Discord.</>\n"
+"\n"
+"<Bold>Discord</>\n"
+"<Small>discord.gg/aseanmotorclub - mod downloads, events, leaderboards and "
+"community.</>\n"
+msgstr ""
+"<Title>Mulai Dari Sini</>\n"
+"\n"
+"<Bold>Cops v Criminals</>\n"
+"<Small>Angkut kargo ilegal untuk dunia bawah, hindari polisi, jual di titik penyerahan. Anda perlu mod klien Schedule I — unduh di Discord kami.</>\n"
+"\n"
+"<Bold>Discord</>\n"
+"<Small>discord.gg/aseanmotorclub — unduhan mod, event, papan peringkat, dan komunitas.</>\n"
+""
+
+#: src/amc/commands/general.py:106
 msgid "List the awesome people who made this community possible"
 msgstr "Lihat orang-orang luar biasa yang memungkinkan komunitas ini"
 
+#: src/amc/commands/general.py:119
 msgid "See your current coordinates"
 msgstr "Lihat koordinat Anda saat ini"
 
+#: src/amc/commands/general.py:132
 msgid "Verify your account"
 msgstr "Verifikasi akun Anda"
 
+#: src/amc/commands/general.py:149
+msgid "You are now verified!"
+msgstr ""
+"Anda sekarang terverifikasi!"
+
+#: src/amc/commands/general.py:158
+#, python-brace-format
+msgid "Failed to verify: {error}"
+msgstr ""
+"Gagal memverifikasi: {error}"
+
+#: src/amc/commands/general.py:166
 msgid "Rename your character"
 msgstr "Ganti nama karakter Anda"
 
+#: src/amc/commands/general.py:170
+msgid "This tag is reserved for government employees."
+msgstr ""
+"Tag ini khusus untuk pegawai pemerintah."
+
+#: src/amc/commands/general.py:176
+msgid "Your name is locked by an admin and cannot be changed."
+msgstr ""
+"Nama Anda dikunci oleh admin dan tidak dapat diubah."
+
+#: src/amc/commands/general.py:183
+msgid "Invalid name"
+msgstr ""
+"Nama tidak valid"
+
+#: src/amc/commands/general.py:193
 msgid "Ask the bot a question"
 msgstr "Tanya bot sebuah pertanyaan"
 
+#: src/amc/commands/general.py:205
+msgid "Explain player name tags"
+msgstr ""
+"Jelaskan tag nama pemain"
+
+#: src/amc/commands/general.py:211
+msgid ""
+"<Title>Player Tags</>\n"
+"\n"
+"Tags appear in brackets before your name, e.g. [RM***C2G3] Player\n"
+"\n"
+"<Highlight>[R]</> RP Mode — You are in roleplay mode\n"
+"<Highlight>[M]</> Modded Parts — Your current vehicle has custom/modded "
+"parts\n"
+"<Highlight>[P#]</> Police — On police duty (number = level)\n"
+"<Highlight>[*]</> Wanted — Wanted level (1–5 stars)\n"
+"<Highlight>[C#]</> Criminal — Active criminal record (number = level; hidden "
+"when on police duty)\n"
+"<Highlight>[G#]</> Government — Government employee (number = level)\n"
+"<Highlight>[DOT]</> DOT — Permanent tag for Department of Transport members\n"
+"\n"
+"<Secondary>Tags are automatically updated based on your status. Use /rp_mode "
+"to toggle RP, /police to toggle police duty, /workforgov to become a "
+"government employee.</>"
+msgstr ""
+"<Title>Tag Pemain</>\n"
+"\n"
+"Tag muncul dalam kurung sebelum nama Anda, mis. [RM***C2G3] Player\n"
+"\n"
+"<Highlight>[R]</> Mode RP — Anda dalam mode roleplay\n"
+"<Highlight>[M]</> Suku Cadang Modifikasi — Kendaraan Anda punya suku cadang kustom/modifikasi\n"
+"<Highlight>[P#]</> Polisi — Sedang tugas polisi (angka = level)\n"
+"<Highlight>[*]</> Wanted — Level buronan (1–5 bintang)\n"
+"<Highlight>[C#]</> Kriminal — Catatan kriminal aktif (angka = level; disembunyikan saat tugas polisi)\n"
+"<Highlight>[G#]</> Pemerintah — Pegawai pemerintah (angka = level)\n"
+"<Highlight>[DOT]</> DOT — Tag permanen untuk anggota Departemen Perhubungan\n"
+"\n"
+"<Secondary>Tag diperbarui otomatis sesuai status Anda. Gunakan /rp_mode untuk RP, /police untuk tugas polisi, /workforgov untuk menjadi pegawai pemerintah.</>"
+
+#: src/amc/commands/general.py:227
 msgid "Request a song for the radio"
 msgstr "Minta lagu untuk radio"
 
+#: src/amc/commands/general.py:240
+msgid ""
+"<Title>Your song is being downloaded</>\n"
+"\n"
+"This usually takes 30-60 seconds."
+msgstr ""
+"<Title>Lagu Anda sedang diunduh</>\n"
+"\n"
+"Biasanya memakan 30-60 detik."
+
+#: src/amc/commands/general.py:247
+msgid "Song request received"
+msgstr ""
+"Permintaan lagu diterima"
+
+#: src/amc/commands/heist.py:194
+msgid "vault"
+msgstr ""
+"brankas"
+
+#: src/amc/commands/heist.py:196
+msgid "wheelman"
+msgstr ""
+"pengemudi"
+
+#: src/amc/commands/heist.py:198
+msgid "-"
+msgstr ""
+"-"
+
+#: src/amc/commands/heist.py:207
+msgid "<Secondary>Waiting for the creator to start.</>"
+msgstr ""
+"<Secondary>Menunggu pembuat memulai.</>"
+
+#: src/amc/commands/heist.py:210
+#, python-brace-format
+msgid "<Secondary>Need {n} crew. Type /heist crew to join.</>"
+msgstr ""
+"<Secondary>Butuh {n} kru. Ketik /heist crew untuk bergabung.</>"
+
+#: src/amc/commands/heist.py:212
+msgid "<Secondary>You are the creator — /heist start when ready.</>"
+msgstr ""
+"<Secondary>Anda pembuatnya — /heist start saat siap.</>"
+
+#: src/amc/commands/heist.py:214
+msgid "<Secondary>Stand in the vault; a wheelman waits outside.</>"
+msgstr ""
+"<Secondary>Berdiri di brankas; pengemudi menunggu di luar.</>"
+
+#: src/amc/commands/heist.py:216
+msgid "<Secondary>Get to the fence. Do not get arrested.</>"
+msgstr ""
+"<Secondary>Capai penadah. Jangan sampai ditangkap.</>"
+
+#: src/amc/commands/heist.py:223
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Nothing running. Head to the Andeok bank.</>\n"
+"\n"
+"/heist crew — join or leave the crew\n"
+"/heist start — creator locks the crew in\n"
+"/heist abort — creator calls it off (before the alarm)"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Secondary>Tidak ada yang berjalan. Pergi ke bank Andeok.</>\n"
+"\n"
+"/heist crew — bergabung atau keluar dari kru\n"
+"/heist start — pembuat mengunci kru\n"
+"/heist abort — pembuat membatalkan (sebelum alarm)"
+
+#: src/amc/commands/heist.py:233
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist — forming</>\n"
+"<Secondary>Crew {count}/{max}</>\n"
+"{body}\n"
+"{next_step}"
+msgstr ""
+"<Title>Perampokan Bank — pembentukan</>\n"
+"<Secondary>Kru {count}/{max}</>\n"
+"{body}\n"
+"{next_step}"
+
+#: src/amc/commands/heist.py:247
+msgid "<EffectGood>both ok</>"
+msgstr ""
+"<EffectGood>keduanya aman</>"
+
+#: src/amc/commands/heist.py:252
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist — scoring</>\n"
+"<Small>{pct}% · {left}s left</>\n"
+"<Small>Condition: {reason}</>"
+msgstr ""
+"<Title>Perampokan Bank — penilaian</>\n"
+"<Small>{pct}% · sisa {left} detik</>\n"
+"<Small>Kondisi: {reason}</>"
+
+#: src/amc/commands/heist.py:260
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist — escape</>\n"
+"<Small>{left}s to reach the fence</>"
+msgstr ""
+"<Title>Perampokan Bank — pelarian</>\n"
+"<Small>{left} detik untuk mencapai penadah</>"
+
+#: src/amc/commands/heist.py:264
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Small>Counting down.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Small>Menghitung mundur.</>"
+
+#: src/amc/commands/heist.py:269
+msgid "Bank heist status and controls"
+msgstr ""
+"Status dan kontrol perampokan bank"
+
+#: src/amc/commands/heist.py:279
+msgid "Join or leave a bank heist crew"
+msgstr ""
+"Bergabung atau keluar dari kru perampokan bank"
+
+#: src/amc/commands/heist.py:289
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>A run is already under way.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Secondary>Perampokan sudah berjalan.</>"
+
+#: src/amc/commands/heist.py:297
+msgid "Crew empty — heist cleared."
+msgstr ""
+"Kru kosong — perampokan dibatalkan."
+
+#: src/amc/commands/heist.py:302
+#, python-brace-format
+msgid "Out — {count}/{max}."
+msgstr ""
+"Keluar — {count}/{max}."
+
+#: src/amc/commands/heist.py:311
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>You must be at the bank.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Secondary>Anda harus berada di bank.</>"
+
+#: src/amc/commands/heist.py:318
+#, python-brace-format
+msgid "In — 1/{max}. You are the creator."
+msgstr ""
+"Masuk — 1/{max}. Anda pembuatnya."
+
+#: src/amc/commands/heist.py:324
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Crew is full.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Secondary>Kru penuh.</>"
+
+#: src/amc/commands/heist.py:330
+#, python-brace-format
+msgid "In — {count}/{max}."
+msgstr ""
+"Masuk — {count}/{max}."
+
+#: src/amc/commands/heist.py:336
+msgid "Start a bank heist (creator only)"
+msgstr ""
+"Mulai perampokan bank (hanya pembuat)"
+
+#: src/amc/commands/heist.py:342
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Nothing to start.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Secondary>Tidak ada yang bisa dimulai.</>"
+
+#: src/amc/commands/heist.py:346
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Only the creator can start.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Secondary>Hanya pembuat yang bisa memulai.</>"
+
+#: src/amc/commands/heist.py:351
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Need {n} crew.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Secondary>Butuh {n} kru.</>"
+
+#: src/amc/commands/heist.py:367
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Small>Heads up: nobody in the crew has an escort licence fitted — the score "
+"will not tick.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Small>Perhatian: tidak ada anggota kru yang memakai lisensi pengawalan — skor tidak akan bertambah.</>"
+
+#: src/amc/commands/heist.py:374
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Small>Go in {n}s.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Small>Masuk dalam {n} detik.</>"
+
+#: src/amc/commands/heist.py:439
+msgid "<Title>The Andeok bank has been robbed!</>"
+msgstr ""
+"<Title>Bank Andeok telah dirampok!</>"
+
+#: src/amc/commands/heist.py:473
+msgid "Bank Heist"
+msgstr ""
+"Perampokan Bank"
+
+#: src/amc/commands/heist.py:486
+msgid "<Title>Bank heist complete</>"
+msgstr ""
+"<Title>Perampokan bank selesai</>"
+
+#: src/amc/commands/heist.py:487
+msgid ""
+"\n"
+"<Small>{n} crew paid {share:,} each.</>"
+msgstr ""
+"\n"
+"<Small>{n} anggota kru dibayar {share:,} masing-masing.</>"
+
+#: src/amc/commands/heist.py:501
+msgid "Call off a bank heist before the alarm"
+msgstr ""
+"Batalkan perampokan bank sebelum alarm"
+
+#: src/amc/commands/heist.py:506
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Nothing running.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Secondary>Tidak ada yang berjalan.</>"
+
+#: src/amc/commands/heist.py:510
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Only the creator can abort.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Secondary>Hanya pembuat yang bisa membatalkan.</>"
+
+#: src/amc/commands/heist.py:516
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Too late — the alarm is already up.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Secondary>Terlalu terlambat — alarm sudah berbunyi.</>"
+
+#: src/amc/commands/heist.py:524
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Small>Called off. No cooldown.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Small>Dibatalkan. Tanpa cooldown.</>"
+
+#: src/amc/commands/heist.py:546
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Available here. Type /heist.</>"
+msgstr ""
+"<Title>Perampokan Bank</>\n"
+"<Secondary>Tersedia di sini. Ketik /heist.</>"
+
+#: src/amc/commands/jobs.py:57
+#, python-brace-format
+msgid "<Secondary>Working: {names} ({count} in transit)</>"
+msgstr ""
+"<Secondary>Bekerja: {names} ({count} dalam perjalanan)</>"
+
+#: src/amc/commands/jobs.py:64
 msgid "List available server jobs"
 msgstr "Lihat pekerjaan server yang tersedia"
 
+#: src/amc/commands/jobs.py:96
 #, python-brace-format
 msgid ""
 "\n"
-"<Secondary>Party Bonus:</> <EffectGood>+{bonus_pct}%</> ({party_size} "
-"members)\n"
-"<Secondary>Form larger parties for bigger bonuses!</>"
+"<Secondary>Convoy Bonus:</> <EffectGood>+{min_pct}–{max_pct}%</>\n"
+"<Secondary>Deliver the same job with party members within {window} minutes!</"
+">"
 msgstr ""
 "\n"
-"<Secondary>Bonus Party:</> <EffectGood>+{bonus_pct}%</> ({party_size} "
-"anggota)\n"
-"<Secondary>Buat party lebih besar untuk bonus lebih besar!</>"
+"<Secondary>Bonus Konvoi:</> <EffectGood>+{min_pct}–{max_pct}%</>\n"
+"<Secondary>Kirim pekerjaan yang sama bersama anggota party dalam {window} menit!</>"
 
-#, python-brace-format
-msgid ""
-"\n"
-"<Secondary>Party Bonus:</> <EffectBad>None (solo)</>\n"
-"<Secondary>Join a party for +{rate_pct}% per member!</>"
-msgstr ""
-"\n"
-"<Secondary>Bonus Party:</> <EffectBad>Tidak ada (solo)</>\n"
-"<Secondary>Gabung party untuk +{rate_pct}% per anggota!</>"
-
+#: src/amc/commands/jobs.py:114
 #, python-brace-format
 msgid "<Secondary>Expiring in {time}</>"
 msgstr "<Secondary>Berakhir dalam {time}</>"
 
+#: src/amc/commands/jobs.py:117
 #, python-brace-format
 msgid "<Secondary>Cargo: {cargo_key}</>"
 msgstr "<Secondary>Kargo: {cargo_key}</>"
 
+#: src/amc/commands/jobs.py:122
 #, python-brace-format
 msgid "<Secondary>ONLY from: {points}</>"
 msgstr "<Secondary>HANYA dari: {points}</>"
 
+#: src/amc/commands/jobs.py:127
 #, python-brace-format
 msgid "<Secondary>ONLY to: {points}</>"
 msgstr "<Secondary>HANYA ke: {points}</>"
 
+#: src/amc/commands/jobs.py:139
 #, python-brace-format
 msgid ""
 "<Title>Delivery Jobs</>\n"
 "<Secondary>Complete jobs solo or with others!</>\n"
-"<Secondary>Treasury Boost:</> {boost_str}{party_str}\n"
+"<Secondary>Treasury Boost:</> {boost_str}{convoy_str}\n"
 "\n"
 "{jobs_str}\n"
 "\n"
 "<Title>Subsidies</>: Use /subsidies to view."
 msgstr ""
 "<Title>Pekerjaan Pengiriman</>\n"
-"<Secondary>Selesaikan pekerjaan sendiri atau bersama orang lain!</>\n"
-"<Secondary>Bonus Treasury:</> {boost_str}{party_str}\n"
+"<Secondary>Selesaikan sendiri atau bersama orang lain!</>\n"
+"<Secondary>Dorongan Kas:</> {boost_str}{convoy_str}\n"
 "\n"
 "{jobs_str}\n"
 "\n"
-"<Title>Subsidi</>: Gunakan /subsidies untuk melihat."
+"<Title>Subsidi</>: lihat /subsidies."
 
+#: src/amc/commands/jobs.py:155
 msgid "View job subsidies information"
 msgstr "Lihat informasi subsidi pekerjaan"
 
+#: src/amc/commands/language.py:7
 msgid "Set your language preference"
 msgstr "Atur preferensi bahasa Anda"
 
-#, fuzzy
-#| msgid ""
-#| "<Title>Language Settings</>\n"
-#| "Available languages:\n"
-#| "- <Highlight>en</> (English)\n"
-#| "- <Highlight>id</> (Indonesian)\n"
-#| "\n"
-#| "Usage: /language [en|id]"
+#: src/amc/commands/language.py:28
 msgid ""
 "<Title>Language Settings</>\n"
 "Available languages:\n"
 "- <Highlight>en</> (English)\n"
 "- <Highlight>id</> (Indonesian)\n"
 "- <Highlight>zh</> (Simplified Chinese)\n"
+"- <Highlight>ru</> (Russian)\n"
 "\n"
-"Usage: /language [en|id|zh]"
+"Usage: /language [en|id|zh|ru]"
 msgstr ""
 "<Title>Pengaturan Bahasa</>\n"
-"Bahasa yang tersedia:\n"
+"Bahasa tersedia:\n"
 "- <Highlight>en</> (Inggris)\n"
 "- <Highlight>id</> (Indonesia)\n"
+"- <Highlight>zh</> (Tionghoa Sederhana)\n"
+"- <Highlight>ru</> (Rusia)\n"
 "\n"
-"Penggunaan: /language [en|id]"
+"Penggunaan: /language [en|id|zh|ru]"
 
-#, fuzzy
-#| msgid "Invalid language code. Use 'en' or 'id'."
-msgid "Invalid language code. Use 'en', 'id', or 'zh'."
-msgstr "Kode bahasa tidak valid. Gunakan 'en' atau 'id'."
+#: src/amc/commands/language.py:35
+msgid "Invalid language code. Use 'en', 'id', 'zh', or 'ru'."
+msgstr ""
+"Kode bahasa tidak valid. Gunakan 'en', 'id', 'zh', atau 'ru'."
 
+#: src/amc/commands/language.py:44
 #, python-brace-format
 msgid "Language set to {lang}"
 msgstr "Bahasa diatur ke {lang}"
 
+#: src/amc/commands/news.py:113
+msgid "Show latest server news"
+msgstr ""
+"Tampilkan berita server terbaru"
+
+#: src/amc/commands/news.py:119
+msgid "No news at the moment."
+msgstr ""
+"Belum ada berita saat ini."
+
+#: src/amc/commands/police.py:39
+msgid "Toggle police duty on/off"
+msgstr ""
+"Alihkan tugas polisi"
+
+#: src/amc/commands/police.py:50
+msgid "You are now off duty."
+msgstr ""
+"Anda sekarang tidak bertugas."
+
+#: src/amc/commands/police.py:55
+msgid "You are now off police duty."
+msgstr ""
+"Anda sekarang tidak bertugas polisi."
+
+#: src/amc/commands/police.py:66
+msgid "You cannot go on police duty while you are wanted."
+msgstr ""
+"Anda tidak dapat bertugas polisi saat sedang dicari."
+
+#: src/amc/commands/police.py:80
+msgid ""
+"<Title>Cannot Go On Duty</>\n"
+"\n"
+"You must equip the police uniform before going on duty."
+msgstr ""
+"<Title>Tidak Bisa Bertugas</>\n"
+"\n"
+"Anda harus memakai seragam polisi sebelum bertugas."
+
+#: src/amc/commands/police.py:98
+msgid ""
+"<Title>Cannot Go On Duty</>\n"
+"\n"
+"Please exit the vehicle first."
+msgstr ""
+"<Title>Tidak Bisa Bertugas</>\n"
+"\n"
+"Silakan keluar dari kendaraan terlebih dahulu."
+
+#: src/amc/commands/police.py:113
+msgid ""
+"<Title>Criminal Score</>\n"
+"\n"
+"Your criminal score: <Money>{score:,}</>\n"
+"Going on police duty will <Warning>permanently reset</> your criminal score "
+"to <Money>0</>.\n"
+"To confirm, type: <Highlight>/police {code}</>"
+msgstr ""
+"<Title>Skor Kriminal</>\n"
+"\n"
+"Skor kriminal Anda: <Money>{score:,}</>\n"
+"Bertugas polisi akan <Warning>mereset permanen</> skor kriminal Anda ke <Money>0</>.\n"
+"Untuk konfirmasi, ketik: <Highlight>/police {code}</>"
+
+#: src/amc/commands/police.py:128
+msgid "Your criminal score has been reset to 0."
+msgstr ""
+"Skor kriminal Anda telah direset ke 0."
+
+#: src/amc/commands/police.py:183
+#, python-brace-format
+msgid "{name} is now on police duty!"
+msgstr ""
+"{name} sekarang bertugas polisi!"
+
+#: src/amc/commands/police.py:195
+msgid ""
+"Mark a nearby player (within 20m): their next illegal delivery is guaranteed "
+"wanted (police duty only)"
+msgstr ""
+"Tandai pemain di sekitar (dalam 20m): pengiriman ilegal berikutnya dijamin wanted (hanya tugas polisi)"
+
+#: src/amc/commands/police.py:219
+msgid "You cannot mark yourself as wanted."
+msgstr ""
+"Anda tidak dapat menandai diri sendiri sebagai wanted."
+
+#: src/amc/commands/police.py:238
+#, python-brace-format
+msgid ""
+"<Title>Location Unknown</>\n"
+"\n"
+"Cannot determine you or {name}'s location."
+msgstr ""
+"<Title>Lokasi Tidak Diketahui</>\n"
+"\n"
+"Tidak dapat menentukan lokasi Anda atau {name}."
+
+#: src/amc/commands/police.py:246
+#, python-brace-format
+msgid ""
+"<Title>Too Far</>\n"
+"\n"
+"You must be within 20m of {name} to mark them."
+msgstr ""
+"<Title>Terlalu Jauh</>\n"
+"\n"
+"Anda harus dalam 20m dari {name} untuk menandainya."
+
+#: src/amc/commands/police.py:268
+#, python-brace-format
+msgid ""
+"<Title>Wanted Marked</>\n"
+"\n"
+"{name} is marked. Their next illegal delivery within {minutes} minutes "
+"triggers a wanted level."
+msgstr ""
+"<Title>Wanted Ditandai</>\n"
+"\n"
+"{name} ditandai. Pengiriman ilegal berikutnya dalam {minutes} menit memicu level wanted."
+
+#: src/amc/commands/police.py:280
+msgid "Set a player as wanted (admin only)"
+msgstr ""
+"Tetapkan pemain sebagai wanted (khusus admin)"
+
+#: src/amc/commands/police.py:303
+msgid "You cannot set yourself as wanted."
+msgstr ""
+"Anda tidak dapat menetapkan diri sendiri sebagai wanted."
+
+#: src/amc/commands/police.py:327
+#, python-brace-format
+msgid ""
+"<Title>Already Wanted</>\n"
+"\n"
+"{name} is already wanted."
+msgstr ""
+"<Title>Sudah Wanted</>\n"
+"\n"
+"{name} sudah wanted."
+
+#: src/amc/commands/police.py:343 src/amc/commands/police.py:353
+#, python-brace-format
+msgid ""
+"<Title>Location Unknown</>\n"
+"\n"
+"Cannot determine {name}'s location."
+msgstr ""
+"<Title>Lokasi Tidak Diketahui</>\n"
+"\n"
+"Tidak dapat menentukan lokasi {name}."
+
+#: src/amc/commands/police.py:363
+#, python-brace-format
+msgid ""
+"<Title>Player AFK</>\n"
+"\n"
+"{name} is currently AFK and cannot be set as wanted."
+msgstr ""
+"<Title>Pemain AFK</>\n"
+"\n"
+"{name} sedang AFK dan tidak dapat ditetapkan sebagai wanted."
+
+#: src/amc/commands/police.py:394
+#, python-brace-format
+msgid ""
+"<Title>Wanted Set</>\n"
+"\n"
+"{name} is now wanted!{note}"
+msgstr ""
+"<Title>Wanted Ditetapkan</>\n"
+"\n"
+"{name} sekarang wanted!{note}"
+
+#: src/amc/commands/police.py:399
+#, python-brace-format
+msgid "{name} has been marked as wanted by {officer}!"
+msgstr ""
+"{name} ditandai sebagai wanted oleh {officer}!"
+
+#: src/amc/commands/power.py:53
+#, python-brace-format
+msgid ""
+"<Title>EV power</>\n"
+"\n"
+"<Bold>{part}</> ({asset})\n"
+"\n"
+"<Small>Peak power: {hp} hp (fixed motor rating)\n"
+"EVs have no intake/turbo options.</>"
+msgstr ""
+"<Title>Tenaga EV</>\n"
+"\n"
+"<Bold>{part}</> ({asset})\n"
+"\n"
+"<Small>Tenaga puncak: {hp} hp (rating motor tetap)\n"
+"EV tidak punya opsi intake/turbo.</>"
+
+#: src/amc/commands/power.py:64
+#, python-brace-format
+msgid "Peak power: {hp} hp @ {rpm} rpm"
+msgstr ""
+"Tenaga puncak: {hp} hp @ {rpm} rpm"
+
+#: src/amc/commands/power.py:68
+#, python-brace-format
+msgid "Peak torque: {nm} Nm @ {rpm} rpm"
+msgstr ""
+"Torsi puncak: {nm} Nm @ {rpm} rpm"
+
+#: src/amc/commands/power.py:72
+#, python-brace-format
+msgid "Engine: {part} ({asset})"
+msgstr ""
+"Mesin: {part} ({asset})"
+
+#: src/amc/commands/power.py:77
+#, python-brace-format
+msgid "Engine mass: {kg} kg"
+msgstr ""
+"Massa mesin: {kg} kg"
+
+#: src/amc/commands/power.py:79
+#, python-brace-format
+msgid "Intake: {intake}"
+msgstr ""
+"Intake: {intake}"
+
+#: src/amc/commands/power.py:80
+msgid "stock"
+msgstr ""
+"stok"
+
+#: src/amc/commands/power.py:84
+#, python-brace-format
+msgid "Induction: {turbo}"
+msgstr ""
+"Induksi: {turbo}"
+
+#: src/amc/commands/power.py:85
+msgid "naturally aspirated"
+msgstr ""
+"atmosferik"
+
+#: src/amc/commands/power.py:89
+#, python-brace-format
+msgid "Part-row cost: ${cost}"
+msgstr ""
+"Biaya baris suku cadang: ${cost}"
+
+#: src/amc/commands/power.py:90
+msgid ""
+"<Title>Engine dyno result</>\n"
+"\n"
+msgstr ""
+"<Title>Hasil dyno mesin</>\n"
+"\n"
+""
+
+#: src/amc/commands/power.py:92
+#, python-brace-format
+msgid ""
+"\n"
+"\n"
+"<Small>model {model} · data {data} · in-game dyno validated</>"
+msgstr ""
+"\n"
+"\n"
+"<Small>model {model} · data {data} · tervalidasi dyno in-game</>"
+
+#: src/amc/commands/power.py:100
+#, python-brace-format
+msgid ""
+"<Title>No builds near {hp} hp</>\n"
+"\n"
+"<Small>No engine/intake/turbo combination peaks within tolerance of that "
+"target. Widen the target, change the induction branch, or relax the weight "
+"filters.</>"
+msgstr ""
+"<Title>Tidak ada build di sekitar {hp} hp</>\n"
+"\n"
+"<Small>Tidak ada kombinasi mesin/intake/turbo yang puncaknya dalam toleransi target itu. Perlebar target, ganti cabang induksi, atau longgarkan filter bobot.</>"
+
+#: src/amc/commands/power.py:108
+msgid "stock intake"
+msgstr ""
+"intake stok"
+
+#: src/amc/commands/power.py:109
+msgid "no turbo"
+msgstr ""
+"tanpa turbo"
+
+#: src/amc/commands/power.py:112
+#, python-brace-format
+msgid ""
+"{hp} hp @ {rpm} — {nm} Nm — {engine} + {intake} + {turbo}{cat} — ${cost}"
+msgstr ""
+"{hp} hp @ {rpm} — {nm} Nm — {engine} + {intake} + {turbo}{cat} — ${cost}"
+
+#: src/amc/commands/power.py:124
+#, python-brace-format
+msgid ""
+"<Title>Builds near {hp} hp ({count} shown, closest first)</>\n"
+"\n"
+msgstr ""
+"<Title>Build di sekitar {hp} hp ({count} ditampilkan, terdekat lebih dulu)</>\n"
+"\n"
+""
+
+#: src/amc/commands/power.py:129
+msgid ""
+"\n"
+"\n"
+"<Secondary>Use /power setup <engine> [intake] [turbo] to dyno one of these "
+"builds.</>"
+msgstr ""
+"\n"
+"\n"
+"<Secondary>Gunakan /power setup <engine> [intake] [turbo] untuk menguji salah satu build ini di dyno.</>"
+
+#: src/amc/commands/power.py:138
+msgid "Engine power calculator guide (setup, recommend, parts, version)"
+msgstr ""
+"Panduan kalkulator tenaga mesin (setup, recommend, parts, version)"
+
+#: src/amc/commands/power.py:145
+msgid ""
+"<Title>Power Calculator</>\n"
+"\n"
+"<Bold>/power setup</>\n"
+"<Small>Dyno an exact engine build and get peak hp/torque and rpm. Takes the "
+"engine part id, then optionally an intake and a turbocharger id. Omit the "
+"intake for stock and the turbo for naturally aspirated.</>\n"
+"\n"
+"<Bold>/power recommend</>\n"
+"<Small>Finds the 15 builds closest to a target hp. Arguments follow a fixed "
+"sequence: target hp, minimum engine weight, maximum engine weight, induction "
+"type (any, na, turbo, eco, ev). Weight pair and branch are optional; weights "
+"must be given together.</>\n"
+"\n"
+"<Bold>/power parts</>\n"
+"<Small>Lists every intake and turbocharger part id with its values — use it "
+"to find the ids for /power setup.</>\n"
+"\n"
+"<Bold>/power version</>\n"
+"<Small>Shows the calculator model and data versions, and how the model "
+"validates against the in-game dyno.</>\n"
+"\n"
+"<Secondary>Part ids are typed exactly, no autocomplete.</>"
+msgstr ""
+"<Title>Kalkulator Tenaga</>\n"
+"\n"
+"<Bold>/power setup</>\n"
+"<Small>Uji build mesin persis dan dapatkan hp/torsi puncak serta rpm. Memakai id suku cadang mesin, lalu opsional id intake dan turbocharger. Kosongkan intake untuk stok dan turbo untuk atmosferik.</>\n"
+"\n"
+"<Bold>/power recommend</>\n"
+"<Small>Menemukan 15 build terdekat dengan hp target. Argumen mengikuti urutan tetap: hp target, bobot mesin minimum, bobot mesin maksimum, tipe induksi (any, na, turbo, eco, ev). Pasangan bobot dan cabang bersifat opsional; bobot harus diberikan bersamaan.</>\n"
+"\n"
+"<Bold>/power parts</>\n"
+"<Small>Mencantumkan setiap id suku cadang intake dan turbocharger beserta nilainya — gunakan untuk menemukan id bagi /power setup.</>\n"
+"\n"
+"<Bold>/power version</>\n"
+"<Small>Menampilkan versi model dan data kalkulator, serta bagaimana model tervalidasi terhadap dyno in-game.</>\n"
+"\n"
+"<Secondary>Id suku cadang diketik persis, tanpa autocomplete.</>"
+
+#: src/amc/commands/power.py:169 src/amc/commands/power.py:186
+msgid "Dyno an exact engine + intake + turbo build"
+msgstr ""
+"Uji build mesin + intake + turbo yang persis"
+
+#: src/amc/commands/power.py:175
+msgid ""
+"<Title>Usage</>\n"
+"\n"
+"<Bold>/power setup <engine> [intake] [turbo]</>\n"
+"\n"
+"<Small>Omit the intake for stock and the turbo for naturally aspirated. Part "
+"ids are typed exactly — /power parts lists intake and turbo ids.</>"
+msgstr ""
+"<Title>Penggunaan</>\n"
+"\n"
+"<Bold>/power setup <engine> [intake] [turbo]</>\n"
+"\n"
+"<Small>Kosongkan intake untuk stok dan turbo untuk atmosferik. Id suku cadang diketik persis — /power parts mencantumkan id intake dan turbo.</>"
+
+#: src/amc/commands/power.py:200
+msgid ""
+"<Title>Unknown part</>\n"
+"\n"
+"<Small>That second argument looks like an induction type (na/turbo/eco/ev), "
+"but setup takes part ids. Did you mean /power recommend?</>"
+msgstr ""
+"<Title>Suku cadang tidak dikenal</>\n"
+"\n"
+"<Small>Argumen kedua tampak seperti tipe induksi (na/turbo/eco/ev), tetapi setup memakai id suku cadang. Maksud Anda /power recommend?</>"
+
+#: src/amc/commands/power.py:212
+#, python-brace-format
+msgid ""
+"<Title>Unknown part</>\n"
+"\n"
+"<Small>{error} — use /power parts for intake and turbo ids.</>"
+msgstr ""
+"<Title>Suku cadang tidak dikenal</>\n"
+"\n"
+"<Small>{error} — gunakan /power parts untuk id intake dan turbo.</>"
+
+#: src/amc/commands/power.py:224 src/amc/commands/power.py:245
+msgid ""
+"Show the 15 builds closest to a target hp (hp, [min_weight max_weight], "
+"[branch])"
+msgstr ""
+"Tampilkan 15 build terdekat dengan hp target (hp, [min_weight max_weight], [branch])"
+
+#: src/amc/commands/power.py:232
+msgid ""
+"<Title>Usage</>\n"
+"\n"
+"<Bold>/power recommend <hp> [min_weight max_weight] [branch]</>\n"
+"\n"
+"<Small>Shows the 15 builds closest to the target hp. The argument sequence "
+"is fixed: target hp, then optionally a minimum AND maximum engine weight "
+"pair, then optionally the induction type: any, na, turbo, eco, ev.</>"
+msgstr ""
+"<Title>Penggunaan</>\n"
+"\n"
+"<Bold>/power recommend <hp> [min_weight max_weight] [branch]</>\n"
+"\n"
+"<Small>Menampilkan 15 build terdekat dengan hp target. Urutan argumen tetap: hp target, lalu opsional pasangan bobot mesin minimum DAN maksimum, lalu opsional tipe induksi: any, na, turbo, eco, ev.</>"
+
+#: src/amc/commands/power.py:260
+msgid ""
+"<Title>Weight filter</>\n"
+"\n"
+"<Small>Give minimum AND maximum engine weight together, or neither.</>"
+msgstr ""
+"<Title>Filter bobot</>\n"
+"\n"
+"<Small>Berikan bobot mesin minimum DAN maksimum bersamaan, atau tidak sama sekali.</>"
+
+#: src/amc/commands/power.py:272
+#, python-brace-format
+msgid ""
+"<Title>Unknown induction</>\n"
+"\n"
+"<Small>'{branch}' is not an induction type. Use one of: any, na, turbo, eco, "
+"ev.</>"
+msgstr ""
+"<Title>Induksi tidak dikenal</>\n"
+"\n"
+"<Small>'{branch}' bukan tipe induksi. Gunakan salah satu: any, na, turbo, eco, ev.</>"
+
+#: src/amc/commands/power.py:292
+msgid "List intake and turbocharger part values"
+msgstr ""
+"Daftar nilai suku cadang intake dan turbocharger"
+
+#: src/amc/commands/power.py:297
+msgid "Intakes (slope / base rpm ratio)"
+msgstr ""
+"Intake (rasio kemiringan / rpm dasar)"
+
+#: src/amc/commands/power.py:301
+#, python-brace-format
+msgid "{pid} — {slope:+g} from {base}"
+msgstr ""
+"{pid} — {slope:+g} dari {base}"
+
+#: src/amc/commands/power.py:308
+msgid "Turbos (torque multiplier)"
+msgstr ""
+"Turbo (pengali torsi)"
+
+#: src/amc/commands/power.py:313
+#, python-brace-format
+msgid "{pid} — x{mult:g}{note}"
+msgstr ""
+"{pid} — x{mult:g}{note}"
+
+#: src/amc/commands/power.py:318
+msgid ""
+"<Title>Induction parts</>\n"
+"\n"
+msgstr ""
+"<Title>Suku cadang induksi</>\n"
+"\n"
+""
+
+#: src/amc/commands/power.py:326
+msgid "Calculator model/data versions"
+msgstr ""
+"Versi model/data kalkulator"
+
+#: src/amc/commands/power.py:333
+#, python-brace-format
+msgid ""
+"model {model} · data {data}\n"
+"validated against in-game dyno ({method}):\n"
+"in-game {ig_t} Nm @{ig_tr} / {ig_p} hp @{ig_pr}\n"
+"model   {mo_t} Nm @{mo_tr} / {mo_p} hp @{mo_pr}"
+msgstr ""
+"model {model} · data {data}\n"
+"tervalidasi dengan dyno in-game ({method}):\n"
+"in-game {ig_t} Nm @{ig_tr} / {ig_p} hp @{ig_pr}\n"
+"model   {mo_t} Nm @{mo_tr} / {mo_p} hp @{mo_pr}"
+
+#: src/amc/commands/power.py:350
+#, python-brace-format
+msgid ""
+"<Title>powercalc</>\n"
+"\n"
+"<Small>{desc}</>"
+msgstr ""
+"<Title>powercalc</>\n"
+"\n"
+"<Small>{desc}</>"
+
+#: src/amc/commands/refuel.py:361
+msgid "On-call refuel, priced by vehicle class"
+msgstr ""
+"Isi bahan bakar panggilan, harga per kelas kendaraan"
+
+#: src/amc/commands/refuel.py:371
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>On-call refuelling is unavailable in RP mode — find a pump, or call /"
+"rescue.</>"
+msgstr ""
+"<Bold>Isi Bahan Bakar</>\n"
+"\n"
+"<Small>Pengisian panggilan tidak tersedia di mode RP — cari pompa, atau panggil /rescue.</>"
+
+#: src/amc/commands/refuel.py:383
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>No vehicle found to refuel — get in a vehicle first.</>"
+msgstr ""
+"<Bold>Isi Bahan Bakar</>\n"
+"\n"
+"<Small>Tidak ada kendaraan untuk diisi — masuk ke kendaraan dulu.</>"
+
+#: src/amc/commands/refuel.py:394
+#, python-brace-format
+msgid ""
+"<Bold>Tank Already Full</>\n"
+"\n"
+"<Small>Fuel: {fuel:.1f} / {cap:.1f} L.</>"
+msgstr ""
+"<Bold>Tangki Sudah Penuh</>\n"
+"\n"
+"<Small>Bahan bakar: {fuel:.1f} / {cap:.1f} L.</>"
+
+#: src/amc/commands/refuel.py:406
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>Insufficient bank balance — {fee:,} required for {litres:.1f} L at "
+"{rate}/L ({label}).</>"
+msgstr ""
+"<Bold>Isi Bahan Bakar</>\n"
+"\n"
+"<Small>Saldo bank tidak cukup — butuh {fee:,} untuk {litres:.1f} L dengan {rate}/L ({label}).</>"
+
+#: src/amc/commands/refuel.py:419
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>Insufficient bank balance — {fee:,} required.</>"
+msgstr ""
+"<Bold>Isi Bahan Bakar</>\n"
+"\n"
+"<Small>Saldo bank tidak cukup — butuh {fee:,}.</>"
+
+#: src/amc/commands/refuel.py:426
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>Could not take the fee — nothing has been charged.</>"
+msgstr ""
+"<Bold>Isi Bahan Bakar</>\n"
+"\n"
+"<Small>Tidak dapat menagih biaya — belum ada yang ditagih.</>"
+
+#: src/amc/commands/refuel.py:437
+msgid ""
+"<Bold>Refuel Dispatched</>\n"
+"\n"
+"<Small>On-call truck is filling your tank — {litres:.1f} L, about "
+"{seconds:.0f}s.\n"
+"Fee: {fee:,}</>"
+msgstr ""
+"<Bold>Pengisian Dikirim</>\n"
+"\n"
+"<Small>Truk panggilan sedang mengisi tangki Anda — {litres:.1f} L, sekitar {seconds:.0f} detik.\n"
+"Biaya: {fee:,}</>"
+
+#: src/amc/commands/refuel.py:454
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>No vehicle found to refuel — your fee has been refunded.</>"
+msgstr ""
+"<Bold>Isi Bahan Bakar</>\n"
+"\n"
+"<Small>Tidak ada kendaraan untuk diisi — biaya Anda telah dikembalikan.</>"
+
+#: src/amc/commands/refuel.py:460
+#, python-brace-format
+msgid ""
+"<Bold>Tank Already Full</>\n"
+"\n"
+"<Small>Fuel: {fuel:.1f} / {cap:.1f} L. No fee charged.</>"
+msgstr ""
+"<Bold>Tangki Sudah Penuh</>\n"
+"\n"
+"<Small>Bahan bakar: {fuel:.1f} / {cap:.1f} L. Tidak ada biaya.</>"
+
+#: src/amc/commands/refuel.py:466
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>Refuel failed — your fee has been refunded.</>"
+msgstr ""
+"<Bold>Isi Bahan Bakar</>\n"
+"\n"
+"<Small>Pengisian gagal — biaya Anda telah dikembalikan.</>"
+
+#: src/amc/commands/refuel.py:482
+msgid ""
+"<Bold>Refuelled</>\n"
+"\n"
+"<Small>{litres:.1f} L at {rate}/L ({label}) + {call_out:,} call-out\n"
+"Fee: {fee:,}</>"
+msgstr ""
+"<Bold>Terisi</>\n"
+"\n"
+"<Small>{litres:.1f} L dengan {rate}/L ({label}) + {call_out:,} biaya panggilan\n"
+"Biaya: {fee:,}</>"
+
+#: src/amc/commands/refuel.py:493
+msgid ""
+"<Bold>Refuelled</>\n"
+"\n"
+"<Small>{litres:.1f} L at {rate}/L ({label}) + {call_out:,} call-out\n"
+"Fee: {fee:,}\n"
+"The truck stopped early — you were only charged for what was delivered.</>"
+msgstr ""
+"<Bold>Terisi</>\n"
+"\n"
+"<Small>{litres:.1f} L dengan {rate}/L ({label}) + {call_out:,} biaya panggilan\n"
+"Biaya: {fee:,}\n"
+"Truk berhenti lebih awal — Anda hanya ditagih untuk yang terkirim.</>"
+
+#: src/amc/commands/rp_rescue.py:24
+msgid "Toggle RP mode on your character"
+msgstr ""
+"Alihkan mode RP pada karakter Anda"
+
+#: src/amc/commands/rp_rescue.py:39
+#, python-brace-format
+msgid ""
+"<Title>RP Mode</>\n"
+"You must remain in RP mode for at least {hours}h. Time remaining: {minutes}"
+"min."
+msgstr ""
+"<Title>Mode RP</>\n"
+"Anda harus tetap dalam mode RP minimal {hours} jam. Sisa waktu: {minutes} menit."
+
+#: src/amc/commands/rp_rescue.py:52
+#, python-brace-format
+msgid ""
+"<Title>Disable RP Mode</>\n"
+"Are you sure you want to disable RP mode?\n"
+"\n"
+"To confirm, type: <Highlight>/rp {code}</>"
+msgstr ""
+"<Title>Nonaktifkan Mode RP</>\n"
+"Anda yakin ingin menonaktifkan mode RP?\n"
+"\n"
+"Untuk konfirmasi, ketik: <Highlight>/rp {code}</>"
+
+#: src/amc/commands/rp_rescue.py:66
+msgid "<Title>RP Mode Disabled</>"
+msgstr ""
+"<Title>Mode RP Dinonaktifkan</>"
+
+#: src/amc/commands/rp_rescue.py:75
+#, python-brace-format
+msgid ""
+"<Title>Enable RP Mode</>\n"
+"RP mode enforces realistic driving restrictions. You must stay in RP mode "
+"for at least <Highlight>{hours} hour(s)</>.\n"
+"\n"
+"<Warning>When RP mode is ON:</>\n"
+"- Roadside recovery is <Warning>disabled</> (use /rescue for help)\n"
+"- Teleporting is <Warning>disabled</>\n"
+"- Autopilot / AI driving is <Warning>disabled</>\n"
+"- Your personal vehicles will be <Warning>despawned</>\n"
+"- You will receive the <Highlight>[R]</> tag in your name\n"
+"\n"
+"To confirm, type: <Highlight>/rp {code}</>"
+msgstr ""
+"<Title>Aktifkan Mode RP</>\n"
+"Mode RP menerapkan batasan berkendara realistis. Anda harus tetap dalam mode RP minimal <Highlight>{hours} jam</>.\n"
+"\n"
+"<Warning>Saat mode RP AKTIF:</>\n"
+"- Bantuan pinggir jalan <Warning>dinonaktifkan</> (gunakan /rescue untuk bantuan)\n"
+"- Teleportasi <Warning>dinonaktifkan</>\n"
+"- Autopilot / mengemudi AI <Warning>dinonaktifkan</>\n"
+"- Kendaraan pribadi Anda akan <Warning>dihapus</>\n"
+"- Anda akan mendapat tag <Highlight>[R]</> di nama Anda\n"
+"\n"
+"Untuk konfirmasi, ketik: <Highlight>/rp {code}</>"
+
+#: src/amc/commands/rp_rescue.py:95
+#, python-brace-format
+msgid ""
+"<EffectGood>RP Mode Enabled</>\n"
+"You may no longer use roadside recovery to reset vehicles. Call /rescue if "
+"you need help.\n"
+"Minimum RP duration: {hours}h."
+msgstr ""
+"<EffectGood>Mode RP Aktif</>\n"
+"Anda tidak lagi dapat memakai bantuan pinggir jalan untuk mereset kendaraan. Panggil /rescue jika butuh bantuan.\n"
+"Durasi RP minimum: {hours} jam."
+
+#: src/amc/commands/rp_rescue.py:105
 msgid "Calls for rescue service"
 msgstr "Panggil layanan penyelamatan"
 
+#: src/amc/commands/rp_rescue.py:113
 msgid "You have requested a rescue less than 5 minutes ago"
 msgstr "Anda telah meminta penyelamatan kurang dari 5 menit yang lalu"
 
+#: src/amc/commands/rp_rescue.py:125
 msgid "Vehicles"
 msgstr ""
+"Kendaraan"
 
+#: src/amc/commands/rp_rescue.py:136
 #, python-brace-format
 msgid "{name} needs help!"
 msgstr ""
+"{name} butuh bantuan!"
 
-#, fuzzy, python-brace-format
-#| msgid "{name} needs a rescue! {vehicle_names}. /respond {request_id}"
+#: src/amc/commands/rp_rescue.py:156
+#, python-brace-format
 msgid ""
-"{name} needs a rescue! {vehicle_names}. Respond with /respond {request_id}"
-msgstr "{name} butuh penyelamatan! {vehicle_names}. /respond {request_id}"
+"{name} needs a rescue! {vehicle_name}. Respond with /respond {request_id}"
+msgstr ""
+"{name} butuh penyelamatan! {vehicle_name}. Tanggapi dengan /respond {request_id}"
 
-#, fuzzy
-#| msgid "<EffectGood>Request Sent</>\n"
+#: src/amc/commands/rp_rescue.py:164
 msgid "<EffectGood>Request Sent>\n"
-msgstr "<EffectGood>Permintaan Terkirim</>\n"
+msgstr ""
+"<EffectGood>Permintaan Terkirim</>\n"
+""
 
+#: src/amc/commands/rp_rescue.py:166
 msgid "Help is on the way."
 msgstr "Bantuan sedang dalam perjalanan."
 
+#: src/amc/commands/rp_rescue.py:168
 msgid "Rescuers offline, notified Discord."
 msgstr "Penyelamat luring, sudah diberitahukan ke Discord."
 
+#: src/amc/commands/rp_rescue.py:181
 #, python-brace-format
 msgid ""
 "@here **{name}** requested rescue.\n"
@@ -683,17 +2780,21 @@ msgstr ""
 "@here **{name}** meminta penyelamatan.\n"
 "Pesan: {message}"
 
+#: src/amc/commands/rp_rescue.py:196
 msgid "Respond to a rescue request"
 msgstr "Tanggapi permintaan penyelamatan"
 
+#: src/amc/commands/rp_rescue.py:210
 msgid "Invalid or expired rescue request."
 msgstr "Permintaan penyelamatan tidak valid atau kedaluwarsa."
 
-#, fuzzy, python-brace-format
-#| msgid "{responder} responded to {requester}'s request!"
+#: src/amc/commands/rp_rescue.py:216
+#, python-brace-format
 msgid "{responder} is responding to {requester}'s rescue request!"
-msgstr "{responder} menanggapi permintaan {requester}!"
+msgstr ""
+"{responder} menanggapi permintaan penyelamatan {requester}!"
 
+#: src/amc/commands/rp_rescue.py:223
 #, python-brace-format
 msgid ""
 "<Title>Rescue Response</>\n"
@@ -703,36 +2804,176 @@ msgid ""
 "Use <Highlight>/tp</> with your custom destination marker to teleport within "
 "10,000 units of {requester} for the next 10 minutes."
 msgstr ""
+"<Title>Tanggapan Penyelamatan</>\n"
+"Anda menanggapi penyelamatan {requester}!\n"
+"\n"
+"<EffectGood>Teleportasi Aktif</>\n"
+"Gunakan <Highlight>/tp</> dengan penanda tujuan kustom Anda untuk teleportasi dalam 10.000 unit dari {requester} selama 10 menit ke depan."
 
+#: src/amc/commands/social.py:14
 msgid "Thank another player to increase their social score"
 msgstr ""
 "Berterima kasih kepada pemain lain untuk meningkatkan skor sosial mereka"
 
+#: src/amc/commands/social.py:35
 msgid "Player not found"
 msgstr "Pemain tidak ditemukan"
 
+#: src/amc/commands/social.py:41
 msgid "Player not found in DB"
 msgstr "Pemain tidak ditemukan di DB"
 
+#: src/amc/commands/social.py:49
 msgid "Already thanked recently."
 msgstr "Sudah diucapkan terima kasih baru-baru ini."
 
+#: src/amc/commands/social.py:64
 msgid "Thank sent"
 msgstr "Terima kasih terkirim"
 
+#: src/amc/commands/social.py:70
 #, python-brace-format
 msgid "{sender} thanked you"
 msgstr "{sender} mengucapkan terima kasih kepada Anda"
 
+#: src/amc/commands/teleport.py:197
+msgid "Teleport to and enter your last used vehicle (Police Only)"
+msgstr ""
+"Teleportasi ke dan masuk kendaraan terakhir yang Anda pakai (Hanya Polisi)"
+
+#: src/amc/commands/teleport.py:207
+msgid "Police Only"
+msgstr ""
+"Hanya Polisi"
+
+#: src/amc/commands/teleport.py:217
+msgid "Could not fetch vehicles"
+msgstr ""
+"Tidak dapat mengambil daftar kendaraan"
+
+#: src/amc/commands/teleport.py:222
+msgid "No vehicles found"
+msgstr ""
+"Tidak ada kendaraan ditemukan"
+
+#: src/amc/commands/teleport.py:227
+msgid "No police vehicle found"
+msgstr ""
+"Tidak ada kendaraan polisi ditemukan"
+
+#: src/amc/commands/teleport.py:232
+msgid "Could not determine vehicle location"
+msgstr ""
+"Tidak dapat menentukan lokasi kendaraan"
+
+#: src/amc/commands/teleport.py:246
+#, python-brace-format
+msgid "Could not enter vehicle: {error}"
+msgstr ""
+"Tidak dapat masuk kendaraan: {error}"
+
+#: src/amc/commands/teleport.py:254
 msgid "Teleport to coordinates (Admin Only)"
 msgstr "Teleportasi ke koordinat (Khusus Admin)"
 
+#: src/amc/commands/teleport.py:259 src/amc/commands/teleport.py:279
+#: src/amc/commands/teleport.py:381
 msgid "Admin Only"
 msgstr "Khusus Admin"
 
+#: src/amc/commands/teleport.py:272
+msgid "Teleport another player to coordinates (Admin Only)"
+msgstr ""
+"Teleportasi pemain lain ke koordinat (Hanya Admin)"
+
+#: src/amc/commands/teleport.py:319
+#, python-brace-format
+msgid ""
+"<Title>Teleported</>\n"
+"\n"
+"You have been teleported to coordinates {x}, {y}, {z} by {admin}."
+msgstr ""
+"<Title>Diteleportasi</>\n"
+"\n"
+"Admin {admin} meneleportasi Anda ke koordinat {x}, {y}, {z}."
+
+#: src/amc/commands/teleport.py:325
+#, python-brace-format
+msgid "Teleported {player} to coordinates {x}, {y}, {z}"
+msgstr ""
+"{player} diteleportasi ke koordinat {x}, {y}, {z}"
+
+#: src/amc/commands/teleport.py:333
+msgid "Teleport another player to a location (Admin Only)"
+msgstr ""
+"Teleportasi pemain lain ke lokasi (Hanya Admin)"
+
+#: src/amc/commands/teleport.py:366
+#, python-brace-format
+msgid ""
+"<Title>Player not found</>\n"
+"\n"
+"Could not find a player named {name}."
+msgstr ""
+"<Title>Pemain tidak ditemukan</>\n"
+"\n"
+"Tidak dapat menemukan pemain bernama {name}."
+
+#: src/amc/commands/teleport.py:374
+msgid ""
+"Teleport to a player (/tpto <player>). Admins may teleport one player to "
+"another (/tpto <player> <player>) (Admin Only)"
+msgstr ""
+"Teleportasi ke pemain (/tpto <player>). Admin dapat meneleportasi satu pemain ke pemain lain (/tpto <player> <player>) (Hanya Admin)"
+
+#: src/amc/commands/teleport.py:409
+#, python-brace-format
+msgid ""
+"<Title>Teleported</>\n"
+"\n"
+"You have been teleported to {name} by {admin}."
+msgstr ""
+"<Title>Diteleportasi</>\n"
+"\n"
+"Admin {admin} meneleportasi Anda ke {name}."
+
+#: src/amc/commands/teleport.py:414
+#, python-brace-format
+msgid "Teleported {player_a} to {player_b}"
+msgstr ""
+"{player_a} diteleportasi ke {player_b}"
+
+#: src/amc/commands/teleport.py:422 src/amc/commands/teleport.py:666
+msgid "Teleporting is disabled while in RP mode."
+msgstr ""
+"Teleportasi dinonaktifkan saat mode RP."
+
+#: src/amc/commands/teleport.py:430
+msgid "Teleporting to a player is restricted while on police duty."
+msgstr ""
+"Teleportasi ke pemain dibatasi saat tugas polisi."
+
+#: src/amc/commands/teleport.py:439
+#, python-brace-format
+msgid "Could not determine {name}'s position."
+msgstr ""
+"Tidak dapat menentukan posisi {name}."
+
+#: src/amc/commands/teleport.py:455
 msgid "Teleport to a location"
 msgstr "Teleportasi ke lokasi"
 
+#: src/amc/commands/teleport.py:504
+msgid "This teleport location is restricted while on police duty."
+msgstr ""
+"Lokasi teleportasi ini dibatasi saat tugas polisi."
+
+#: src/amc/commands/teleport.py:560 src/amc/commands/teleport.py:674
+msgid "Custom destination teleport is restricted while on police duty."
+msgstr ""
+"Teleportasi tujuan kustom dibatasi saat tugas polisi."
+
+#: src/amc/commands/teleport.py:590
 #, python-brace-format
 msgid ""
 "<Title>Rescue Teleport Restricted</>\n"
@@ -741,7 +2982,13 @@ msgid ""
 "\n"
 "Move your custom destination marker closer to the requester."
 msgstr ""
+"<Title>Teleportasi Penyelamatan Dibatasi</>\n"
+"Tujuan berjarak {distance:.0f} unit dari {requester}.\n"
+"Jarak maksimum: <Highlight>10.000 unit</>.\n"
+"\n"
+"Dekatkan penanda tujuan kustom Anda ke {requester}."
 
+#: src/amc/commands/teleport.py:614
 #, python-brace-format
 msgid ""
 "<Title>Teleport</>\n"
@@ -756,17 +3003,79 @@ msgstr ""
 "\n"
 "{locations}"
 
+#: src/amc/commands/teleport.py:627 src/amc/commands/teleport.py:682
+msgid "Teleporting is blocked right now."
+msgstr ""
+"Teleportasi diblokir saat ini."
+
+#: src/amc/commands/teleport.py:653
+msgid "Teleport to your map destination marker (paid per km, from bank)"
+msgstr ""
+"Teleportasi ke penanda tujuan peta (berbayar per km, dari bank)"
+
+#: src/amc/commands/teleport.py:662
+msgid "Could not determine your position — try again."
+msgstr ""
+"Tidak dapat menentukan posisi Anda — coba lagi."
+
+#: src/amc/commands/teleport.py:692
+msgid ""
+"<Title>Teleport to Marker</>\n"
+"No destination marker set. Place a marker on the map first (set "
+"destination), then use <Highlight>/tp2marker</>."
+msgstr ""
+"<Title>Teleportasi ke Penanda</>\n"
+"Penanda tujuan belum diatur. Pasang penanda di peta dulu (atur tujuan), lalu gunakan <Highlight>/tp2marker</>."
+
+#: src/amc/commands/teleport.py:710
+msgid ""
+"<Title>Teleport to Marker</>\n"
+"Distance: <Highlight>{km:.1f} km</> ({mode})\n"
+"Cost: <Money>{cost:,}</> from your bank (balance: <Money>{balance:,}</>)\n"
+"<Warning>Cargo and trailers will be reset!</>\n"
+"To confirm, type: <Highlight>/tp2marker {code}</>"
+msgstr ""
+"<Title>Teleportasi ke Penanda</>\n"
+"Jarak: <Highlight>{km:.1f} km</> ({mode})\n"
+"Biaya: <Money>{cost:,}</> dari bank Anda (saldo: <Money>{balance:,}</>)\n"
+"<Warning>Kargo dan trailer akan direset!</>\n"
+"Untuk konfirmasi, ketik: <Highlight>/tp2marker {code}</>"
+
+#: src/amc/commands/teleport.py:731
+msgid "Insufficient bank balance — {cost:,} required."
+msgstr ""
+"Saldo bank tidak cukup — butuh {cost:,}."
+
+#: src/amc/commands/teleport.py:748
+msgid "Teleport failed — your fee has been refunded."
+msgstr ""
+"Teleportasi gagal — biaya Anda telah dikembalikan."
+
+#: src/amc/commands/teleport.py:753
+msgid "{name} teleported {km:.1f} km to their map marker ({mode}) for {cost:,}"
+msgstr ""
+"{name} teleportasi {km:.1f} km ke penanda peta ({mode}) seharga {cost:,}"
+
+#: src/amc/commands/teleport.py:757
+msgid "on foot"
+msgstr ""
+"jalan kaki"
+
+#: src/amc/commands/teleport.py:757
+msgid "by vehicle"
+msgstr ""
+"dengan kendaraan"
+
+#: src/amc/commands/vehicles.py:42
 msgid "Despawn your vehicle"
 msgstr "Despawn kendaraan Anda"
 
+#: src/amc/commands/vehicles.py:76
 msgid "Check a player's vehicle for custom parts"
 msgstr ""
+"Periksa kendaraan pemain untuk suku cadang kustom"
 
-#, fuzzy
-#| msgid ""
-#| "<Title>Player not found</>\n"
-#| "\n"
-#| "Please make sure you typed the name correctly."
+#: src/amc/commands/vehicles.py:89 src/amc/commands/vehicles.py:193
 msgid ""
 "<Title>Player not found</>\n"
 "\n"
@@ -774,21 +3083,30 @@ msgid ""
 msgstr ""
 "<Title>Pemain tidak ditemukan</>\n"
 "\n"
-"Pastikan Anda mengetik nama dengan benar."
+"Tidak dapat menemukan pemain dengan nama itu."
 
+#: src/amc/commands/vehicles.py:112 src/amc/commands/vehicles.py:214
 msgid ""
 "<Title>Error</>\n"
 "\n"
 "Failed to fetch vehicle data. Is the player online?"
 msgstr ""
+"<Title>Kesalahan</>\n"
+"\n"
+"Gagal mengambil data kendaraan. Apakah pemain online?"
 
+#: src/amc/commands/vehicles.py:119 src/amc/commands/vehicles.py:221
 #, python-brace-format
 msgid ""
 "<Title>No Vehicle</>\n"
 "\n"
 "{name} has no active vehicle."
 msgstr ""
+"<Title>Tidak Ada Kendaraan</>\n"
+"\n"
+"{name} tidak punya kendaraan aktif."
 
+#: src/amc/commands/vehicles.py:143
 #, python-brace-format
 msgid ""
 "\n"
@@ -796,7 +3114,12 @@ msgid ""
 "\n"
 "{parts}"
 msgstr ""
+"\n"
+"{count} suku cadang kustom:\n"
+"\n"
+"{parts}"
 
+#: src/amc/commands/vehicles.py:150
 #, python-brace-format
 msgid ""
 "\n"
@@ -804,14 +3127,23 @@ msgid ""
 "\n"
 "{parts}"
 msgstr ""
+"\n"
+"{count} suku cadang tidak kompatibel:\n"
+"\n"
+"{parts}"
 
+#: src/amc/commands/vehicles.py:159
 #, python-brace-format
 msgid ""
 "<Title>Mod Check</>\n"
 "\n"
 "<Bold>{name}</> — {vehicle}{issues}"
 msgstr ""
+"<Title>Pemeriksaan Mod</>\n"
+"\n"
+"<Bold>{name}</> — {vehicle}{issues}"
 
+#: src/amc/commands/vehicles.py:169
 #, python-brace-format
 msgid ""
 "<Title>Parts Check</>\n"
@@ -820,90 +3152,275 @@ msgid ""
 "\n"
 "All stock parts."
 msgstr ""
+"<Title>Pemeriksaan Suku Cadang</>\n"
+"\n"
+"<Bold>{name}</> — {vehicle}\n"
+"\n"
+"Semua suku cadang stok."
 
-msgid "Company"
-msgstr "Perusahaan"
-
-msgid "Companies"
-msgstr "Perusahaan-perusahaan"
-
-msgid "Entered"
-msgstr "Masuk"
-
-msgid "Exited"
-msgstr "Keluar"
-
-msgid "Bought"
-msgstr "Dibeli"
-
-msgid "Sold"
-msgstr "Dijual"
-
-msgid "Percentage"
+#: src/amc/commands/vehicles.py:181
+msgid "List all parts on a player's vehicle"
 msgstr ""
+"Daftar semua suku cadang pada kendaraan pemain"
 
-msgid "Flat Amount"
-msgstr ""
-
+#: src/amc/commands/vehicles.py:233
+#, python-brace-format
 msgid ""
-"<Title>ASEAN Server Subsidies</>\n"
+"<Title>Parts List</>\n"
 "\n"
+"<Bold>{name}</> — {vehicle}\n"
+"\n"
+"No parts found."
 msgstr ""
-"<Title>Subsidi Server ASEAN</>\n"
+"<Title>Daftar Suku Cadang</>\n"
 "\n"
+"<Bold>{name}</> — {vehicle}\n"
+"\n"
+"Tidak ada suku cadang ditemukan."
 
-msgid "<Title>Wrecker Subsidies</>\n"
-msgstr "<Title>Subsidi Derek</>\n"
-
+#: src/amc/commands/vehicles.py:314
+#, python-brace-format
 msgid ""
-"<Bold>Flipped Vehicle</> - <Money>2,000</> + <Money>100%</> of payment\n"
-"<Bold>Other Tow Requests</> - <Money>2,000</> + <Money>50%</> of payment\n"
+"<Title>Parts Check</>\n"
 "\n"
-"<Title>Body Damage Bonus</>\n"
-"<Secondary>Tow requests include a body damage bonus up to <Money>55%</> of "
-"base payment.</>\n"
-"<Secondary>Keep the towed vehicle's body intact for maximum bonus!</>\n"
+"<Bold>{name}</> — {vehicle}"
 msgstr ""
-"<Bold>Kendaraan Terbalik</> - <Money>2.000</> + <Money>100%</> dari pembayaran\n"
-"<Bold>Derek Lainnya</> - <Money>2.000</> + <Money>50%</> dari pembayaran\n"
+"<Title>Pemeriksaan Suku Cadang</>\n"
 "\n"
-"<Title>Bonus Kerusakan Bodi</>\n"
-"<Secondary>Derek termasuk bonus kerusakan bodi hingga <Money>55%</> dari "
-"pembayaran dasar.</>\n"
-"<Secondary>Jaga bodi kendaraan tetap utuh untuk bonus maksimal!</>\n"
+"<Bold>{name}</> — {vehicle}"
 
-msgid "Create from Template"
+#: src/amc/commands/vehicles.py:327
+msgid "Stop renting out your vehicle"
+msgstr "Berhenti menyewakan kendaraan Anda"
+
+#: src/amc/commands/vehicles.py:340
+msgid ""
+"<Title>Removing rentals</>\n"
+"Usage: /unrental, /unrental 2345, /unrental all"
 msgstr ""
+"<Title>Menghapus penyewaan</>\n"
+"Penggunaan: /unrental, /unrental 2345, /unrental all"
 
-msgid "Select an existing template to pre-fill the job details."
+#: src/amc/commands/vehicles.py:349
+msgid "Rentals removed"
+msgstr "Penyewaan dihapus"
+
+#: src/amc/commands/vehicles.py:354
+msgid "Mark vehicle as for rental"
+msgstr "Tandai kendaraan untuk disewakan"
+
+#: src/amc/commands/vehicles.py:400
+msgid ""
+"<Title>Rental System</>\n"
+"You have multiple rentals. Sit in the original vehicle and run /rental to "
+"move it."
 msgstr ""
+"<Title>Sistem Sewa</>\n"
+"Anda punya beberapa sewa. Duduk di kendaraan asli dan jalankan /rental untuk memindahkannya."
 
-msgid "Select a template..."
+#: src/amc/commands/vehicles.py:448
+#, python-brace-format
+msgid ""
+"<Title>Rental System</>\n"
+"#{id} - {name} moved to your current position."
 msgstr ""
+"<Title>Sistem Sewa</>\n"
+"#{id} - {name} dipindahkan ke posisi Anda saat ini."
 
-msgid "Continue with Template"
+#: src/amc/commands/vehicles.py:482
+msgid ""
+"<Title>Rental System</>\n"
+"No rentable vehicle found. Sit in your vehicle and run /rental."
 msgstr ""
+"<Title>Sistem Sewa</>\n"
+"Tidak ada kendaraan yang bisa disewakan. Duduk di kendaraan Anda dan jalankan /rental."
 
-msgid "Create from Scratch"
+#: src/amc/commands/vehicles.py:499
+msgid ""
+"<Title>Rental System</>\n"
+"Only the company owner can rent out corporation vehicles."
 msgstr ""
+"<Title>Sistem Sewa</>\n"
+"Hanya pemilik perusahaan yang dapat menyewakan kendaraan korporasi."
 
-msgid "Start with a blank form."
+#: src/amc/commands/vehicles.py:555
+#, python-brace-format
+msgid ""
+"<Title>Marked as rental</>\n"
+"Players can /rent these:\n"
+"\n"
+"{names}{note}"
 msgstr ""
+"<Title>Ditandai untuk sewa</>\n"
+"Pemain bisa /rent ini:\n"
+"\n"
+"{names}{note}"
 
-msgid "Create Blank Job"
+#: src/amc/commands/vehicles.py:563
+msgid "Rent a vehicle"
+msgstr "Sewa kendaraan"
+
+#: src/amc/commands/vehicles.py:583
+msgid ""
+"<Title>Rentals</>\n"
+"No rentals found."
 msgstr ""
+"<Title>Penyewaan</>\n"
+"Tidak ada penyewaan ditemukan."
 
-msgid "Delete all Features"
+#: src/amc/commands/vehicles.py:606
+#, python-brace-format
+msgid ""
+"<Title>Available Rentals</>\n"
+"Type /rent [id] to rent.\n"
+"\n"
+"{names}"
 msgstr ""
+"<Title>Penyewaan Tersedia</>\n"
+"Ketik /rent [id] untuk menyewa.\n"
+"\n"
+"{names}"
 
+#: src/amc/commands/vehicles.py:614
+msgid "Player info not found"
+msgstr ""
+"Info pemain tidak ditemukan"
+
+#: src/amc/commands/vehicles.py:626
+#, python-brace-format
+msgid "Brought to you by {company}"
+msgstr "Dipersembahkan oleh {company}"
+
+#: src/amc/commands/vehicles.py:632
+msgid "Rental not found"
+msgstr "Penyewaan tidak ditemukan"
+
+#: src/amc/commands/wanted.py:21
+msgid "List wanted criminals"
+msgstr ""
+"Daftar buronan"
+
+#: src/amc/commands/wanted.py:76
+msgid "No wanted criminals"
+msgstr ""
+"Tidak ada buronan"
+
+#: src/amc/commands/wanted.py:150
+msgid "Criminal leaderboard — top 10 by criminal score"
+msgstr ""
+"Papan peringkat kriminal — 10 teratas berdasarkan skor kriminal"
+
+#: src/amc/commands/wanted.py:169
+msgid "No criminals yet"
+msgstr ""
+"Belum ada kriminal"
+
+#: src/amc/command_framework.py:217
+msgid ""
+"<Title>Command Deprecated</>\n"
+"This command is no longer available."
+msgstr ""
+"<Title>Perintah Usang</>\n"
+"Perintah ini tidak lagi tersedia."
+
+#: src/amc/command_framework.py:271
+#, python-brace-format
+msgid ""
+"<Title>Error</>\n"
+"{error}"
+msgstr ""
+"<Title>Kesalahan</>\n"
+"{error}"
+
+#: src/amc/command_framework.py:292
+#, python-brace-format
+msgid ""
+"<Title>Usage</>\n"
+"{usage}"
+msgstr ""
+"<Title>Penggunaan</>\n"
+"{usage}"
+
+#: src/amc_backend/settings.py:249
 msgid "English"
 msgstr "Inggris"
 
+#: src/amc_backend/settings.py:250
 msgid "Indonesian"
 msgstr "Indonesia"
 
+#: src/amc_backend/settings.py:251
 msgid "Simplified Chinese"
 msgstr ""
+"Tionghoa Sederhana"
+
+#: src/amc_backend/settings.py:252
+msgid "Russian"
+msgstr ""
+"Rusia"
+
+#, python-brace-format
+#~ msgid "Garage spawned! Tag: {tag}"
+#~ msgstr "Garasi muncul! Tag: {tag}"
+
+#~ msgid "Automatically grid players for event"
+#~ msgstr "Atur grid pemain secara otomatis untuk acara"
+
+#, python-brace-format
+#~ msgid ""
+#~ "\n"
+#~ "<Secondary>Party Bonus:</> <EffectBad>None (solo)</>\n"
+#~ "<Secondary>Join a party for +{rate_pct}% per member!</>"
+#~ msgstr ""
+#~ "\n"
+#~ "<Secondary>Bonus Party:</> <EffectBad>Tidak ada (solo)</>\n"
+#~ "<Secondary>Gabung party untuk +{rate_pct}% per anggota!</>"
+
+#~ msgid "Company"
+#~ msgstr "Perusahaan"
+
+#~ msgid "Companies"
+#~ msgstr "Perusahaan-perusahaan"
+
+#~ msgid "Entered"
+#~ msgstr "Masuk"
+
+#~ msgid "Exited"
+#~ msgstr "Keluar"
+
+#~ msgid "Bought"
+#~ msgstr "Dibeli"
+
+#~ msgid "Sold"
+#~ msgstr "Dijual"
+
+#~ msgid ""
+#~ "<Title>ASEAN Server Subsidies</>\n"
+#~ "\n"
+#~ msgstr ""
+#~ "<Title>Subsidi Server ASEAN</>\n"
+#~ "\n"
+
+#~ msgid "<Title>Wrecker Subsidies</>\n"
+#~ msgstr "<Title>Subsidi Derek</>\n"
+
+#~ msgid ""
+#~ "<Bold>Flipped Vehicle</> - <Money>2,000</> + <Money>100%</> of payment\n"
+#~ "<Bold>Other Tow Requests</> - <Money>2,000</> + <Money>50%</> of payment\n"
+#~ "\n"
+#~ "<Title>Body Damage Bonus</>\n"
+#~ "<Secondary>Tow requests include a body damage bonus up to <Money>55%</> "
+#~ "of base payment.</>\n"
+#~ "<Secondary>Keep the towed vehicle's body intact for maximum bonus!</>\n"
+#~ msgstr ""
+#~ "<Bold>Kendaraan Terbalik</> - <Money>2.000</> + <Money>100%</> dari "
+#~ "pembayaran\n"
+#~ "<Bold>Derek Lainnya</> - <Money>2.000</> + <Money>50%</> dari pembayaran\n"
+#~ "\n"
+#~ "<Title>Bonus Kerusakan Bodi</>\n"
+#~ "<Secondary>Derek termasuk bonus kerusakan bodi hingga <Money>55%</> dari "
+#~ "pembayaran dasar.</>\n"
+#~ "<Secondary>Jaga bodi kendaraan tetap utuh untuk bonus maksimal!</>\n"
 
 #, python-format
 #~ msgid "%d jobs was successfully created."
@@ -935,9 +3452,6 @@ msgstr ""
 #~ msgstr ""
 #~ "<Title>Mode Roleplay Diaktifkan</>\n"
 #~ "<EffectGood>Aktif!</>"
-
-#~ msgid "<Title>Roleplay Mode Disabled</>"
-#~ msgstr "<Title>Mode Roleplay Dinonaktifkan</>"
 
 #~ msgid "To turn off, resend with code:"
 #~ msgstr "Untuk mematikan, kirim ulang dengan kode:"
@@ -978,80 +3492,6 @@ msgstr ""
 
 #~ msgid "Register your vehicles"
 #~ msgstr "Daftarkan kendaraan Anda"
-
-#, python-brace-format
-#~ msgid ""
-#~ "<Title>Vehicles Registered!</>\n"
-#~ "\n"
-#~ "{names}"
-#~ msgstr ""
-#~ "<Title>Kendaraan Terdaftar!</>\n"
-#~ "\n"
-#~ "{names}"
-
-#~ msgid "Stop renting out your vehicle"
-#~ msgstr "Berhenti menyewakan kendaraan Anda"
-
-#~ msgid ""
-#~ "<Title>Removing rentals</>\n"
-#~ "Usage: /unrental, /unrental 2345, /unrental all"
-#~ msgstr ""
-#~ "<Title>Menghapus penyewaan</>\n"
-#~ "Penggunaan: /unrental, /unrental 2345, /unrental all"
-
-#~ msgid "Rentals removed"
-#~ msgstr "Penyewaan dihapus"
-
-#~ msgid "Mark vehicle as for rental"
-#~ msgstr "Tandai kendaraan untuk disewakan"
-
-#~ msgid ""
-#~ "<Title>Rental System</>\n"
-#~ "Only Corporation vehicles can be rented out."
-#~ msgstr ""
-#~ "<Title>Sistem Penyewaan</>\n"
-#~ "Hanya kendaraan Perusahaan yang dapat disewakan."
-
-#, python-brace-format
-#~ msgid ""
-#~ "<Title>Marked as rental</>\n"
-#~ "Players can /rent these:\n"
-#~ "\n"
-#~ "{names}"
-#~ msgstr ""
-#~ "<Title>Ditandai sebagai penyewaan</>\n"
-#~ "Pemain dapat /rent ini:\n"
-#~ "\n"
-#~ "{names}"
-
-#~ msgid "Rent a vehicle"
-#~ msgstr "Sewa kendaraan"
-
-#~ msgid ""
-#~ "<Title>Rentals</>\n"
-#~ "No rentals found."
-#~ msgstr ""
-#~ "<Title>Penyewaan</>\n"
-#~ "Tidak ada penyewaan ditemukan."
-
-#, python-brace-format
-#~ msgid ""
-#~ "<Title>Available Rentals</>\n"
-#~ "Type /rent [id] to rent.\n"
-#~ "\n"
-#~ "{names}"
-#~ msgstr ""
-#~ "<Title>Penyewaan Tersedia</>\n"
-#~ "Ketik /rent [id] untuk menyewa.\n"
-#~ "\n"
-#~ "{names}"
-
-#, python-brace-format
-#~ msgid "Brought to you by {company}"
-#~ msgstr "Dipersembahkan oleh {company}"
-
-#~ msgid "Rental not found"
-#~ msgstr "Penyewaan tidak ditemukan"
 
 #~ msgid "Sell a vehicle"
 #~ msgstr "Jual kendaraan"
@@ -1131,3 +3571,59 @@ msgstr ""
 
 #~ msgid "Check if you are inside a forbidden shortcut zone"
 #~ msgstr "Periksa apakah Anda berada di dalam zona jalan pintas terlarang"
+
+
+#: src/amc/commands/general.py
+msgid "General"
+msgstr ""
+"Umum"
+
+#: src/amc/commands/general.py
+msgid "Admin"
+msgstr ""
+"Admin"
+
+#: src/amc/commands/general.py
+msgid "Vehicle Management"
+msgstr ""
+"Manajemen Kendaraan"
+
+#: src/amc/commands/general.py
+msgid "Finance"
+msgstr ""
+"Keuangan"
+
+#: src/amc/commands/general.py
+msgid "Events"
+msgstr ""
+"Event"
+
+#: src/amc/commands/general.py
+msgid "Faction"
+msgstr ""
+"Faksi"
+
+#: src/amc/commands/general.py
+msgid "Teleportation"
+msgstr ""
+"Teleportasi"
+
+#: src/amc/commands/general.py
+msgid "RP & Rescue"
+msgstr ""
+"RP & Penyelamatan"
+
+#: src/amc/commands/general.py
+msgid "Decals"
+msgstr ""
+"Decal"
+
+#: src/amc/commands/general.py
+msgid "Jobs"
+msgstr ""
+"Pekerjaan"
+
+#: src/amc/commands/general.py
+msgid "Social"
+msgstr ""
+"Sosial"

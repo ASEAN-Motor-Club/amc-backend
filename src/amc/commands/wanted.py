@@ -1,3 +1,4 @@
+from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
 from amc.command_framework import CommandContext, registry
@@ -73,7 +74,7 @@ async def cmd_wanted(ctx: CommandContext):
     ]
 
     if not active_bounties and not other_criminals:
-        await ctx.reply("No wanted criminals")
+        await ctx.reply(_("No wanted criminals"))
         return
 
     other_entries = []
@@ -166,7 +167,7 @@ async def cmd_criminals(ctx: CommandContext):
     ]
 
     if not rows:
-        await ctx.reply("No criminals yet")
+        await ctx.reply(_("No criminals yet"))
         return
 
     msg = "<Title>Criminal Leaderboard</>\n\n"

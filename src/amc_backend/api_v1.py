@@ -10,6 +10,7 @@ api_v1 = NinjaAPI(
 api_v1.add_router("/economy/", "amc.api.v1.routes.economy_router")
 api_v1.add_router("/deliverypoints/", "amc.api.v1.routes.storage_router")
 api_v1.add_router("/characters/", "amc.api.v1.routes.characters_router")
+api_v1.add_router("/players/", "amc.api.v1.routes.players_router")
 api_v1.add_router("/vehicles/", "amc.api.v1.routes.vehicles_router")
 
 # Phase 5: Events & Competition
@@ -23,3 +24,14 @@ api_v1.add_router("/teleports/", "amc.api.v1.routes.teleport_router")
 
 # Phase 7: Treasury
 api_v1.add_router("/treasury/", "amc_finance.api.v1.routes.treasury_router")
+
+# Phase 8: Static props — what /spawn_object placed, for the client overlay's
+# edit panel. Must live on the PUBLIC api: the panel runs on a player's PC and
+# fetches https://server.aseanmotorclub.com/api/v1/... (all overlay endpoints
+# use that host). The internal `api` mount is /api/, which the client never
+# asks for.
+api_v1.add_router("/world_objects/", "amc.api.world_object_routes.world_objects_router")
+
+# Live in-game chat (one-way SSE), consumed by the egui client overlay's admin
+# panel — so it has to be on the PUBLIC api like the other overlay endpoints.
+api_v1.add_router("/chat/", "amc.api.v1.routes.chat_router")

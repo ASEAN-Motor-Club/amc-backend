@@ -4,7 +4,8 @@
 * Rotation-end payout (events.pay_underground_rotation_rewards): settles
   once (rewards_paid claim), pays only racers (laps > 0) in finish order,
   halves per place, flattens from 5th, skips live events
-* Vehicle-type DQ rule (handlers/tt_dq): Small/Pickup only, fail-closed
+* Vehicle-type DQ rule (handlers/tt_dq): opt-in restriction, fail-closed
+  only when a list is set
 """
 
 from unittest.mock import AsyncMock, patch
@@ -327,7 +328,7 @@ async def test_respect_pipes_to_criminal_score(transfer_mock, floor_mock, ledger
 
 
 # --------------------------------------------------------------------------
-# Vehicle-type DQ (Small/Pickup only, fail-closed)
+# Vehicle-type DQ (restriction is opt-in; empty list = fail-open)
 # --------------------------------------------------------------------------
 
 
@@ -338,15 +339,15 @@ def _player(guid, unique_id, name):
     }
 
 
-async def _classed_event(vehicle_types=None, se_vehicle_types=None):
+async def _classed_event(vehicle_types=("Small", "Pickup"), se_vehicle_types=None):
     tt, _ = await sync_to_async(TTClass.objects.get_or_create)(
         name="TT-270", defaults={"max_hp": 270}
     )
-    if vehicle_types is not None:
-        # get_or_create ignores defaults on an existing row (earlier tests
-        # in this file create TT-270 with the field default) — set it.
-        tt.allowed_vehicle_types = vehicle_types
-        await tt.asave(update_fields=["allowed_vehicle_types"])
+    # Always write the list explicitly: this row is shared across the tests
+    # in this file (get_or_create ignores defaults on an existing row) and
+    # the model default is now empty = unrestricted (Yuuka 2026-12-08).
+    tt.allowed_vehicle_types = list(vehicle_types)
+    await tt.asave(update_fields=["allowed_vehicle_types"])
     mirror = None
     if se_vehicle_types is not None:
         mirror = await sync_to_async(ScheduledEvent.objects.create)(
@@ -519,3 +520,52 @@ async def test_empty_se_override_falls_back_to_class(
     kick.assert_awaited_once()
     await sync_to_async(event.delete)()
     await sync_to_async(event.scheduled_event.delete)()
+
+
+@pytest.mark.asyncio
+@patch("amc.handlers.tt_dq.vehicle_type_for", return_value=None)
+@patch("amc.handlers.tt_dq._post_audit_embed", new_callable=AsyncMock)
+@patch("amc.handlers.tt_dq.get_player_last_vehicle_parts", new_callable=AsyncMock)
+@patch("amc.handlers.tt_dq.get_player_last_vehicle", new_callable=AsyncMock)
+@patch("amc.handlers.tt_dq.kick_player_from_event", new_callable=AsyncMock)
+async def test_empty_type_list_allows_any_vehicle(
+    kick, last_veh, last_parts, post, vtype, db
+):
+    """Empty allowed_vehicle_types = no restriction (Yuuka 2026-12-08).
+
+    Modded vehicles carry no gamedata vehicle_type, so an unverifiable type
+    must NOT be DQ'd when no restriction is configured — the check is skipped
+    entirely rather than failing closed.
+    """
+    event = await _classed_event(vehicle_types=())
+    last_veh.return_value = {"vehicle": {"fullName": "ModCar_X_C"}}
+    last_parts.return_value = {"parts": _OK_PARTS}
+    out = await _disqualify_illegal_starters(
+        object(),
+        event,
+        {"Players": [_player("GUIDVT000000000000000000000007", "U9", "Modder")]},
+        None,
+    )
+    assert out == []
+    kick.assert_not_awaited()
+    vtype.assert_not_called()
+    await sync_to_async(event.delete)()
+
+
+def test_description_renders_any_vehicle_type_when_unrestricted():
+    class _Stub:
+        name = "IR-270"
+        max_hp = 270
+
+    text = events_mod._underground_description(_Stub(), 4, [])
+    assert "any vehicle type" in text
+    assert "vehicles only" not in text
+
+
+def test_description_renders_the_restriction_when_set():
+    class _Stub:
+        name = "IR-270"
+        max_hp = 270
+
+    text = events_mod._underground_description(_Stub(), 4, ["Small", "Pickup"])
+    assert "Small & Pickup vehicles only" in text

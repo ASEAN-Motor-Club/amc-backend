@@ -83,13 +83,11 @@ from amc.mod_detection import (
     POLICE_DUTY_WHITELIST,
 )
 from amc.player_tags import refresh_player_name, name_has_mod_tag
-from amc.webhook import on_player_profit
 from amc.enums import VehicleKeyByLabel, VEHICLE_DATA
 from amc.vehicles import spawn_registered_vehicle
 import logging
 from collections import deque
 from typing import TYPE_CHECKING
-from amc import config
 
 if TYPE_CHECKING:
     from amc.discord_client import AMCDiscordBot
@@ -1583,11 +1581,13 @@ async def process_log_event(
                 character=character,
                 depot_name=depot_name,
             )
-            if is_current_event:
-                subsidy_amount = config.DEPOT_RESTOCK_SUBSIDY_AMOUNT
-                asyncio.create_task(
-                    on_player_profit(character, subsidy_amount, 0, http_client_mod)
-                )
+            # No payout here: the flat subsidy this branch used to pay is
+            # replaced by the depot resupply ramp, paid from the mod's
+            # ServerCargoArrived handover event (amc/handlers/depot_resupply.py).
+            # Paying both would settle one handover twice, and this chat line
+            # carries no depot GUID, no quantity and no fill, so it cannot tell
+            # a handover from the owner pressing Restock. The row is still
+            # written — the dashboard reads it (amc/api/routes.py).
             if (
                 discord_client
                 and ctx.get("startup_time")

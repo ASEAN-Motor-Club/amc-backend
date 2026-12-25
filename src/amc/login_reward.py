@@ -1,9 +1,9 @@
 """Daily login rewards — one claim per Steam account per calendar day.
 
-The reward is 100,000 on the first claim and grows linearly with the
-consecutive-day login streak, reaching 200,000 at a 7-day streak and staying
-capped there. A missed calendar day resets the streak to 1 — unless the player
-spends a shield day.
+The reward is BASE_REWARD (10,000) on the first claim and grows linearly with
+the consecutive-day login streak, reaching MAX_REWARD (20,000) at a 7-day
+streak and staying capped there. A missed calendar day resets the streak to 1 —
+unless the player spends a shield day.
 
 Shield days: one shield is earned per SHIELD_EARN_DAYS consecutive login days
 (so a 7-day streak banks its first shield, 14 days the second, …). A shield is
@@ -34,8 +34,8 @@ from amc_finance.services import check_treasury_floor, send_fund_to_player_walle
 
 logger = logging.getLogger("amc.login_reward")
 
-BASE_REWARD = 50_000
-MAX_REWARD = 100_000
+BASE_REWARD = 10_000
+MAX_REWARD = 20_000
 # Streak length at which the reward reaches MAX_REWARD; longer streaks stay
 # capped (a 30-day streak is not 3.4x a 7-day one).
 MAX_STREAK_DAYS = 7

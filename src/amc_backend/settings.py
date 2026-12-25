@@ -249,6 +249,7 @@ LANGUAGES = [
     ("en-gb", _("English")),
     ("id", _("Indonesian")),
     ("zh-hans", _("Simplified Chinese")),
+    ("ru", _("Russian")),
 ]
 
 LANGUAGE_CODE = "en-gb"
@@ -295,7 +296,7 @@ HOUSE_MODELS_PATH = os.environ.get(
     os.path.join(os.environ.get("DATA_PATH", "/srv/www"), "house-models"),
 )
 HOUSE_MODELS_URL = os.environ.get("HOUSE_MODELS_URL", "/api/houses")
-HOUSE_MODELS_VERSION = int(os.environ.get("HOUSE_MODELS_VERSION", "1"))
+HOUSE_MODELS_VERSION = int(os.environ.get("HOUSE_MODELS_VERSION", "6"))
 
 # Pinned banner pushed to Motor Town after every server start. The banner is
 # runtime-only game state (GameState.Net_ServerConfig.PinnedAnnounce) — the
@@ -363,7 +364,7 @@ NAMER_LLM_MODEL = os.environ.get("NAMER_LLM_MODEL", "openai/gpt-5.6-luna")
 # Empty/absent OPENAI_API_KEY_OPENROUTER disables translation; the feed still
 # renders the original messages.
 CHAT_TRANSLATION_MODEL = os.environ.get(
-    "CHAT_TRANSLATION_MODEL", "openai/gpt-5.6-luna"
+    "CHAT_TRANSLATION_MODEL", "google/gemma-4-31b-it"
 )
 # Confidence threshold above which a high-confidence LLM rename auto-applies.
 NAMER_AUTO_CONFIDENCE_THRESHOLD = float(

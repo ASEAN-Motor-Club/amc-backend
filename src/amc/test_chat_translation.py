@@ -31,6 +31,7 @@ def test_language_labels_cover_all_targets_and_preserve_settings_labels():
         "tl",
         "ja",
         "ko",
+        "ru",
     }
     for code in TARGET_CODES:
         assert code in LANGUAGE_LABELS
@@ -196,3 +197,33 @@ async def test_translate_texts_cached_only_skips_llm_and_returns_cached():
         assert result["Sudah ada"].text == "Already cached"
     finally:
         await ChatTranslation.objects.filter(source_hash__in=hashes).adelete()
+
+
+@pytest.mark.asyncio
+@pytest.mark.django_db
+async def test_translate_texts_deduplicates_concurrent_inflight_calls():
+    import asyncio
+
+    reset_translation_budget_cache()
+    text = "Concurrent line"
+    h = _hash(text)
+    calls = 0
+
+    async def fake_llm(batch: list[str], target: str):
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.05)
+        return {idx: ("en", f"{target}:{item}") for idx, item in enumerate(batch, start=1)}
+
+    try:
+        with patch("amc.chat_translation._call_llm", side_effect=fake_llm):
+            res1, res2 = await asyncio.gather(
+                translate_texts([text], "ru"),
+                translate_texts([text], "ru"),
+            )
+        assert calls == 1
+        assert res1[text].text == "ru:Concurrent line"
+        assert res2[text].text == "ru:Concurrent line"
+    finally:
+        await ChatTranslation.objects.filter(source_hash=h).adelete()
+        reset_translation_budget_cache()

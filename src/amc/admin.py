@@ -356,7 +356,14 @@ class PlayerStatusLogInlineAdmin(admin.TabularInline):
 
 @admin.register(Character)
 class CharacterAdmin(admin.ModelAdmin):
-    list_display = ["name", "player__unique_id", "last_login", "total_session_time", "respect"]
+    list_display = [
+        "name",
+        "player__unique_id",
+        "last_login",
+        "total_session_time",
+        "respect",
+        "max_display_vehicles",
+    ]
     list_select_related = ["player"]
     search_fields = ["player__unique_id", "player__discord_user_id", "name", "guid"]
     list_filter = ["crossover_warning_sent_at"]
@@ -528,7 +535,7 @@ class TTClassAdmin(admin.ModelAdmin):
 
     @admin.display(description="Allowed vehicle types")
     def allowed_vehicle_types(self, obj):
-        return ", ".join(obj.allowed_vehicle_types) or "—"
+        return ", ".join(obj.allowed_vehicle_types) or "all"
 
     def formfield_for_dbfield(self, db_field, request, **kwargs):
         from django import forms
@@ -718,16 +725,16 @@ class ScheduledEventAdmin(admin.ModelAdmin):
             )
         if db_field.name == "allowed_vehicle_types":
             # Same ArrayField/MultipleChoiceField kwarg conflict as TTClassAdmin.
-            # Default tick Small + Pickup (Yuuka 2026-10-04): matches the model
-            # default, so a freshly created SE is legal out of the box.
+            # No initial (Yuuka 2026-12-08): an empty selection means NO
+            # vehicle-type restriction, so nothing is pre-ticked.
             return forms.MultipleChoiceField(
                 required=False,
                 choices=TT_VEHICLE_TYPE_CHOICES,
                 widget=forms.CheckboxSelectMultiple,
-                initial=["Small", "Pickup"],
                 help_text=(
-                    "Per-event override — empty = inherit the pinned HP "
-                    "class's allowed types (default: Small + Pickup)"
+                    "Per-event override — empty = no vehicle-type "
+                    "restriction (every type allowed). Tick types to "
+                    "restrict this event only."
                 ),
             )
         return super().formfield_for_dbfield(db_field, request, **kwargs)

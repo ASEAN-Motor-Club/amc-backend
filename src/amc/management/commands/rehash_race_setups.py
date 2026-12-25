@@ -8,8 +8,8 @@ changed without rehashing); a stale hash makes ``process_event``'s
 hash-based scheduled-event match land on a fresh duplicate row, so the
 GameEvent's ``scheduled_event`` stays NULL and the start-line DQ silently
 falls back from the SE's ``allowed_vehicle_types`` override to the TTClass
-defaults (prod: SE 78 "Bus Terminal Sprint Test", 2026-10-15 — the bus-only
-override never armed and Bus drivers were DQ'd against {Small, Pickup}).
+list (prod: SE 78 "Bus Terminal Sprint Test", 2026-10-15 — the bus-only
+override never armed and Bus drivers were DQ'd against the inherited list).
 
 Default is a dry-run report; pass ``--apply`` to actually rehash + merge
 (re-point GameEvent/ScheduledEvent FKs to the lowest-id survivor, delete the

@@ -944,9 +944,9 @@ class PartyShareGovEmployeeTest(TestCase):
             mock_subsidise.assert_called_once_with(250, civ_char, session)
             mock_repay.assert_called_once()
             mock_savings.assert_called_once()
-            # actual_income = 5000 + 250 + 0 = 5250
+            # savings = base income only (5000) — the subsidy stays in the wallet
             savings_income = mock_savings.call_args[0][1]
-            self.assertEqual(savings_income, 5250)
+            self.assertEqual(savings_income, 5000)
 
     async def test_gov_earner_contribution_includes_subsidy(
         self, mock_treasury, mock_rp
@@ -1037,8 +1037,9 @@ class PartyShareLoanRepaymentTest(TestCase):
 
             # actual_income = 5000 + 250 + 0 = 5250
             mock_repay.assert_called_once_with(character, 5250, session)
-            # savings = actual_income - loan_repayment = 5250 - 1000 = 4250
-            mock_savings.assert_called_once_with(character, 4250, session)
+            # savings = game-earned income (5000) - loan_repayment (1000) = 4000;
+            # the 250 subsidy is paid to the wallet and never swept
+            mock_savings.assert_called_once_with(character, 4000, session)
 
     async def test_loan_repayment_with_reject_ubi(self, mock_treasury, mock_rp):
         """Player with reject_ubi gets no subsidy, but loan still repaid on base income."""
@@ -1122,8 +1123,8 @@ class PartyShareLoanRepaymentTest(TestCase):
 
             # actual_income = 5000 + 250 + 25000 = 30250
             mock_repay.assert_called_once_with(character, 30250, session)
-            # savings = 30250 - 5000 = 25250
-            mock_savings.assert_called_once_with(character, 25250, session)
+            # savings = (5000 + 25000) - 5000 = 25000; the 250 subsidy is not swept
+            mock_savings.assert_called_once_with(character, 25000, session)
 
     async def test_full_party_split_loan_values(self, mock_treasury, mock_rp):
         """Full integration: verify actual player_profits values used for loan calc."""

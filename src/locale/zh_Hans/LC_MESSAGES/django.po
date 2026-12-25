@@ -1,96 +1,190 @@
-# SOME DESCRIPTIVE TITLE.
-# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
-# This file is distributed under the same license as the PACKAGE package.
-# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+# Simplified Chinese translation for AMC Backend.
+# Copyright (C) 2025
+# This file is distributed under the same license as the AMC Backend package.
 #
-#, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PACKAGE VERSION\n"
+"Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-03-19 19:39+0700\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"Language: \n"
+"PO-Revision-Date: 2026-12-07 00:00+0700\n"
+"Last-Translator: Yumemi\n"
+"Language-Team: Chinese (Simplified)\n"
+"Language: zh_Hans\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid ""
-"<Title>Command Deprecated</>\n"
-"This command is no longer available."
+#: src/amc/commands/admin.py:54
+msgid "Apply decals/parts to world vehicles"
 msgstr ""
+"对世界车辆应用贴花/部件"
 
-#, python-brace-format
-msgid ""
-"<Title>Error</>\n"
-"{error}"
+#: src/amc/commands/admin.py:68
+msgid "World vehicle decals and parts applied."
 msgstr ""
-"<Title>错误</>\n"
-"{error}"
+"世界车辆的贴花和部件已应用。"
 
-#, fuzzy, python-brace-format
-#| msgid ""
-#| "<Title>Error</>\n"
-#| "{error}"
-msgid ""
-"<Title>Usage</>\n"
-"{usage}"
-msgstr ""
-"<Title>错误</>\n"
-"{error}"
-
+#: src/amc/commands/admin.py:73
 msgid "Spawn display vehicles"
 msgstr "生成展示车辆"
 
+#: src/amc/commands/admin.py:119
 msgid "Spawn dealership vehicles"
 msgstr "生成经销商车辆"
 
-msgid "Spawn world assets"
-msgstr "生成世界资产"
-
-msgid "Spawn garages"
-msgstr "生成车库"
-
-msgid "Spawn a single garage"
-msgstr "生成单个车库"
-
-#, python-brace-format
-msgid "Garage spawned! Tag: {tag}"
-msgstr "车库已生成！标签: {tag}"
-
-msgid "Remove nearby garages (within 100 units)"
+#: src/amc/commands/admin.py:130
+msgid "Spawn a vehicle dealership at your position (Admin)"
 msgstr ""
+"在您的位置生成车辆经销商（管理员）"
 
-#, python-brace-format
-msgid ""
-"<Title>Garage Removed</>\n"
-"\n"
-"Removed {count} garage(s) near your location."
-msgstr ""
-
-#, python-brace-format
-msgid ""
-"\n"
-"\n"
-"<Warning>{no_tag} garage(s) had no tag and could not be despawned from the "
-"game world. They were only removed from the database.</>"
-msgstr ""
-
-msgid ""
-"<Title>No Garages Found</>\n"
-"\n"
-"No garages within 100 units of your location."
-msgstr ""
-
-msgid "Spawn a vehicle"
-msgstr "生成车辆"
-
+#: src/amc/commands/admin.py:135 src/amc/commands/admin.py:405
+#: src/amc/commands/admin.py:455 src/amc/commands/admin.py:677
+#: src/amc/commands/admin.py:774 src/amc/commands/admin.py:864
+#: src/amc/commands/admin.py:939 src/amc/commands/admin.py:985
+#: src/amc/commands/admin.py:1085 src/amc/commands/admin.py:1118
+#: src/amc/commands/admin.py:1257 src/amc/commands/admin.py:1315
+#: src/amc/commands/admin.py:1378
 msgid "Admin-only"
 msgstr "仅限管理员"
 
+#: src/amc/commands/admin.py:140
+msgid ""
+"<Title>Spawn Dealership</>\n"
+"\n"
+msgstr ""
+"<Title>生成经销商</>\n"
+"\n"
+""
+
+#: src/amc/commands/admin.py:147
+msgid ""
+"<Title>Unknown vehicle</>\n"
+"\n"
+"Use /spawn to list vehicle labels."
+msgstr ""
+"<Title>未知车辆</>\n"
+"\n"
+"使用 /spawn 查看车辆列表。"
+
+#: src/amc/commands/admin.py:167
+msgid ""
+"<Title>No location</>\n"
+"\n"
+"Could not read your position."
+msgstr ""
+"<Title>没有位置</>\n"
+"\n"
+"无法读取您的位置。"
+
+#: src/amc/commands/admin.py:181
+msgid ""
+"<Title>Teleport failed</>\n"
+"\n"
+"Dealership not placed."
+msgstr ""
+"<Title>传送失败</>\n"
+"\n"
+"经销商未放置。"
+
+#: src/amc/commands/admin.py:209
+#, python-brace-format
+msgid ""
+"<Title>Dealership placed</>\n"
+"\n"
+"{vehicle} dealer at X={x:.0f} Y={y:.0f} (row {id}). Respawns on restart."
+msgstr ""
+"<Title>经销商已放置</>\n"
+"\n"
+"{vehicle} 经销商位于 X={x:.0f} Y={y:.0f}（记录 {id}）。重启后会重新生成。"
+
+#: src/amc/commands/admin.py:215
+msgid "Spawn world assets"
+msgstr "生成世界资产"
+
+#: src/amc/commands/admin.py:226
+msgid "Spawn garages"
+msgstr "生成车库"
+
+#: src/amc/commands/admin.py:247
+msgid "Spawn a single garage"
+msgstr "生成单个车库"
+
+#: src/amc/commands/admin.py:306
+#, python-brace-format
+msgid ""
+"<Title>{noun} Removed</>\n"
+"\n"
+"Removed {count} {noun_lower}(s) near your location."
+msgstr ""
+"<Title>{noun} 已删除</>\n"
+"\n"
+"已删除您位置附近的 {count} 个 {noun_lower}。"
+
+#: src/amc/commands/admin.py:310
+#, python-brace-format
+msgid ""
+"\n"
+"\n"
+"<Warning>Failed to despawn {count} {noun_lower}(s) from the game world. They "
+"were removed from the database only.</>"
+msgstr ""
+"\n"
+"\n"
+"<Warning>无法从游戏世界中清除 {count} 个 {noun_lower}。它们仅从数据库中删除。</>"
+
+#: src/amc/commands/admin.py:316
+#, python-brace-format
+msgid ""
+"<Title>No {noun}s Found</>\n"
+"\n"
+"No {noun_lower}s within {radius_m}m of your location."
+msgstr ""
+"<Title>未找到 {noun}</>\n"
+"\n"
+"您位置 {radius_m} 米内没有 {noun_lower}。"
+
+#: src/amc/commands/admin.py:323
+msgid "Remove nearby garages (within 10m)"
+msgstr ""
+"删除附近的车库（10 米内）"
+
+#: src/amc/commands/admin.py:336
+msgid "Garage"
+msgstr ""
+"车库"
+
+#: src/amc/commands/admin.py:345
+msgid "Spawn a fuel pump at your location"
+msgstr ""
+"在您的位置生成加油机"
+
+#: src/amc/commands/admin.py:374
+#, python-brace-format
+msgid ""
+"<Title>Fuel Pump Spawned</>\n"
+"\n"
+"'{}' spawned at your location."
+msgstr ""
+"<Title>加油机已生成</>\n"
+"\n"
+"'{}' 已在您的位置生成。"
+
+#: src/amc/commands/admin.py:382
+msgid "Remove nearby fuel pumps (within 10m)"
+msgstr ""
+"删除附近的加油机（10 米内）"
+
+#: src/amc/commands/admin.py:396
+msgid "Fuel Pump"
+msgstr ""
+"加油机"
+
+#: src/amc/commands/admin.py:401
+msgid "Spawn a vehicle"
+msgstr "生成车辆"
+
+#: src/amc/commands/admin.py:409
 msgid ""
 "<Title>Spawn Vehicle</>\n"
 "\n"
@@ -98,14 +192,13 @@ msgstr ""
 "<Title>生成车辆</>\n"
 "\n"
 
+#: src/amc/commands/admin.py:431
 msgid "Force exit vehicle (Admin)"
 msgstr "强制离开车辆 (管理员)"
 
-#, fuzzy
-#| msgid "Teleport to a location"
-msgid "Teleport a player to a location (Admin)"
-msgstr "传送至地点"
-
+#: src/amc/commands/admin.py:467 src/amc/commands/admin.py:602
+#: src/amc/commands/admin.py:1453 src/amc/commands/police.py:212
+#: src/amc/commands/police.py:295 src/amc/commands/teleport.py:290
 msgid ""
 "<Title>Player not found</>\n"
 "\n"
@@ -115,9 +208,11 @@ msgstr ""
 "\n"
 "请确保名字拼写正确。"
 
+#: src/amc/commands/admin.py:477
 msgid "You cannot teleport yourself with this command. Use /tp instead."
 msgstr "你不能用此命令传送自己。请使用 /tp。"
 
+#: src/amc/commands/admin.py:495 src/amc/commands/teleport.py:519
 #, python-brace-format
 msgid ""
 "Teleport point not found\n"
@@ -130,74 +225,854 @@ msgstr ""
 "\n"
 "{locations}"
 
-#, fuzzy, python-brace-format
-#| msgid "Teleport to a location"
-msgid "Teleported {player} to {location}"
-msgstr "传送至地点"
+#: src/amc/commands/admin.py:526
+#, python-brace-format
+msgid ""
+"<Title>Teleported</>\n"
+"\n"
+"You have been teleported to {location} by {admin}."
+msgstr ""
+"<Title>已传送</>\n"
+"\n"
+"{admin} 已将您传送到 {location}。"
 
+#: src/amc/commands/admin.py:551
+msgid ""
+"<Title>Arrested</>\n"
+"<Warning>You have been jailed by an admin.</>\n"
+"You will be released in 60 seconds."
+msgstr ""
+"<Title>已被逮捕</>\n"
+"<Warning>您已被管理员关入监狱。</>\n"
+"您将在 60 秒后获释。"
+
+#: src/amc/commands/admin.py:558
+#, python-brace-format
+msgid "Teleported {player} to {location}"
+msgstr ""
+"已将 {player} 传送到 {location}"
+
+#: src/amc/commands/admin.py:566
+msgid "Deprecated: use /tp <player> <location> (Admin)"
+msgstr ""
+"已弃用：请使用 /tp <player> <location>（管理员）"
+
+#: src/amc/commands/admin.py:570
+msgid ""
+"<Title>Command Deprecated</>\n"
+"Use /tp <player_name> <location> instead."
+msgstr ""
+"<Title>命令已弃用</>\n"
+"请改用 /tp <player_name> <location>。"
+
+#: src/amc/commands/admin.py:585
+msgid "Bill a player (Admin)"
+msgstr ""
+"向玩家开具账单（管理员）"
+
+#: src/amc/commands/admin.py:622 src/amc/commands/admin.py:1471
+#: src/amc/commands/police.py:257 src/amc/commands/police.py:318
+msgid "Character not found in database."
+msgstr ""
+"数据库中未找到角色。"
+
+#: src/amc/commands/admin.py:627
+#, python-brace-format
+msgid "Cannot bill {name}: no driver level."
+msgstr ""
+"无法向 {name} 开具账单：没有驾驶员等级。"
+
+#: src/amc/commands/admin.py:659
+msgid "Billed {name} for {amount:,} coins."
+msgstr ""
+"已向 {name} 开具 {amount:,} 金币的账单。"
+
+#: src/amc/commands/admin.py:664
+msgid "{name} has been billed {amount:,} for public service."
+msgstr ""
+"已向 {name} 开具 {amount:,} 的公共服务账单。"
+
+#: src/amc/commands/admin.py:672
+msgid "Check cargo in a player's current vehicle (Admin)"
+msgstr ""
+"检查玩家当前车辆的货物（管理员）"
+
+#: src/amc/commands/admin.py:684 src/amc/commands/admin.py:779
+#: src/amc/commands/admin.py:869
+msgid "Could not fetch player list."
+msgstr ""
+"无法获取玩家列表。"
+
+#: src/amc/commands/admin.py:697 src/amc/commands/admin.py:791
+#: src/amc/commands/admin.py:881 src/amc/commands/admin.py:1274
+#: src/amc/commands/admin.py:1323
+#, python-brace-format
+msgid "Player '{name}' not found."
+msgstr ""
+"未找到玩家 '{name}'。"
+
+#: src/amc/commands/admin.py:707
+msgid "Could not resolve character GUID."
+msgstr ""
+"无法解析角色 GUID。"
+
+#: src/amc/commands/admin.py:714
+#, python-brace-format
+msgid ""
+"<Title>No Vehicle</>\n"
+"\n"
+"{name} is not in a vehicle."
+msgstr ""
+"<Title>没有车辆</>\n"
+"\n"
+"{name} 不在车辆中。"
+
+#: src/amc/commands/admin.py:721
+#, python-brace-format
+msgid "<Title>Vehicle Cargo — {name}</>"
+msgstr ""
+"<Title>车辆货物 — {name}</>"
+
+#: src/amc/commands/admin.py:745
+#, python-brace-format
+msgid "Delivery #{id}"
+msgstr ""
+"送货 #{id}"
+
+#: src/amc/commands/admin.py:749
+#, python-brace-format
+msgid "dmg:{d:.0f}%"
+msgstr ""
+"损坏:{d:.0f}%"
+
+#: src/amc/commands/admin.py:751
+msgid "(empty container)"
+msgstr ""
+"（空容器）"
+
+#: src/amc/commands/admin.py:759
+msgid "empty"
+msgstr ""
+"空"
+
+#: src/amc/commands/admin.py:762
+msgid ""
+"\n"
+"No cargo loaded."
+msgstr ""
+"\n"
+"未装载货物。"
+
+#: src/amc/commands/admin.py:769
+msgid "Mute a player (Admin)"
+msgstr ""
+"禁言玩家（管理员）"
+
+#: src/amc/commands/admin.py:798 src/amc/commands/admin.py:888
+msgid "Could not resolve player ID."
+msgstr ""
+"无法解析玩家 ID。"
+
+#: src/amc/commands/admin.py:806
+msgid "Invalid duration. Use a number of seconds or omit for permanent."
+msgstr ""
+"时长无效。请输入秒数，或留空表示永久。"
+
+#: src/amc/commands/admin.py:812
+#, python-brace-format
+msgid "Failed to mute player: {error}"
+msgstr ""
+"禁言玩家失败：{error}"
+
+#: src/amc/commands/admin.py:846
+msgid "permanently"
+msgstr ""
+"永久"
+
+#: src/amc/commands/admin.py:848
+#, python-brace-format
+msgid "for {seconds}s"
+msgstr ""
+"{seconds} 秒"
+
+#: src/amc/commands/admin.py:851
+#, python-brace-format
+msgid ""
+"<Title>Player Muted</>\n"
+"\n"
+"{name} has been muted {duration}."
+msgstr ""
+"<Title>玩家已禁言</>\n"
+"\n"
+"{name} 已被禁言{duration}。"
+
+#: src/amc/commands/admin.py:859
+msgid "Unmute a player (Admin)"
+msgstr ""
+"解除玩家禁言（管理员）"
+
+#: src/amc/commands/admin.py:894
+#, python-brace-format
+msgid "Failed to unmute player: {error}"
+msgstr ""
+"解除禁言失败：{error}"
+
+#: src/amc/commands/admin.py:928
+#, python-brace-format
+msgid ""
+"<Title>Player Unmuted</>\n"
+"\n"
+"{name} has been unmuted."
+msgstr ""
+"<Title>禁言已解除</>\n"
+"\n"
+"{name} 的禁言已解除。"
+
+#: src/amc/commands/admin.py:934
+msgid "Spawn an asset at your location (Admin)"
+msgstr ""
+"在您的位置生成资产（管理员）"
+
+#: src/amc/commands/admin.py:970
+#, python-brace-format
+msgid "Spawned asset: {path} (#{id})"
+msgstr ""
+"已生成资产：{path}（#{id}）"
+
+#: src/amc/commands/admin.py:979
+msgid "Spawn a garage/world object by alias at your location (Admin)"
+msgstr ""
+"根据别名在您的位置生成车库/世界对象（管理员）"
+
+#: src/amc/commands/admin.py:1006
+#, python-brace-format
+msgid ""
+"<Title>Unknown Alias</>\n"
+"\n"
+"No spawnable object named {alias}.\n"
+"Use /spawn_object to list available aliases."
+msgstr ""
+"<Title>未知别名</>\n"
+"\n"
+"没有名为 {alias} 的可生成对象。\n"
+"使用 /spawn_object 查看可用别名。"
+
+#: src/amc/commands/admin.py:1046
+#, python-brace-format
+msgid ""
+"<Title>Object Spawned</>\n"
+"\n"
+"{desc} (<Bold>{alias}</>) spawned (#{id})."
+msgstr ""
+"<Title>对象已生成</>\n"
+"\n"
+"{desc}（<Bold>{alias}</>）已生成（#{id}）。"
+
+#: src/amc/commands/admin.py:1054
+msgid "Toggle admin status (test server only)"
+msgstr ""
+"切换管理员状态（仅测试服务器）"
+
+#: src/amc/commands/admin.py:1069
+msgid ""
+"<Title>Admin Removed</>\n"
+"\n"
+"You are no longer an admin."
+msgstr ""
+"<Title>管理员已撤销</>\n"
+"\n"
+"您不再是管理员。"
+
+#: src/amc/commands/admin.py:1074
+msgid ""
+"<Title>Admin Granted</>\n"
+"\n"
+"You are now an admin."
+msgstr ""
+"<Title>管理员已授予</>\n"
+"\n"
+"您现在已是管理员。"
+
+#: src/amc/commands/admin.py:1080
+msgid "Save your current vehicle with a name (Admin)"
+msgstr ""
+"用名称保存您当前的车辆（管理员）"
+
+#: src/amc/commands/admin.py:1089
+msgid ""
+"<Title>Usage</>\n"
+"\n"
+"/save_vehicle [name]"
+msgstr ""
+"<Title>用法</>\n"
+"\n"
+"/save_vehicle [name]"
+
+#: src/amc/commands/admin.py:1096
+msgid ""
+"<Title>No Vehicle</>\n"
+"\n"
+"No vehicle found to save."
+msgstr ""
+"<Title>没有车辆</>\n"
+"\n"
+"没有可保存的车辆。"
+
+#: src/amc/commands/admin.py:1103
+#, python-brace-format
+msgid ""
+"<Title>Vehicle Saved</>\n"
+"\n"
+"{vehicle_name} saved as <Bold>{alias}</> (#{id})"
+msgstr ""
+"<Title>车辆已保存</>\n"
+"\n"
+"{vehicle_name} 已保存为 <Bold>{alias}</>（#{id}）"
+
+#: src/amc/commands/admin.py:1113
+msgid "Spawn a saved vehicle by name (Admin)"
+msgstr ""
+"按名称生成已保存的车辆（管理员）"
+
+#: src/amc/commands/admin.py:1122
+msgid ""
+"<Title>Usage</>\n"
+"\n"
+"/spawn_vehicle [name]"
+msgstr ""
+"<Title>用法</>\n"
+"\n"
+"/spawn_vehicle [name]"
+
+#: src/amc/commands/admin.py:1130
+msgid ""
+"<Title>Not Found</>\n"
+"\n"
+"No saved vehicle with that name."
+msgstr ""
+"<Title>未找到</>\n"
+"\n"
+"没有该名称的已保存车辆。"
+
+#: src/amc/commands/admin.py:1144
+#, python-brace-format
+msgid ""
+"<Title>Vehicle Spawned</>\n"
+"\n"
+"{vehicle_name} (<Bold>{alias}</>)"
+msgstr ""
+"<Title>车辆已生成</>\n"
+"\n"
+"{vehicle_name}（<Bold>{alias}</>）"
+
+#: src/amc/commands/admin.py:1251
+msgid "Force rename a player (locked vs /rename & character switch) (Admin)"
+msgstr ""
+"强制重命名玩家（锁定 /rename 和角色切换）（管理员）"
+
+#: src/amc/commands/admin.py:1264
+msgid ""
+"<Title>Invalid Name</>\n"
+"\n"
+"Names must be at most 20 characters and cannot contain '('."
+msgstr ""
+"<Title>名称无效</>\n"
+"\n"
+"名称最多 20 个字符，且不能包含 '('。"
+
+#: src/amc/commands/admin.py:1298
+#, python-brace-format
+msgid ""
+"<Title>Forced Rename</>\n"
+"\n"
+"{old} is now forced to the name <Bold>{new}</>. They cannot change it via /"
+"rename or by switching characters."
+msgstr ""
+"<Title>强制重命名</>\n"
+"\n"
+"{old} 现在被强制使用名称 <Bold>{new}</>。他们无法通过 /rename 或切换角色更改。"
+
+#: src/amc/commands/admin.py:1302
+#, python-brace-format
+msgid "{admin} force-renamed {player} to {name}."
+msgstr ""
+"{admin} 将 {player} 强制重命名为 {name}。"
+
+#: src/amc/commands/admin.py:1310
+msgid "Remove an admin-imposed name lock (Admin)"
+msgstr ""
+"移除管理员设置的名称锁定（管理员）"
+
+#: src/amc/commands/admin.py:1329
+#, python-brace-format
+msgid "{name} does not have a forced name."
+msgstr ""
+"{name} 没有强制名称。"
+
+#: src/amc/commands/admin.py:1351
+#, python-brace-format
+msgid ""
+"<Title>Name Lock Removed</>\n"
+"\n"
+"{name} can now choose their own name again."
+msgstr ""
+"<Title>名称锁定已移除</>\n"
+"\n"
+"{name} 现在可以重新选择自己的名称。"
+
+#: src/amc/commands/admin.py:1356
+#, python-brace-format
+msgid "{admin} removed the forced name on {player}."
+msgstr ""
+"{admin} 移除了 {player} 的强制名称。"
+
+#: src/amc/commands/admin.py:1365
+msgid "Re-arm a character's exclusive-progression flag (Admin)"
+msgstr ""
+"重新启用角色的独占进度标志（管理员）"
+
+#: src/amc/commands/admin.py:1387
+#, python-brace-format
+msgid ""
+"<Title>Not Found</>\n"
+"\n"
+"No unambiguous character named {name} — exact names only when several "
+"players share it."
+msgstr ""
+"<Title>未找到</>\n"
+"\n"
+"没有名称明确为 {name} 的角色 — 多名玩家重名时需使用完整名称。"
+
+#: src/amc/commands/admin.py:1397
+#, python-brace-format
+msgid ""
+"<Title>Already Armed</>\n"
+"\n"
+"{name}'s exclusive-progression flag is already True — nothing to do."
+msgstr ""
+"<Title>已经启用</>\n"
+"\n"
+"{name} 的独占进度标志已经是 True — 无需操作。"
+
+#: src/amc/commands/admin.py:1423
+#, python-brace-format
+msgid ""
+"<Title>Progression Re-armed</>\n"
+"\n"
+"{name}'s exclusive-progression flag is True again (was {previous})."
+msgstr ""
+"<Title>进度已重新启用</>\n"
+"\n"
+"{name} 的独占进度标志再次为 True（之前为 {previous}）。"
+
+#: src/amc/commands/admin.py:1432
+msgid "Toggle the invisible server-side no-teleport lock on a player (Admin)"
+msgstr ""
+"切换玩家身上不可见的服务器端禁传送锁定（管理员）"
+
+#: src/amc/commands/admin.py:1463
+msgid "Cannot resolve the target's character GUID."
+msgstr ""
+"无法解析目标的角色 GUID。"
+
+#: src/amc/commands/admin.py:1482
+msgid "locked"
+msgstr ""
+"已锁定"
+
+#: src/amc/commands/admin.py:1482
+msgid "unlocked"
+msgstr ""
+"已解锁"
+
+#: src/amc/commands/admin.py:1484
+#, python-brace-format
+msgid ""
+"<Title>No-Teleport {state}</>\n"
+"\n"
+"{name} is now teleport-{state}."
+msgstr ""
+"<Title>传送{state}</>\n"
+"\n"
+"{name} 的传送现已{state}。"
+
+#: src/amc/commands/decals.py:9
 msgid "List your saved decals"
 msgstr "列出已保存的贴纸"
 
+#: src/amc/commands/decals.py:21
+#, python-brace-format
+msgid ""
+"<Title>Your Decals</>\n"
+"-<Highlight>/apply_decal [name_or_hash]</> to apply a decal\n"
+"-<Highlight>/save_decal [name_or_hash]</> while in a vehicle to save its "
+"decal\n"
+"\n"
+"<Bold>Your decals:</>\n"
+"{decals}"
+msgstr ""
+"<Title>您的贴花</>\n"
+"-<Highlight>/apply_decal [name_or_hash]</> 应用贴花\n"
+"-<Highlight>/save_decal [name_or_hash]</> 在车内保存其贴花\n"
+"\n"
+"<Bold>您的贴花：</>\n"
+"{decals}"
+
+#: src/amc/commands/decals.py:33
 msgid "Save your current vehicle decal"
 msgstr "保存当前车辆贴纸"
 
+#: src/amc/commands/decals.py:56
+#, python-brace-format
+msgid ""
+"<Title>Decal Saved!</>\n"
+"{name} has been saved.\n"
+"ID: <Event>{decal_id}</>\n"
+"Apply with: <Highlight>/apply_decal {name}</>\n"
+"See all: <Highlight>/decals</>"
+msgstr ""
+"<Title>贴花已保存！</>\n"
+"{name} 已保存。\n"
+"ID：<Event>{decal_id}</>\n"
+"应用：<Highlight>/apply_decal {name}</>\n"
+"查看全部：<Highlight>/decals</>"
+
+#: src/amc/commands/decals.py:66
 msgid "Apply a saved decal"
 msgstr "应用已保存的贴纸"
 
+#: src/amc/commands/decals.py:80
+#, python-brace-format
+msgid ""
+"<Title>Decal not found</>\n"
+"\n"
+"{decals}"
+msgstr ""
+"<Title>未找到贴花</>\n"
+"\n"
+"{decals}"
+
+#: src/amc/commands/events.py:34
 msgid "Start event with staggered delay"
 msgstr "以交错延迟开始活动"
 
-msgid "Automatically grid players for event"
-msgstr "自动为活动安排玩家位置"
+#: src/amc/commands/events.py:56 src/amc/commands/events.py:93
+msgid "You are not in an active event. Join it from the Events tab first."
+msgstr ""
+"您不在进行中的赛事中。请先在 Events 标签页中加入。"
 
+#: src/amc/commands/events.py:71
+msgid ""
+"Automatically grid players for event (optionally by the id of a previous "
+"event, or 'last')"
+msgstr ""
+"自动为赛事排列发车格（可选按上一场赛事的 id，或 'last'）"
+
+#: src/amc/commands/events.py:114
+#, python-brace-format
+msgid ""
+"[GRID] {placed} of {ranked} classified finishers from #{event_id} are in "
+"this event."
+msgstr ""
+"[GRID] 来自 #{event_id} 的 {ranked} 名有效完赛者中有 {placed} 名在本场赛事中。"
+
+#: src/amc/commands/events.py:137
+#, python-brace-format
+msgid "Event id must be a number (e.g. /auto_grid 225), not {value}"
+msgstr ""
+"赛事 id 必须是数字（例如 /auto_grid 225），而不是 {value}"
+
+#: src/amc/commands/events.py:145
+#, python-brace-format
+msgid "No event #{id}"
+msgstr ""
+"没有赛事 #{id}"
+
+#: src/amc/commands/events.py:149
+#, python-brace-format
+msgid "Event #{id} is not finished yet"
+msgstr ""
+"赛事 #{id} 尚未结束"
+
+#: src/amc/commands/events.py:162
+#, python-brace-format
+msgid ""
+"Event #{id} has no classified finishers (every entry was disqualified or did "
+"not finish)"
+msgstr ""
+"赛事 #{id} 没有有效完赛者（所有参赛者均被取消资格或未完赛）"
+
+#: src/amc/commands/events.py:190
 msgid "See the results of active events"
 msgstr "查看当前活动结果"
 
+#: src/amc/commands/events.py:200
+msgid "No active events"
+msgstr ""
+"没有进行中的赛事"
+
+#: src/amc/commands/events.py:212
 msgid "Creates an event properly"
 msgstr "正确创建活动"
 
+#: src/amc/commands/events.py:237 src/amc/commands/events.py:295
+msgid "No active events right now."
+msgstr ""
+"目前没有进行中的赛事。"
+
+#: src/amc/commands/events.py:244
+msgid "There does not seem to be an active event."
+msgstr ""
+"似乎没有进行中的赛事。"
+
+#: src/amc/commands/events.py:250
+#, python-brace-format
+msgid "Event is up: {name}. Open the Events tab and join it to race."
+msgstr ""
+"赛事已开启：{name}。打开 Events 标签页加入即可比赛。"
+
+#: src/amc/commands/events.py:254
+#, python-brace-format
+msgid "Failed to setup event: {error}"
+msgstr ""
+"赛事设置失败：{error}"
+
+#: src/amc/commands/events.py:264
 msgid "List current and upcoming scheduled events"
 msgstr "列出当前和即将开始的计划活动"
 
+#: src/amc/commands/events.py:282
+#, python-brace-format
+msgid ""
+"<Title>{name}</>\n"
+"Use <Highlight>/setup_event</> to start it\n"
+"<Secondary>{start} - {end}</>\n"
+"{description}"
+msgstr ""
+"<Title>{name}</>\n"
+"使用 <Highlight>/setup_event</> 开始\n"
+"<Secondary>{start} - {end}</>\n"
+"{description}"
+
+#: src/amc/commands/events.py:298
+#, python-brace-format
+msgid ""
+"[EVENTS]\n"
+"\n"
+"{events}"
+msgstr ""
+"[EVENTS]\n"
+"\n"
+"{events}"
+
+#: src/amc/commands/events.py:303
 msgid "Initiate a 5 second countdown"
 msgstr "开始 5 秒倒计时"
 
+#: src/amc/commands/events.py:393
+#, python-brace-format
+msgid "Repaired {repaired} of {damaged} damaged parts."
+msgstr ""
+"已修复 {repaired}/{damaged} 个损坏部件。"
+
+#: src/amc/commands/events.py:397
+#, python-brace-format
+msgid " ({failed} part writes failed)"
+msgstr ""
+"（{failed} 个部件写入失败）"
+
+#: src/amc/commands/events.py:400
+msgid "No repair: you are not in a usable vehicle."
+msgstr ""
+"无法维修：您不在可用的车辆中。"
+
+#: src/amc/commands/events.py:402
+msgid "No repair: the repair service is not available on this server."
+msgstr ""
+"无法维修：本服务器未提供维修服务。"
+
+#: src/amc/commands/events.py:403
+#, python-brace-format
+msgid "No repair: request failed (status {status})."
+msgstr ""
+"无法维修：请求失败（状态 {status}）。"
+
+#: src/amc/commands/events.py:420 src/amc/commands/events.py:449
+msgid "Repair cancelled — position unknown."
+msgstr ""
+"维修已取消 — 位置未知。"
+
+#: src/amc/commands/events.py:428
+#, python-brace-format
+msgid "Repair in {remaining}..."
+msgstr ""
+"{remaining} 秒后维修..."
+
+#: src/amc/commands/events.py:441
+msgid "Repair cancelled — you left the event."
+msgstr ""
+"维修已取消 — 您离开了赛事。"
+
+#: src/amc/commands/events.py:456
+msgid "Repair cancelled — you moved."
+msgstr ""
+"维修已取消 — 您移动了。"
+
+#: src/amc/commands/events.py:468
+msgid "Repair failed — try again."
+msgstr ""
+"维修失败 — 请重试。"
+
+#: src/amc/commands/events.py:479
+msgid ""
+"Repair your vehicle during an active event (5 second countdown, cancelled if "
+"you move)"
+msgstr ""
+"在赛事进行中维修您的车辆（5 秒倒计时，移动即取消）"
+
+#: src/amc/commands/events.py:489
+msgid "Repair: the service is unavailable right now."
+msgstr ""
+"维修：服务当前不可用。"
+
+#: src/amc/commands/events.py:493
+msgid "Repair: you must be in an active event to repair."
+msgstr ""
+"维修：您必须在进行中的赛事中。"
+
+#: src/amc/commands/events.py:498
+msgid "Repair: a countdown is already running."
+msgstr ""
+"维修：倒计时已在进行。"
+
+#: src/amc/commands/events.py:507
+msgid ""
+"Toggle the event you are in between legal and illegal (illegal races get "
+"start-line DQ, the 60s announcement and the star Wanted)"
+msgstr ""
+"切换您所在赛事的合法/非法状态（非法比赛会在起跑线被取消资格、触发 60 秒公告并获得通缉星）"
+
+#: src/amc/commands/events.py:536
+msgid ""
+"<Title>No event</>\n"
+"You are not inside an active event."
+msgstr ""
+"<Title>没有赛事</>\n"
+"您不在进行中的赛事中。"
+
+#: src/amc/commands/events.py:543
+msgid ""
+"<Title>Not your event</>\n"
+"Only the event owner can change its legality."
+msgstr ""
+"<Title>不是您的赛事</>\n"
+"只有赛事所有者可以更改其合法性。"
+
+#: src/amc/commands/events.py:550
+msgid "ILLEGAL"
+msgstr ""
+"非法"
+
+#: src/amc/commands/events.py:550
+msgid "LEGAL"
+msgstr ""
+"合法"
+
+#: src/amc/commands/events.py:552
+#, python-brace-format
+msgid ""
+"<Title>Race legality updated</>\n"
+"{name} is now <Highlight>{label}</>."
+msgstr ""
+"<Title>比赛合法性已更新</>\n"
+"{name} 现在是 <Highlight>{label}</>。"
+
+#: src/amc/commands/faction.py:268
+msgid ""
+"Confiscated ${total:,} in illegal earnings from {name}. Your share: $"
+"{share:,}."
+msgstr ""
+"已从 {name} 处没收 ${total:,} 非法所得。您的分成：${share:,}。"
+
+#: src/amc/commands/faction.py:280
+msgid "Police confiscated ${amount:,} in illegal earnings from your account."
+msgstr ""
+"警方从您的账户没收了 ${amount:,} 非法所得。"
+
+#: src/amc/commands/faction.py:376
+msgid "{names} arrested by {officer}! ${amount:,} confiscated."
+msgstr ""
+"{names} 被 {officer} 逮捕！没收 ${amount:,}。"
+
+#: src/amc/commands/faction.py:386
+#, python-brace-format
+msgid "{names} arrested by {officer}!"
+msgstr ""
+"{names} 被 {officer} 逮捕！"
+
+#: src/amc/commands/faction.py:397
+msgid "Arrest nearby suspects (Cops only) — DEPRECATED"
+msgstr ""
+"逮捕附近的嫌疑人（仅警察）— 已弃用"
+
+#: src/amc/commands/faction.py:404
+msgid ""
+"<Title>Command Deprecated</>\n"
+"\n"
+"/arrest is no longer available. Suspects are now arrested automatically when "
+"they log out near police, enter restricted zones, or use modded vehicles."
+msgstr ""
+"<Title>命令已弃用</>\n"
+"\n"
+"/arrest 已不可用。嫌疑人现在会在警察附近登出、进入限制区域或使用改装车辆时自动被捕。"
+
+#: src/amc/commands/finance.py:37
+#, python-brace-format
+msgid ""
+"<Warning>Invalid amount:</> {amount}\n"
+"Please enter a positive number, e.g. /donate 1,000"
+msgstr ""
+"<Warning>金额无效：</> {amount}\n"
+"请输入正数，例如 /donate 1,000"
+
+#: src/amc/commands/finance.py:43
+msgid "Amount must be greater than 0."
+msgstr ""
+"金额必须大于 0。"
+
+#: src/amc/commands/finance.py:50
 msgid "Access your bank account"
 msgstr "访问你的银行账户"
 
-#, fuzzy
-#| msgid ""
-#| "<Title>Your Bank ASEAN Account</>\n"
-#| "\n"
-#| "<Bold>Balance:</> <Money>{balance:,}</>\n"
-#| "<Small>Daily (IRL) Interest Rate: 2.2% (offline), 4.4% (online).</>\n"
-#| "<Bold>Loans:</> <Money>{loan_balance:,}</>\n"
-#| "<Bold>Max Available Loan:</> <Money>{max_loan:,}</>\n"
-#| "<Small>{max_loan_reason}</>\n"
-#| "<Bold>Earnings Saving Rate:</> <Money>{saving_rate_pct:.0f}%</>\n"
-#| "<Small>Use /set_saving_rate [percentage] to automatically set aside your "
-#| "earnings into your account.</>\n"
-#| "\n"
-#| "Commands:\n"
-#| "<Highlight>/set_saving_rate [percentage]</> - Automatically set aside "
-#| "your earnings into your account\n"
-#| "<Highlight>/withdraw [amount]</> - Withdraw from your bank account\n"
-#| "<Highlight>/loan [amount]</> - Take out a loan\n"
-#| "\n"
-#| "How to Put Money in the Bank\n"
-#| "<Secondary>Use the /set_saving_rate command to set how much you want to "
-#| "save. It's 0 by default.</>\n"
-#| "<Secondary>You can only fill your bank account by saving your earnings on "
-#| "this server, not through direct deposits.</>\n"
-#| "\n"
-#| "How ASEAN Loans Works\n"
-#| "<Secondary>Our loans have a flat one-off 10% fee, and you only have to "
-#| "repay them when you make a profit.</>\n"
-#| "<Secondary>The repayment will range from 10% to 80% of your income, "
-#| "depending on the amount of loan you took.</>\n"
-#| "\n"
-#| "<Bold>Latest Transactions</>\n"
-#| "{transactions_str}\n"
+#: src/amc/commands/finance.py:88
+msgid ""
+"<Warning>Your loan is behind on its payment plan. Make deliveries to catch "
+"up.</>"
+msgstr ""
+"<Warning>您的贷款已落后于还款计划。完成送货以补上。</>"
+
+#: src/amc/commands/finance.py:92
+msgid "<EffectGood>You are meeting your payment plan requirements.</>"
+msgstr ""
+"<EffectGood>您正在满足还款计划要求。</>"
+
+#: src/amc/commands/finance.py:95
+msgid ""
+"\n"
+"<Bold>Payment Plan</>\n"
+"<Secondary>Period: {period_days} days | Required Repayment: {rate_pct}% of "
+"balance</>\n"
+"<Secondary>Repaid This Period:</> <Money>{repaid:,}</> / <Money>{required:,}"
+"</> <Secondary>required</>\n"
+"{status_line}"
+msgstr ""
+"\n"
+"<Bold>还款计划</>\n"
+"<Secondary>周期：{period_days} 天 | 应还金额：余额的 {rate_pct}%</>\n"
+"<Secondary>本期已还：</> <Money>{repaid:,}</> / <Money>{required:,}</> <Secondary>应还</>\n"
+"{status_line}"
+
+#: src/amc/commands/finance.py:108
 msgid ""
 "<Title>Your Bank ASEAN Account</>\n"
 "\n"
@@ -207,9 +1082,12 @@ msgid ""
 "<Bold>Loans:</> <Money>{loan_balance:,}</>\n"
 "<Bold>Max Available Loan:</> <Money>{max_loan:,}</>\n"
 "<Small>{max_loan_reason}</>\n"
+"<Bold>Credit Score:</> {credit_score} ({credit_label})\n"
+"<Small>Your credit score affects loan fees. Timely repayments improve it.</"
+">\n"
 "<Bold>Earnings Saving Rate:</> <Money>{saving_rate_pct:.0f}%</>\n"
 "<Small>Use /set_saving_rate [percentage] to automatically set aside your "
-"earnings into your account.</>\n"
+"earnings into your account.</>{npl_section}\n"
 "\n"
 "Commands:\n"
 "<Highlight>/set_saving_rate [percentage]</> - Automatically set aside your "
@@ -226,97 +1104,128 @@ msgid ""
 "How ASEAN Loans Works\n"
 "<Secondary>Our loans have a flat one-off 10% fee, and you only have to repay "
 "them when you make a profit.</>\n"
-"<Secondary>The repayment will range from 10% to 80% of your income, "
+"<Secondary>The repayment will range from 50% to 100% of your income, "
 "depending on the amount of loan you took.</>\n"
 "\n"
 "<Bold>Latest Transactions</>\n"
 "{transactions_str}\n"
 msgstr ""
-"<Title>你的东盟银行 (Bank ASEAN) 账户</>\n"
+"<Title>您的 Bank ASEAN 账户</>\n"
 "\n"
-"<Bold>余额:</> <Money>{balance:,}</>\n"
-"<Small>每日 (现实) 利率: 2.2% (离线), 4.4% (在线)。</>\n"
-"<Bold>贷款:</> <Money>{loan_balance:,}</>\n"
-"<Bold>最大可用贷款:</> <Money>{max_loan:,}</>\n"
+"<Bold>余额：</> <Money>{balance:,}</>\n"
+"<Small>每日（现实）利率：2.2%（离线）、4.4%（在线）。余额超过 $10M 时利率降低。</>\n"
+"<Bold>贷款：</> <Money>{loan_balance:,}</>\n"
+"<Bold>最高可贷：</> <Money>{max_loan:,}</>\n"
 "<Small>{max_loan_reason}</>\n"
-"<Bold>收益储蓄率:</> <Money>{saving_rate_pct:.0f}%</>\n"
-"<Small>使用 /set_saving_rate [百分比] 自动将你的收益存入账户。</>\n"
+"<Bold>信用评分：</> {credit_score}（{credit_label}）\n"
+"<Small>信用评分影响贷款费用。按时还款可提升评分。</>\n"
+"<Bold>收入储蓄比例：</> <Money>{saving_rate_pct:.0f}%</>\n"
+"<Small>使用 /set_saving_rate [percentage] 自动将部分收入存入账户。</>{npl_section}\n"
 "\n"
-"命令:\n"
-"<Highlight>/set_saving_rate [百分比]</> - 自动将你的收益存入账户\n"
-"<Highlight>/withdraw [金额]</> - 从银行账户提款\n"
-"<Highlight>/loan [金额]</> - 贷款\n"
+"命令：\n"
+"<Highlight>/set_saving_rate [percentage]</> - 自动将收入存入账户\n"
+"<Highlight>/withdraw [amount]</> - 从银行账户取款\n"
+"<Highlight>/loan [amount]</> - 申请贷款\n"
 "\n"
-"如何向银行存款\n"
-"<Secondary>使用 /set_saving_rate 命令设置你想要储蓄的比例。默认值为 0。</>\n"
-"<Secondary>你只能通过在服务器上赚取收益来充实银行账户，不支持直接存款。</>\n"
+"如何向银行存钱\n"
+"<Secondary>使用 /set_saving_rate 命令设置想储蓄的比例。默认为 0。</>\n"
+"<Secondary>只能通过在本服务器储蓄收入来充实账户，不能直接存款。</>\n"
 "\n"
-"东盟贷款运作方式\n"
-"<Secondary>我们的贷款收取一次性 10% 的固定费用，并且你只需在盈利时还款。</>\n"
-"<Secondary>还款额将占你收入的 10% 到 80% 不等，具体取决于你的贷款金额。</>\n"
+"ASEAN 贷款如何运作\n"
+"<Secondary>贷款收取一次性固定 10% 费用，且只需在有盈利时偿还。</>\n"
+"<Secondary>还款额为收入的 50% 到 100%，取决于您的贷款金额。</>\n"
 "\n"
 "<Bold>最近交易</>\n"
 "{transactions_str}\n"
+""
 
+#: src/amc/commands/finance.py:140
 msgid "Max available loan depends on your driver+trucking level"
 msgstr "最大可用贷款取决于你的驾驶+货运等级"
 
-msgid "Donate money to another player"
-msgstr "向另一位玩家捐赠资金"
+#: src/amc/commands/finance.py:152
+msgid "Donate money to the treasury"
+msgstr ""
+"向国库捐款"
 
+#: src/amc/commands/finance.py:166
 msgid ""
 "<Title>Donate to the Treasury</>\n"
 "Thank you for wanting to donate <Highlight>{amount:,}</>!\n"
 "To confirm, type: <Highlight>/donate {amount} {code_expected}</>\n"
 "<Secondary>This code is to make sure you don't donate by accident.</>"
 msgstr ""
+"<Title>向国库捐款</>\n"
+"感谢您想捐款 <Highlight>{amount:,}</>！\n"
+"确认请键入：<Highlight>/donate {amount} {code_expected}</>\n"
+"<Secondary>此代码用于避免误捐。</>"
 
+#: src/amc/commands/finance.py:188
 msgid "Donated {amount_int:,}!"
 msgstr "已捐赠 {amount_int:,}！"
 
+#: src/amc/commands/finance.py:191
+msgid ""
+"Thank you {name} for donating {amount:,} to the treasury! (Total donations: "
+"{total:,})"
+msgstr ""
+"感谢 {name} 向国库捐款 {amount:,}！（累计捐款：{total:,}）"
+
+#: src/amc/commands/finance.py:203
 msgid "Withdraw money from your account"
 msgstr "从账户提款"
 
+#: src/amc/commands/finance.py:216
 #, python-brace-format
 msgid "Confirm large withdrawal: /withdraw {amount} {code_gen}"
 msgstr "确认大额提款: /withdraw {amount} {code_gen}"
 
+#: src/amc/commands/finance.py:232
 msgid "Take out a loan"
 msgstr "贷款"
 
+#: src/amc/commands/finance.py:236
 msgid "You must have done at least one delivery"
 msgstr "你必须至少完成过一次运送"
 
+#: src/amc/commands/finance.py:247
 #, python-brace-format
+msgid "You cannot take a loan of {amount}: you have reached your maximum loan."
+msgstr ""
+"无法借款 {amount}：您已达到最高贷款额度。"
+
+#: src/amc/commands/finance.py:271
 msgid ""
 "<Title>Loan</>\n"
-"Fee: {fee}\n"
+"Fee: {fee:,}{fee_adj}\n"
+"Credit Score: {credit_label}\n"
 "Confirm: /loan {amount} {code_expected}"
 msgstr ""
 "<Title>贷款</>\n"
-"费用: {fee}\n"
-"确认: /loan {amount} {code_expected}"
+"手续费：{fee:,}{fee_adj}\n"
+"信用评分：{credit_label}\n"
+"确认：/loan {amount} {code_expected}"
 
+#: src/amc/commands/finance.py:289
 msgid "Loan Approved!"
 msgstr "贷款已批准！"
 
+#: src/amc/commands/finance.py:294
 msgid "Set your automatic saving rate"
 msgstr "设置自动储蓄率"
 
-#, fuzzy, python-format, python-brace-format
-#| msgid ""
-#| "<Title>Savings rate saved</>\n"
-#| "\n"
-#| "{rate:.0f}% of your earnings will automatically go into your bank account"
+#: src/amc/commands/finance.py:306
+#, python-brace-format
 msgid ""
 "<Title>Savings rate saved</>\n"
 "\n"
 "{rate:.0f}% of your earnings will automatically go into your bank account"
 msgstr ""
-"<Title>储蓄率已保存</>\n"
+"<Title>储蓄比例已保存</>\n"
 "\n"
-"你收入的 {rate:.0f}% 将自动存入你的银行账户"
+"您收入的 {rate:.0f}% 将自动存入银行账户"
 
+#: src/amc/commands/finance.py:316
 #, python-brace-format
 msgid ""
 "<Title>Set savings rate failed</>\n"
@@ -327,23 +1236,22 @@ msgstr ""
 "\n"
 "{error}"
 
+#: src/amc/commands/finance.py:325
 msgid "Set your loan repayment rate"
 msgstr "设置你的贷款还款率"
 
-#, fuzzy, python-format, python-brace-format
-#| msgid ""
-#| "<Title>Loan repayment rate saved</>\n"
-#| "\n"
-#| "{rate:.0f}% of your earnings will automatically go repaying loans, if any"
+#: src/amc/commands/finance.py:337
+#, python-brace-format
 msgid ""
 "<Title>Loan repayment rate saved</>\n"
 "\n"
 "{rate:.0f}% of your earnings will automatically go repaying loans, if any"
 msgstr ""
-"<Title>贷款还款率已保存</>\n"
+"<Title>还款比例已保存</>\n"
 "\n"
-"你收入的 {rate:.0f}% 将自动用于偿还贷款（如果有）"
+"您收入的 {rate:.0f}% 将自动用于偿还贷款（如有）"
 
+#: src/amc/commands/finance.py:347
 #, python-brace-format
 msgid ""
 "<Title>Set loan repayment rate failed</>\n"
@@ -354,15 +1262,19 @@ msgstr ""
 "\n"
 "{error}"
 
+#: src/amc/commands/finance.py:358
 msgid "Toggle Universal Basic Income"
 msgstr "切换全民基本收入 (UBI)"
 
+#: src/amc/commands/finance.py:367
 msgid "You will no longer receive UBI and subsidies"
 msgstr "你将不再收到 UBI 和补贴"
 
+#: src/amc/commands/finance.py:369
 msgid "You will start to receive UBI and subsidies"
 msgstr "你将开始收到 UBI 和补贴"
 
+#: src/amc/commands/finance.py:384
 #, python-brace-format
 msgid ""
 "<Title>Toggle UBI failed</>\n"
@@ -373,9 +1285,11 @@ msgstr ""
 "\n"
 "{error}"
 
+#: src/amc/commands/finance.py:393
 msgid "Burn money from your account"
 msgstr "销毁账户资金"
 
+#: src/amc/commands/finance.py:408
 #, python-brace-format
 msgid ""
 "<Title>Burn</>\n"
@@ -398,6 +1312,7 @@ msgstr ""
 "如果你希望继续，请再次输入命令并跟上验证码:\n"
 "<Highlight>/burn {amount} {code_expected}</>"
 
+#: src/amc/commands/finance.py:427
 #, python-brace-format
 msgid ""
 "<Title>Burn</>\n"
@@ -410,6 +1325,7 @@ msgstr ""
 "抱歉，验证码不匹配，请重试:\n"
 "<Highlight>/burn {amount} {code_expected}</>"
 
+#: src/amc/commands/finance.py:447
 #, python-brace-format
 msgid ""
 "<Title>Burn failed</>\n"
@@ -420,9 +1336,11 @@ msgstr ""
 "\n"
 "{error}"
 
+#: src/amc/commands/finance.py:456
 msgid "Repay loan (Deprecated)"
 msgstr "还款（已弃用）"
 
+#: src/amc/commands/finance.py:464
 msgid ""
 "<Title>Command Removed</>\n"
 "\n"
@@ -432,16 +1350,11 @@ msgstr ""
 "\n"
 "当你在服务器上赚钱时，会自动偿还贷款"
 
+#: src/amc/commands/finance.py:507
 msgid "Opt in as a Government Employee for 24 hours"
 msgstr "注册成为政府雇员 24 小时"
 
-#, fuzzy
-#| msgid ""
-#| "<Title>Government Employee Status</>\n"
-#| "\n"
-#| "<Bold>Level:</> GOV{level}\n"
-#| "<Bold>Time Remaining:</> {hours}h {minutes}m\n"
-#| "<Bold>Total Contributions:</> <Money>{contributions:,}</>"
+#: src/amc/commands/finance.py:531
 msgid ""
 "<Title>Government Employee Status</>\n"
 "\n"
@@ -452,24 +1365,13 @@ msgid ""
 msgstr ""
 "<Title>政府雇员状态</>\n"
 "\n"
-"<Bold>等级:</> GOV{level}\n"
-"<Bold>剩余时间:</> {hours}小时 {minutes}分钟\n"
-"<Bold>总贡献:</> <Money>{contributions:,}</>"
+"<Bold>等级：</> GOV{level}\n"
+"<Bold>剩余时间：</> {hours} 小时 {minutes} 分\n"
+"<Bold>累计贡献：</> <Money>{contributions:,}</>\n"
+"{ranking}"
 
-#, fuzzy, python-brace-format
-#| msgid ""
-#| "<Title>Work for Government</>\n"
-#| "You are about to become a <Highlight>Government Employee</> for 24 "
-#| "hours.\n"
-#| "\n"
-#| "<Warning>During this time:</>\n"
-#| "- ALL your income will go to the treasury\n"
-#| "- You will receive no subsidies or job bonuses\n"
-#| "- You will receive <EffectGood>2x UBI</>\n"
-#| "- Your contributions will count towards your GOV level\n"
-#| "\n"
-#| "Your current GOV level: <Highlight>GOV{level}</>\n"
-#| "To confirm, type: <Highlight>/workforgov {code}</>"
+#: src/amc/commands/finance.py:557
+#, python-brace-format
 msgid ""
 "<Title>Work for Government</>\n"
 "You are about to become a <Highlight>Government Employee</> for 24 hours.\n"
@@ -484,50 +1386,106 @@ msgid ""
 "To confirm, type: <Highlight>/workforgov {code}</>{ranking}"
 msgstr ""
 "<Title>为政府工作</>\n"
-"你即将成为 <Highlight>政府雇员</>，持续 24 小时。\n"
+"您即将成为 <Highlight>政府雇员</>，为期 24 小时。\n"
 "\n"
-"<Warning>在此期间:</>\n"
-"- 你的所有收入将上缴国库\n"
-"- 你将不会获得补贴或任务奖金\n"
-"- 你将获得 <EffectGood>2 倍 UBI</>\n"
-"- 你的贡献将计入你的 GOV 等级\n"
+"<Warning>在此期间：</>\n"
+"- 您的全部收入将进入国库\n"
+"- 您将没有补贴或工作奖金\n"
+"- 您将获得 <EffectGood>2 倍 UBI</>\n"
+"- 您的贡献将计入 GOV 等级\n"
 "\n"
-"你当前的 GOV 等级: <Highlight>GOV{level}</>\n"
-"确认请输入: <Highlight>/workforgov {code}</>"
+"您当前的 GOV 等级：<Highlight>GOV{level}</>\n"
+"确认请键入：<Highlight>/workforgov {code}</>{ranking}"
 
+#: src/amc/commands/finance.py:577
 #, python-brace-format
 msgid "You are now a Government Employee (GOV{level}) for 24 hours!"
 msgstr "你现在是政府雇员 (GOV{level})，持续 24 小时！"
 
+#: src/amc/commands/finance.py:582
+#, python-brace-format
+msgid "{name} is now working as a Government Employee (GOV{level})!"
+msgstr ""
+"{name} 现在作为政府雇员工作（GOV{level}）！"
+
+#: src/amc/commands/finance.py:590
+msgid "Claim a reward voucher by code"
+msgstr ""
+"使用代码领取奖励代金券"
+
+#: src/amc/commands/finance.py:602
+#, python-brace-format
+msgid ""
+"<Title>Invalid Code</>\n"
+"\n"
+"No voucher found with code: {code}"
+msgstr ""
+"<Title>代码无效</>\n"
+"\n"
+"未找到代码为 {code} 的代金券"
+
+#: src/amc/commands/finance.py:610
+msgid ""
+"<Title>Already Claimed</>\n"
+"\n"
+"This voucher has already been claimed."
+msgstr ""
+"<Title>已领取</>\n"
+"\n"
+"该代金券已被领取。"
+
+#: src/amc/commands/finance.py:617
+msgid ""
+"<Title>Not Your Voucher</>\n"
+"\n"
+"This voucher belongs to another player."
+msgstr ""
+"<Title>不是您的代金券</>\n"
+"\n"
+"该代金券属于其他玩家。"
+
+#: src/amc/commands/finance.py:635
+msgid ""
+"<Title>Voucher Claimed!</>\n"
+"\n"
+"<Bold>Amount:</> <Money>{amount:,}</>\n"
+"<Bold>Reason:</> {reason}\n"
+"Deposited to {character}'s bank account"
+msgstr ""
+"<Title>代金券已领取！</>\n"
+"\n"
+"<Bold>金额：</> <Money>{amount:,}</>\n"
+"<Bold>原因：</> {reason}\n"
+"已存入 {character} 的银行账户"
+
+#: src/amc/commands/general.py:15
 msgid "Show this help message"
 msgstr "显示此帮助信息"
 
-#, fuzzy
-#| msgid ""
-#| "<Title>Available Commands</>\n"
-#| "\n"
+#: src/amc/commands/general.py:40
 msgid ""
 "<Title>Available Commands</> \n"
 "\n"
 msgstr ""
-"<Title>可用命令</>\n"
+"<Title>可用命令</> \n"
 "\n"
+""
 
-#, fuzzy
-#| msgid ""
-#| "<Title>{cat}</>\n"
-#| "<Secondary></>\n"
+#: src/amc/commands/general.py:44
 msgid ""
 "<Title>Featured</>\n"
 "<Secondary></>\n"
 msgstr ""
-"<Title>{cat}</>\n"
+"<Title>精选</>\n"
 "<Secondary></>\n"
+""
 
+#: src/amc/commands/general.py:54 src/amc/commands/general.py:83
 #, python-brace-format
 msgid "<Secondary>Shorthand: {shorthands}</>"
 msgstr "<Secondary>快捷方式: {shorthands}</>"
 
+#: src/amc/commands/general.py:70
 #, python-brace-format
 msgid ""
 "<Title>{cat}</>\n"
@@ -535,143 +1493,1281 @@ msgid ""
 msgstr ""
 "<Title>{cat}</>\n"
 "<Secondary></>\n"
+""
 
+#: src/amc/commands/general.py:88
+msgid ""
+"<Title>Getting Started</>\n"
+"\n"
+"<Bold>Cops v Criminals</>\n"
+"<Small>Run illicit cargo for the underground, dodge the police, sell at the "
+"drop points. You need the Schedule I client mod - download it from our "
+"Discord.</>\n"
+"\n"
+"<Bold>Discord</>\n"
+"<Small>discord.gg/aseanmotorclub - mod downloads, events, leaderboards and "
+"community.</>\n"
+msgstr ""
+"<Title>新手指引</>\n"
+"\n"
+"<Bold>Cops v Criminals</>\n"
+"<Small>为地下势力运送非法货物，躲开警察，在交货点出售。需要 Schedule I 客户端模组 — 请在我们的 Discord 下载。</>\n"
+"\n"
+"<Bold>Discord</>\n"
+"<Small>discord.gg/aseanmotorclub — 模组下载、赛事、排行榜和社区。</>\n"
+""
+
+#: src/amc/commands/general.py:106
 msgid "List the awesome people who made this community possible"
 msgstr "列出使这个社区成为可能的杰出人物"
 
+#: src/amc/commands/general.py:119
 msgid "See your current coordinates"
 msgstr "查看当前坐标"
 
+#: src/amc/commands/general.py:132
 msgid "Verify your account"
 msgstr "验证你的账户"
 
+#: src/amc/commands/general.py:149
+msgid "You are now verified!"
+msgstr ""
+"您已通过验证！"
+
+#: src/amc/commands/general.py:158
+#, python-brace-format
+msgid "Failed to verify: {error}"
+msgstr ""
+"验证失败：{error}"
+
+#: src/amc/commands/general.py:166
 msgid "Rename your character"
 msgstr "重命名你的角色"
 
+#: src/amc/commands/general.py:170
+msgid "This tag is reserved for government employees."
+msgstr ""
+"该标签仅供政府雇员使用。"
+
+#: src/amc/commands/general.py:176
+msgid "Your name is locked by an admin and cannot be changed."
+msgstr ""
+"您的名称已被管理员锁定，无法更改。"
+
+#: src/amc/commands/general.py:183
+msgid "Invalid name"
+msgstr ""
+"名称无效"
+
+#: src/amc/commands/general.py:193
 msgid "Ask the bot a question"
 msgstr "向机器人提问"
 
+#: src/amc/commands/general.py:205
+msgid "Explain player name tags"
+msgstr ""
+"说明玩家名称标签"
+
+#: src/amc/commands/general.py:211
+msgid ""
+"<Title>Player Tags</>\n"
+"\n"
+"Tags appear in brackets before your name, e.g. [RM***C2G3] Player\n"
+"\n"
+"<Highlight>[R]</> RP Mode — You are in roleplay mode\n"
+"<Highlight>[M]</> Modded Parts — Your current vehicle has custom/modded "
+"parts\n"
+"<Highlight>[P#]</> Police — On police duty (number = level)\n"
+"<Highlight>[*]</> Wanted — Wanted level (1–5 stars)\n"
+"<Highlight>[C#]</> Criminal — Active criminal record (number = level; hidden "
+"when on police duty)\n"
+"<Highlight>[G#]</> Government — Government employee (number = level)\n"
+"<Highlight>[DOT]</> DOT — Permanent tag for Department of Transport members\n"
+"\n"
+"<Secondary>Tags are automatically updated based on your status. Use /rp_mode "
+"to toggle RP, /police to toggle police duty, /workforgov to become a "
+"government employee.</>"
+msgstr ""
+"<Title>玩家标签</>\n"
+"\n"
+"标签显示在名称前的方括号中，例如 [RM***C2G3] Player\n"
+"\n"
+"<Highlight>[R]</> RP 模式 — 您处于角色扮演模式\n"
+"<Highlight>[M]</> 改装部件 — 您的当前车辆装有自定义/改装部件\n"
+"<Highlight>[P#]</> 警察 — 正在执勤（数字 = 等级）\n"
+"<Highlight>[*]</> 通缉 — 通缉等级（1–5 星）\n"
+"<Highlight>[C#]</> 犯罪 — 有犯罪记录（数字 = 等级；执勤时隐藏）\n"
+"<Highlight>[G#]</> 政府 — 政府雇员（数字 = 等级）\n"
+"<Highlight>[DOT]</> DOT — 交通部成员的永久标签\n"
+"\n"
+"<Secondary>标签会根据您的状态自动更新。使用 /rp_mode 切换 RP，/police 切换警察执勤，/workforgov 成为政府雇员。</>"
+
+#: src/amc/commands/general.py:227
 msgid "Request a song for the radio"
 msgstr "请求电台歌曲"
 
+#: src/amc/commands/general.py:240
+msgid ""
+"<Title>Your song is being downloaded</>\n"
+"\n"
+"This usually takes 30-60 seconds."
+msgstr ""
+"<Title>您的歌曲正在下载</>\n"
+"\n"
+"通常需要 30-60 秒。"
+
+#: src/amc/commands/general.py:247
+msgid "Song request received"
+msgstr ""
+"歌曲请求已收到"
+
+#: src/amc/commands/heist.py:194
+msgid "vault"
+msgstr ""
+"金库"
+
+#: src/amc/commands/heist.py:196
+msgid "wheelman"
+msgstr ""
+"车手"
+
+#: src/amc/commands/heist.py:198
+msgid "-"
+msgstr ""
+"-"
+
+#: src/amc/commands/heist.py:207
+msgid "<Secondary>Waiting for the creator to start.</>"
+msgstr ""
+"<Secondary>等待创建者开始。</>"
+
+#: src/amc/commands/heist.py:210
+#, python-brace-format
+msgid "<Secondary>Need {n} crew. Type /heist crew to join.</>"
+msgstr ""
+"<Secondary>需要 {n} 名队员。输入 /heist crew 加入。</>"
+
+#: src/amc/commands/heist.py:212
+msgid "<Secondary>You are the creator — /heist start when ready.</>"
+msgstr ""
+"<Secondary>您是创建者 — 准备好后输入 /heist start。</>"
+
+#: src/amc/commands/heist.py:214
+msgid "<Secondary>Stand in the vault; a wheelman waits outside.</>"
+msgstr ""
+"<Secondary>站在金库中；车手在外面等待。</>"
+
+#: src/amc/commands/heist.py:216
+msgid "<Secondary>Get to the fence. Do not get arrested.</>"
+msgstr ""
+"<Secondary>前往销赃人。别被抓。</>"
+
+#: src/amc/commands/heist.py:223
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Nothing running. Head to the Andeok bank.</>\n"
+"\n"
+"/heist crew — join or leave the crew\n"
+"/heist start — creator locks the crew in\n"
+"/heist abort — creator calls it off (before the alarm)"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Secondary>没有进行中的行动。前往 Andeok 银行。</>\n"
+"\n"
+"/heist crew — 加入或离开队伍\n"
+"/heist start — 创建者锁定队伍\n"
+"/heist abort — 创建者在警报前取消"
+
+#: src/amc/commands/heist.py:233
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist — forming</>\n"
+"<Secondary>Crew {count}/{max}</>\n"
+"{body}\n"
+"{next_step}"
+msgstr ""
+"<Title>银行抢劫 — 集结</>\n"
+"<Secondary>队伍 {count}/{max}</>\n"
+"{body}\n"
+"{next_step}"
+
+#: src/amc/commands/heist.py:247
+msgid "<EffectGood>both ok</>"
+msgstr ""
+"<EffectGood>两者正常</>"
+
+#: src/amc/commands/heist.py:252
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist — scoring</>\n"
+"<Small>{pct}% · {left}s left</>\n"
+"<Small>Condition: {reason}</>"
+msgstr ""
+"<Title>银行抢劫 — 计分</>\n"
+"<Small>{pct}% · 剩余 {left} 秒</>\n"
+"<Small>条件：{reason}</>"
+
+#: src/amc/commands/heist.py:260
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist — escape</>\n"
+"<Small>{left}s to reach the fence</>"
+msgstr ""
+"<Title>银行抢劫 — 逃脱</>\n"
+"<Small>还有 {left} 秒到达销赃人</>"
+
+#: src/amc/commands/heist.py:264
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Small>Counting down.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Small>倒计时中。</>"
+
+#: src/amc/commands/heist.py:269
+msgid "Bank heist status and controls"
+msgstr ""
+"银行抢劫状态与控制"
+
+#: src/amc/commands/heist.py:279
+msgid "Join or leave a bank heist crew"
+msgstr ""
+"加入或离开银行抢劫队伍"
+
+#: src/amc/commands/heist.py:289
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>A run is already under way.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Secondary>行动已在进行中。</>"
+
+#: src/amc/commands/heist.py:297
+msgid "Crew empty — heist cleared."
+msgstr ""
+"队伍为空 — 抢劫已清除。"
+
+#: src/amc/commands/heist.py:302
+#, python-brace-format
+msgid "Out — {count}/{max}."
+msgstr ""
+"已退出 — {count}/{max}。"
+
+#: src/amc/commands/heist.py:311
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>You must be at the bank.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Secondary>您必须在银行。</>"
+
+#: src/amc/commands/heist.py:318
+#, python-brace-format
+msgid "In — 1/{max}. You are the creator."
+msgstr ""
+"已加入 — 1/{max}。您是创建者。"
+
+#: src/amc/commands/heist.py:324
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Crew is full.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Secondary>队伍已满。</>"
+
+#: src/amc/commands/heist.py:330
+#, python-brace-format
+msgid "In — {count}/{max}."
+msgstr ""
+"已加入 — {count}/{max}。"
+
+#: src/amc/commands/heist.py:336
+msgid "Start a bank heist (creator only)"
+msgstr ""
+"开始银行抢劫（仅创建者）"
+
+#: src/amc/commands/heist.py:342
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Nothing to start.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Secondary>没有可开始的内容。</>"
+
+#: src/amc/commands/heist.py:346
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Only the creator can start.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Secondary>只有创建者可以开始。</>"
+
+#: src/amc/commands/heist.py:351
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Need {n} crew.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Secondary>需要 {n} 名队员。</>"
+
+#: src/amc/commands/heist.py:367
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Small>Heads up: nobody in the crew has an escort licence fitted — the score "
+"will not tick.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Small>提示：队伍中没有人装备护送执照 — 分数不会增长。</>"
+
+#: src/amc/commands/heist.py:374
+#, python-brace-format
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Small>Go in {n}s.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Small>{n} 秒后进入。</>"
+
+#: src/amc/commands/heist.py:439
+msgid "<Title>The Andeok bank has been robbed!</>"
+msgstr ""
+"<Title>Andeok 银行已被抢劫！</>"
+
+#: src/amc/commands/heist.py:473
+msgid "Bank Heist"
+msgstr ""
+"银行抢劫"
+
+#: src/amc/commands/heist.py:486
+msgid "<Title>Bank heist complete</>"
+msgstr ""
+"<Title>银行抢劫完成</>"
+
+#: src/amc/commands/heist.py:487
+msgid ""
+"\n"
+"<Small>{n} crew paid {share:,} each.</>"
+msgstr ""
+"\n"
+"<Small>{n} 名队员各获得 {share:,}。</>"
+
+#: src/amc/commands/heist.py:501
+msgid "Call off a bank heist before the alarm"
+msgstr ""
+"在警报前取消银行抢劫"
+
+#: src/amc/commands/heist.py:506
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Nothing running.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Secondary>没有进行中的行动。</>"
+
+#: src/amc/commands/heist.py:510
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Only the creator can abort.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Secondary>只有创建者可以取消。</>"
+
+#: src/amc/commands/heist.py:516
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Too late — the alarm is already up.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Secondary>太晚了 — 警报已经响起。</>"
+
+#: src/amc/commands/heist.py:524
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Small>Called off. No cooldown.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Small>已取消。无冷却。</>"
+
+#: src/amc/commands/heist.py:546
+msgid ""
+"<Title>Bank Heist</>\n"
+"<Secondary>Available here. Type /heist.</>"
+msgstr ""
+"<Title>银行抢劫</>\n"
+"<Secondary>此处可用。输入 /heist。</>"
+
+#: src/amc/commands/jobs.py:57
+#, python-brace-format
+msgid "<Secondary>Working: {names} ({count} in transit)</>"
+msgstr ""
+"<Secondary>工作中：{names}（{count} 在途）</>"
+
+#: src/amc/commands/jobs.py:64
 msgid "List available server jobs"
 msgstr "列出可用的服务器任务"
 
+#: src/amc/commands/jobs.py:96
 #, python-brace-format
 msgid ""
 "\n"
-"<Secondary>Party Bonus:</> <EffectGood>+{bonus_pct}%</> ({party_size} "
-"members)\n"
-"<Secondary>Form larger parties for bigger bonuses!</>"
+"<Secondary>Convoy Bonus:</> <EffectGood>+{min_pct}–{max_pct}%</>\n"
+"<Secondary>Deliver the same job with party members within {window} minutes!</"
+">"
 msgstr ""
 "\n"
-"<Secondary>组队加成:</> <EffectGood>+{bonus_pct}%</> ({party_size} 名成员)\n"
-"<Secondary>组建更大的队伍获得更多奖励！</>"
+"<Secondary>车队奖励：</> <EffectGood>+{min_pct}–{max_pct}%</>\n"
+"<Secondary>与队伍成员在 {window} 分钟内完成同一工作！</>"
 
-#, python-brace-format
-msgid ""
-"\n"
-"<Secondary>Party Bonus:</> <EffectBad>None (solo)</>\n"
-"<Secondary>Join a party for +{rate_pct}% per member!</>"
-msgstr ""
-"\n"
-"<Secondary>组队加成:</> <EffectBad>无 (单人)</>\n"
-"<Secondary>加入队伍可获得每人 +{rate_pct}% 加成！</>"
-
+#: src/amc/commands/jobs.py:114
 #, python-brace-format
 msgid "<Secondary>Expiring in {time}</>"
 msgstr "<Secondary>{time} 后过期</>"
 
+#: src/amc/commands/jobs.py:117
 #, python-brace-format
 msgid "<Secondary>Cargo: {cargo_key}</>"
 msgstr "<Secondary>货物: {cargo_key}</>"
 
+#: src/amc/commands/jobs.py:122
 #, python-brace-format
 msgid "<Secondary>ONLY from: {points}</>"
 msgstr "<Secondary>仅来自: {points}</>"
 
+#: src/amc/commands/jobs.py:127
 #, python-brace-format
 msgid "<Secondary>ONLY to: {points}</>"
 msgstr "<Secondary>仅前往: {points}</>"
 
+#: src/amc/commands/jobs.py:139
 #, python-brace-format
 msgid ""
 "<Title>Delivery Jobs</>\n"
 "<Secondary>Complete jobs solo or with others!</>\n"
-"<Secondary>Treasury Boost:</> {boost_str}{party_str}\n"
+"<Secondary>Treasury Boost:</> {boost_str}{convoy_str}\n"
 "\n"
 "{jobs_str}\n"
 "\n"
 "<Title>Subsidies</>: Use /subsidies to view."
 msgstr ""
-"<Title>运送任务</>\n"
-"<Secondary>独自或与他人一起完成任务！</>\n"
-"<Secondary>国库加成:</> {boost_str}{party_str}\n"
+"<Title>送货工作</>\n"
+"<Secondary>独自或与他人一起完成工作！</>\n"
+"<Secondary>国库加成：</> {boost_str}{convoy_str}\n"
 "\n"
 "{jobs_str}\n"
 "\n"
-"<Title>补贴</>: 使用 /subsidies 查看。"
+"<Title>补贴</>：查看 /subsidies。"
 
+#: src/amc/commands/jobs.py:155
 msgid "View job subsidies information"
 msgstr "查看任务补贴信息"
 
+#: src/amc/commands/language.py:7
 msgid "Set your language preference"
 msgstr "设置你的语言偏好"
 
+#: src/amc/commands/language.py:28
 msgid ""
 "<Title>Language Settings</>\n"
 "Available languages:\n"
 "- <Highlight>en</> (English)\n"
 "- <Highlight>id</> (Indonesian)\n"
 "- <Highlight>zh</> (Simplified Chinese)\n"
+"- <Highlight>ru</> (Russian)\n"
 "\n"
-"Usage: /language [en|id|zh]"
+"Usage: /language [en|id|zh|ru]"
 msgstr ""
 "<Title>语言设置</>\n"
-"可用语言:\n"
-"- <Highlight>en</> (英语)\n"
-"- <Highlight>id</> (印尼语)\n"
-"- <Highlight>zh</> (简体中文)\n"
+"可用语言：\n"
+"- <Highlight>en</>（英语）\n"
+"- <Highlight>id</>（印尼语）\n"
+"- <Highlight>zh</>（简体中文）\n"
+"- <Highlight>ru</>（俄语）\n"
 "\n"
-"用法: /language [en|id|zh]"
+"用法：/language [en|id|zh|ru]"
 
-msgid "Invalid language code. Use 'en', 'id', or 'zh'."
-msgstr "无效的语言代码。请使用 'en'、'id' 或 'zh'。"
+#: src/amc/commands/language.py:35
+msgid "Invalid language code. Use 'en', 'id', 'zh', or 'ru'."
+msgstr ""
+"语言代码无效。请使用 'en'、'id'、'zh' 或 'ru'。"
 
+#: src/amc/commands/language.py:44
 #, python-brace-format
 msgid "Language set to {lang}"
 msgstr "语言已设置为 {lang}"
 
+#: src/amc/commands/news.py:113
+msgid "Show latest server news"
+msgstr ""
+"显示最新服务器新闻"
+
+#: src/amc/commands/news.py:119
+msgid "No news at the moment."
+msgstr ""
+"目前没有新闻。"
+
+#: src/amc/commands/police.py:39
+msgid "Toggle police duty on/off"
+msgstr ""
+"切换警察执勤"
+
+#: src/amc/commands/police.py:50
+msgid "You are now off duty."
+msgstr ""
+"您已下班。"
+
+#: src/amc/commands/police.py:55
+msgid "You are now off police duty."
+msgstr ""
+"您已结束警察执勤。"
+
+#: src/amc/commands/police.py:66
+msgid "You cannot go on police duty while you are wanted."
+msgstr ""
+"被通缉时无法执勤。"
+
+#: src/amc/commands/police.py:80
+msgid ""
+"<Title>Cannot Go On Duty</>\n"
+"\n"
+"You must equip the police uniform before going on duty."
+msgstr ""
+"<Title>无法执勤</>\n"
+"\n"
+"执勤前必须装备警察制服。"
+
+#: src/amc/commands/police.py:98
+msgid ""
+"<Title>Cannot Go On Duty</>\n"
+"\n"
+"Please exit the vehicle first."
+msgstr ""
+"<Title>无法执勤</>\n"
+"\n"
+"请先离开车辆。"
+
+#: src/amc/commands/police.py:113
+msgid ""
+"<Title>Criminal Score</>\n"
+"\n"
+"Your criminal score: <Money>{score:,}</>\n"
+"Going on police duty will <Warning>permanently reset</> your criminal score "
+"to <Money>0</>.\n"
+"To confirm, type: <Highlight>/police {code}</>"
+msgstr ""
+"<Title>犯罪分</>\n"
+"\n"
+"您的犯罪分：<Money>{score:,}</>\n"
+"执勤会<Warning>永久重置</>您的犯罪分为 <Money>0</>。\n"
+"确认请键入：<Highlight>/police {code}</>"
+
+#: src/amc/commands/police.py:128
+msgid "Your criminal score has been reset to 0."
+msgstr ""
+"您的犯罪分已重置为 0。"
+
+#: src/amc/commands/police.py:183
+#, python-brace-format
+msgid "{name} is now on police duty!"
+msgstr ""
+"{name} 现在开始警察执勤！"
+
+#: src/amc/commands/police.py:195
+msgid ""
+"Mark a nearby player (within 20m): their next illegal delivery is guaranteed "
+"wanted (police duty only)"
+msgstr ""
+"标记附近玩家（20 米内）：其下一次非法送货必定被通缉（仅警察执勤时）"
+
+#: src/amc/commands/police.py:219
+msgid "You cannot mark yourself as wanted."
+msgstr ""
+"您不能标记自己为通缉。"
+
+#: src/amc/commands/police.py:238
+#, python-brace-format
+msgid ""
+"<Title>Location Unknown</>\n"
+"\n"
+"Cannot determine you or {name}'s location."
+msgstr ""
+"<Title>位置未知</>\n"
+"\n"
+"无法确定您或 {name} 的位置。"
+
+#: src/amc/commands/police.py:246
+#, python-brace-format
+msgid ""
+"<Title>Too Far</>\n"
+"\n"
+"You must be within 20m of {name} to mark them."
+msgstr ""
+"<Title>太远</>\n"
+"\n"
+"您必须在 {name} 20 米内才能标记。"
+
+#: src/amc/commands/police.py:268
+#, python-brace-format
+msgid ""
+"<Title>Wanted Marked</>\n"
+"\n"
+"{name} is marked. Their next illegal delivery within {minutes} minutes "
+"triggers a wanted level."
+msgstr ""
+"<Title>已标记通缉</>\n"
+"\n"
+"{name} 已被标记。其 {minutes} 分钟内的下一次非法送货将触发通缉等级。"
+
+#: src/amc/commands/police.py:280
+msgid "Set a player as wanted (admin only)"
+msgstr ""
+"将玩家设为通缉（仅管理员）"
+
+#: src/amc/commands/police.py:303
+msgid "You cannot set yourself as wanted."
+msgstr ""
+"您不能将自己设为通缉。"
+
+#: src/amc/commands/police.py:327
+#, python-brace-format
+msgid ""
+"<Title>Already Wanted</>\n"
+"\n"
+"{name} is already wanted."
+msgstr ""
+"<Title>已被通缉</>\n"
+"\n"
+"{name} 已在通缉中。"
+
+#: src/amc/commands/police.py:343 src/amc/commands/police.py:353
+#, python-brace-format
+msgid ""
+"<Title>Location Unknown</>\n"
+"\n"
+"Cannot determine {name}'s location."
+msgstr ""
+"<Title>位置未知</>\n"
+"\n"
+"无法确定 {name} 的位置。"
+
+#: src/amc/commands/police.py:363
+#, python-brace-format
+msgid ""
+"<Title>Player AFK</>\n"
+"\n"
+"{name} is currently AFK and cannot be set as wanted."
+msgstr ""
+"<Title>玩家 AFK</>\n"
+"\n"
+"{name} 当前 AFK，无法设为通缉。"
+
+#: src/amc/commands/police.py:394
+#, python-brace-format
+msgid ""
+"<Title>Wanted Set</>\n"
+"\n"
+"{name} is now wanted!{note}"
+msgstr ""
+"<Title>已设通缉</>\n"
+"\n"
+"{name} 现在被通缉！{note}"
+
+#: src/amc/commands/police.py:399
+#, python-brace-format
+msgid "{name} has been marked as wanted by {officer}!"
+msgstr ""
+"{name} 被 {officer} 标记为通缉！"
+
+#: src/amc/commands/power.py:53
+#, python-brace-format
+msgid ""
+"<Title>EV power</>\n"
+"\n"
+"<Bold>{part}</> ({asset})\n"
+"\n"
+"<Small>Peak power: {hp} hp (fixed motor rating)\n"
+"EVs have no intake/turbo options.</>"
+msgstr ""
+"<Title>EV 功率</>\n"
+"\n"
+"<Bold>{part}</>（{asset}）\n"
+"\n"
+"<Small>峰值功率：{hp} 马力（固定电机额定值）\n"
+"电动车没有进气/涡轮选项。</>"
+
+#: src/amc/commands/power.py:64
+#, python-brace-format
+msgid "Peak power: {hp} hp @ {rpm} rpm"
+msgstr ""
+"峰值功率：{hp} 马力 @ {rpm} 转"
+
+#: src/amc/commands/power.py:68
+#, python-brace-format
+msgid "Peak torque: {nm} Nm @ {rpm} rpm"
+msgstr ""
+"峰值扭矩：{nm} 牛米 @ {rpm} 转"
+
+#: src/amc/commands/power.py:72
+#, python-brace-format
+msgid "Engine: {part} ({asset})"
+msgstr ""
+"发动机：{part}（{asset}）"
+
+#: src/amc/commands/power.py:77
+#, python-brace-format
+msgid "Engine mass: {kg} kg"
+msgstr ""
+"发动机质量：{kg} kg"
+
+#: src/amc/commands/power.py:79
+#, python-brace-format
+msgid "Intake: {intake}"
+msgstr ""
+"进气：{intake}"
+
+#: src/amc/commands/power.py:80
+msgid "stock"
+msgstr ""
+"原厂"
+
+#: src/amc/commands/power.py:84
+#, python-brace-format
+msgid "Induction: {turbo}"
+msgstr ""
+"进气形式：{turbo}"
+
+#: src/amc/commands/power.py:85
+msgid "naturally aspirated"
+msgstr ""
+"自然吸气"
+
+#: src/amc/commands/power.py:89
+#, python-brace-format
+msgid "Part-row cost: ${cost}"
+msgstr ""
+"部件行费用：${cost}"
+
+#: src/amc/commands/power.py:90
+msgid ""
+"<Title>Engine dyno result</>\n"
+"\n"
+msgstr ""
+"<Title>发动机测功结果</>\n"
+"\n"
+""
+
+#: src/amc/commands/power.py:92
+#, python-brace-format
+msgid ""
+"\n"
+"\n"
+"<Small>model {model} · data {data} · in-game dyno validated</>"
+msgstr ""
+"\n"
+"\n"
+"<Small>模型 {model} · 数据 {data} · 已通过游戏内测功验证</>"
+
+#: src/amc/commands/power.py:100
+#, python-brace-format
+msgid ""
+"<Title>No builds near {hp} hp</>\n"
+"\n"
+"<Small>No engine/intake/turbo combination peaks within tolerance of that "
+"target. Widen the target, change the induction branch, or relax the weight "
+"filters.</>"
+msgstr ""
+"<Title>没有接近 {hp} 马力的方案</>\n"
+"\n"
+"<Small>没有发动机/进气/涡轮组合的峰值落在该目标的容差内。放宽目标、更换进气类型，或放宽重量过滤。</>"
+
+#: src/amc/commands/power.py:108
+msgid "stock intake"
+msgstr ""
+"原厂进气"
+
+#: src/amc/commands/power.py:109
+msgid "no turbo"
+msgstr ""
+"无涡轮"
+
+#: src/amc/commands/power.py:112
+#, python-brace-format
+msgid ""
+"{hp} hp @ {rpm} — {nm} Nm — {engine} + {intake} + {turbo}{cat} — ${cost}"
+msgstr ""
+"{hp} 马力 @ {rpm} — {nm} 牛米 — {engine} + {intake} + {turbo}{cat} — ${cost}"
+
+#: src/amc/commands/power.py:124
+#, python-brace-format
+msgid ""
+"<Title>Builds near {hp} hp ({count} shown, closest first)</>\n"
+"\n"
+msgstr ""
+"<Title>接近 {hp} 马力的方案（显示 {count} 个，最接近优先）</>\n"
+"\n"
+""
+
+#: src/amc/commands/power.py:129
+msgid ""
+"\n"
+"\n"
+"<Secondary>Use /power setup <engine> [intake] [turbo] to dyno one of these "
+"builds.</>"
+msgstr ""
+"\n"
+"\n"
+"<Secondary>使用 /power setup <engine> [intake] [turbo] 对其中的一个方案进行测功。</>"
+
+#: src/amc/commands/power.py:138
+msgid "Engine power calculator guide (setup, recommend, parts, version)"
+msgstr ""
+"发动机功率计算器指南（setup、recommend、parts、version）"
+
+#: src/amc/commands/power.py:145
+msgid ""
+"<Title>Power Calculator</>\n"
+"\n"
+"<Bold>/power setup</>\n"
+"<Small>Dyno an exact engine build and get peak hp/torque and rpm. Takes the "
+"engine part id, then optionally an intake and a turbocharger id. Omit the "
+"intake for stock and the turbo for naturally aspirated.</>\n"
+"\n"
+"<Bold>/power recommend</>\n"
+"<Small>Finds the 15 builds closest to a target hp. Arguments follow a fixed "
+"sequence: target hp, minimum engine weight, maximum engine weight, induction "
+"type (any, na, turbo, eco, ev). Weight pair and branch are optional; weights "
+"must be given together.</>\n"
+"\n"
+"<Bold>/power parts</>\n"
+"<Small>Lists every intake and turbocharger part id with its values — use it "
+"to find the ids for /power setup.</>\n"
+"\n"
+"<Bold>/power version</>\n"
+"<Small>Shows the calculator model and data versions, and how the model "
+"validates against the in-game dyno.</>\n"
+"\n"
+"<Secondary>Part ids are typed exactly, no autocomplete.</>"
+msgstr ""
+"<Title>功率计算器</>\n"
+"\n"
+"<Bold>/power setup</>\n"
+"<Small>对精确的发动机方案进行测功，获得峰值马力/扭矩和转速。接受发动机部件 id，然后可选进气和涡轮 id。原厂时省略进气，自然吸气时省略涡轮。</>\n"
+"\n"
+"<Bold>/power recommend</>\n"
+"<Small>查找最接近目标马力的 15 个方案。参数顺序固定：目标马力、最小发动机重量、最大发动机重量、进气类型（any、na、turbo、eco、ev）。重量对和类型均可省略；重量必须成对给出。</>\n"
+"\n"
+"<Bold>/power parts</>\n"
+"<Small>列出所有进气和涡轮部件 id 及其数值 — 用它查找 /power setup 所需的 id。</>\n"
+"\n"
+"<Bold>/power version</>\n"
+"<Small>显示计算器模型和数据版本，以及模型如何与游戏内测功对照验证。</>\n"
+"\n"
+"<Secondary>部件 id 需精确输入，没有自动补全。</>"
+
+#: src/amc/commands/power.py:169 src/amc/commands/power.py:186
+msgid "Dyno an exact engine + intake + turbo build"
+msgstr ""
+"对精确的发动机 + 进气 + 涡轮方案进行测功"
+
+#: src/amc/commands/power.py:175
+msgid ""
+"<Title>Usage</>\n"
+"\n"
+"<Bold>/power setup <engine> [intake] [turbo]</>\n"
+"\n"
+"<Small>Omit the intake for stock and the turbo for naturally aspirated. Part "
+"ids are typed exactly — /power parts lists intake and turbo ids.</>"
+msgstr ""
+"<Title>用法</>\n"
+"\n"
+"<Bold>/power setup <engine> [intake] [turbo]</>\n"
+"\n"
+"<Small>原厂时省略进气，自然吸气时省略涡轮。部件 id 需精确输入 — /power parts 列出进气和涡轮 id。</>"
+
+#: src/amc/commands/power.py:200
+msgid ""
+"<Title>Unknown part</>\n"
+"\n"
+"<Small>That second argument looks like an induction type (na/turbo/eco/ev), "
+"but setup takes part ids. Did you mean /power recommend?</>"
+msgstr ""
+"<Title>未知部件</>\n"
+"\n"
+"<Small>第二个参数看起来像进气类型（na/turbo/eco/ev），但 setup 接受部件 id。您是想用 /power recommend 吗？</>"
+
+#: src/amc/commands/power.py:212
+#, python-brace-format
+msgid ""
+"<Title>Unknown part</>\n"
+"\n"
+"<Small>{error} — use /power parts for intake and turbo ids.</>"
+msgstr ""
+"<Title>未知部件</>\n"
+"\n"
+"<Small>{error} — 使用 /power parts 查看进气和涡轮 id。</>"
+
+#: src/amc/commands/power.py:224 src/amc/commands/power.py:245
+msgid ""
+"Show the 15 builds closest to a target hp (hp, [min_weight max_weight], "
+"[branch])"
+msgstr ""
+"显示最接近目标马力的 15 个方案（hp, [min_weight max_weight], [branch]）"
+
+#: src/amc/commands/power.py:232
+msgid ""
+"<Title>Usage</>\n"
+"\n"
+"<Bold>/power recommend <hp> [min_weight max_weight] [branch]</>\n"
+"\n"
+"<Small>Shows the 15 builds closest to the target hp. The argument sequence "
+"is fixed: target hp, then optionally a minimum AND maximum engine weight "
+"pair, then optionally the induction type: any, na, turbo, eco, ev.</>"
+msgstr ""
+"<Title>用法</>\n"
+"\n"
+"<Bold>/power recommend <hp> [min_weight max_weight] [branch]</>\n"
+"\n"
+"<Small>显示最接近目标马力的 15 个方案。参数顺序固定：目标马力，然后是可选的最小和最大发动机重量对，最后是可选进气类型：any、na、turbo、eco、ev。</>"
+
+#: src/amc/commands/power.py:260
+msgid ""
+"<Title>Weight filter</>\n"
+"\n"
+"<Small>Give minimum AND maximum engine weight together, or neither.</>"
+msgstr ""
+"<Title>重量过滤</>\n"
+"\n"
+"<Small>最小和最大发动机重量必须同时给出，或都不给出。</>"
+
+#: src/amc/commands/power.py:272
+#, python-brace-format
+msgid ""
+"<Title>Unknown induction</>\n"
+"\n"
+"<Small>'{branch}' is not an induction type. Use one of: any, na, turbo, eco, "
+"ev.</>"
+msgstr ""
+"<Title>未知进气类型</>\n"
+"\n"
+"<Small>'{branch}' 不是进气类型。请使用：any、na、turbo、eco、ev。</>"
+
+#: src/amc/commands/power.py:292
+msgid "List intake and turbocharger part values"
+msgstr ""
+"列出进气和涡轮部件的数值"
+
+#: src/amc/commands/power.py:297
+msgid "Intakes (slope / base rpm ratio)"
+msgstr ""
+"进气（斜率 / 基础转速比）"
+
+#: src/amc/commands/power.py:301
+#, python-brace-format
+msgid "{pid} — {slope:+g} from {base}"
+msgstr ""
+"{pid} — {slope:+g}，基础 {base}"
+
+#: src/amc/commands/power.py:308
+msgid "Turbos (torque multiplier)"
+msgstr ""
+"涡轮（扭矩倍率）"
+
+#: src/amc/commands/power.py:313
+#, python-brace-format
+msgid "{pid} — x{mult:g}{note}"
+msgstr ""
+"{pid} — x{mult:g}{note}"
+
+#: src/amc/commands/power.py:318
+msgid ""
+"<Title>Induction parts</>\n"
+"\n"
+msgstr ""
+"<Title>进气部件</>\n"
+"\n"
+""
+
+#: src/amc/commands/power.py:326
+msgid "Calculator model/data versions"
+msgstr ""
+"计算器模型/数据版本"
+
+#: src/amc/commands/power.py:333
+#, python-brace-format
+msgid ""
+"model {model} · data {data}\n"
+"validated against in-game dyno ({method}):\n"
+"in-game {ig_t} Nm @{ig_tr} / {ig_p} hp @{ig_pr}\n"
+"model   {mo_t} Nm @{mo_tr} / {mo_p} hp @{mo_pr}"
+msgstr ""
+"模型 {model} · 数据 {data}\n"
+"与游戏内测功对比（{method}）：\n"
+"游戏 {ig_t} 牛米 @{ig_tr} / {ig_p} 马力 @{ig_pr}\n"
+"模型 {mo_t} 牛米 @{mo_tr} / {mo_p} 马力 @{mo_pr}"
+
+#: src/amc/commands/power.py:350
+#, python-brace-format
+msgid ""
+"<Title>powercalc</>\n"
+"\n"
+"<Small>{desc}</>"
+msgstr ""
+"<Title>powercalc</>\n"
+"\n"
+"<Small>{desc}</>"
+
+#: src/amc/commands/refuel.py:361
+msgid "On-call refuel, priced by vehicle class"
+msgstr ""
+"按车辆等级定价的随叫加油"
+
+#: src/amc/commands/refuel.py:371
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>On-call refuelling is unavailable in RP mode — find a pump, or call /"
+"rescue.</>"
+msgstr ""
+"<Bold>加油</>\n"
+"\n"
+"<Small>RP 模式下不提供随叫加油 — 请找加油机，或调用 /rescue。</>"
+
+#: src/amc/commands/refuel.py:383
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>No vehicle found to refuel — get in a vehicle first.</>"
+msgstr ""
+"<Bold>加油</>\n"
+"\n"
+"<Small>没有可加油的车辆 — 请先上车。</>"
+
+#: src/amc/commands/refuel.py:394
+#, python-brace-format
+msgid ""
+"<Bold>Tank Already Full</>\n"
+"\n"
+"<Small>Fuel: {fuel:.1f} / {cap:.1f} L.</>"
+msgstr ""
+"<Bold>油箱已满</>\n"
+"\n"
+"<Small>燃油：{fuel:.1f} / {cap:.1f} 升。</>"
+
+#: src/amc/commands/refuel.py:406
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>Insufficient bank balance — {fee:,} required for {litres:.1f} L at "
+"{rate}/L ({label}).</>"
+msgstr ""
+"<Bold>加油</>\n"
+"\n"
+"<Small>银行余额不足 — {litres:.1f} 升按 {rate}/升（{label}）需要 {fee:,}。</>"
+
+#: src/amc/commands/refuel.py:419
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>Insufficient bank balance — {fee:,} required.</>"
+msgstr ""
+"<Bold>加油</>\n"
+"\n"
+"<Small>银行余额不足 — 需要 {fee:,}。</>"
+
+#: src/amc/commands/refuel.py:426
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>Could not take the fee — nothing has been charged.</>"
+msgstr ""
+"<Bold>加油</>\n"
+"\n"
+"<Small>无法扣费 — 未收取任何费用。</>"
+
+#: src/amc/commands/refuel.py:437
+msgid ""
+"<Bold>Refuel Dispatched</>\n"
+"\n"
+"<Small>On-call truck is filling your tank — {litres:.1f} L, about "
+"{seconds:.0f}s.\n"
+"Fee: {fee:,}</>"
+msgstr ""
+"<Bold>加油已派出</>\n"
+"\n"
+"<Small>随叫卡车正在为您加油 — {litres:.1f} 升，约 {seconds:.0f} 秒。\n"
+"费用：{fee:,}</>"
+
+#: src/amc/commands/refuel.py:454
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>No vehicle found to refuel — your fee has been refunded.</>"
+msgstr ""
+"<Bold>加油</>\n"
+"\n"
+"<Small>没有可加油的车辆 — 费用已退还。</>"
+
+#: src/amc/commands/refuel.py:460
+#, python-brace-format
+msgid ""
+"<Bold>Tank Already Full</>\n"
+"\n"
+"<Small>Fuel: {fuel:.1f} / {cap:.1f} L. No fee charged.</>"
+msgstr ""
+"<Bold>油箱已满</>\n"
+"\n"
+"<Small>燃油：{fuel:.1f} / {cap:.1f} 升。未收取费用。</>"
+
+#: src/amc/commands/refuel.py:466
+msgid ""
+"<Bold>Refuel</>\n"
+"\n"
+"<Small>Refuel failed — your fee has been refunded.</>"
+msgstr ""
+"<Bold>加油</>\n"
+"\n"
+"<Small>加油失败 — 费用已退还。</>"
+
+#: src/amc/commands/refuel.py:482
+msgid ""
+"<Bold>Refuelled</>\n"
+"\n"
+"<Small>{litres:.1f} L at {rate}/L ({label}) + {call_out:,} call-out\n"
+"Fee: {fee:,}</>"
+msgstr ""
+"<Bold>已加油</>\n"
+"\n"
+"<Small>{litres:.1f} 升按 {rate}/升（{label}）+ {call_out:,} 出车费\n"
+"费用：{fee:,}</>"
+
+#: src/amc/commands/refuel.py:493
+msgid ""
+"<Bold>Refuelled</>\n"
+"\n"
+"<Small>{litres:.1f} L at {rate}/L ({label}) + {call_out:,} call-out\n"
+"Fee: {fee:,}\n"
+"The truck stopped early — you were only charged for what was delivered.</>"
+msgstr ""
+"<Bold>已加油</>\n"
+"\n"
+"<Small>{litres:.1f} 升按 {rate}/升（{label}）+ {call_out:,} 出车费\n"
+"费用：{fee:,}\n"
+"卡车提前停止 — 仅按实际送达量收费。</>"
+
+#: src/amc/commands/rp_rescue.py:24
+msgid "Toggle RP mode on your character"
+msgstr ""
+"在您的角色上切换 RP 模式"
+
+#: src/amc/commands/rp_rescue.py:39
+#, python-brace-format
+msgid ""
+"<Title>RP Mode</>\n"
+"You must remain in RP mode for at least {hours}h. Time remaining: {minutes}"
+"min."
+msgstr ""
+"<Title>RP 模式</>\n"
+"您必须保持 RP 模式至少 {hours} 小时。剩余时间：{minutes} 分钟。"
+
+#: src/amc/commands/rp_rescue.py:52
+#, python-brace-format
+msgid ""
+"<Title>Disable RP Mode</>\n"
+"Are you sure you want to disable RP mode?\n"
+"\n"
+"To confirm, type: <Highlight>/rp {code}</>"
+msgstr ""
+"<Title>关闭 RP 模式</>\n"
+"您确定要关闭 RP 模式吗？\n"
+"\n"
+"确认请键入：<Highlight>/rp {code}</>"
+
+#: src/amc/commands/rp_rescue.py:66
+msgid "<Title>RP Mode Disabled</>"
+msgstr ""
+"<Title>RP 模式已关闭</>"
+
+#: src/amc/commands/rp_rescue.py:75
+#, python-brace-format
+msgid ""
+"<Title>Enable RP Mode</>\n"
+"RP mode enforces realistic driving restrictions. You must stay in RP mode "
+"for at least <Highlight>{hours} hour(s)</>.\n"
+"\n"
+"<Warning>When RP mode is ON:</>\n"
+"- Roadside recovery is <Warning>disabled</> (use /rescue for help)\n"
+"- Teleporting is <Warning>disabled</>\n"
+"- Autopilot / AI driving is <Warning>disabled</>\n"
+"- Your personal vehicles will be <Warning>despawned</>\n"
+"- You will receive the <Highlight>[R]</> tag in your name\n"
+"\n"
+"To confirm, type: <Highlight>/rp {code}</>"
+msgstr ""
+"<Title>开启 RP 模式</>\n"
+"RP 模式会施加真实的驾驶限制。您必须保持 RP 模式至少 <Highlight>{hours} 小时</>。\n"
+"\n"
+"<Warning>RP 模式开启时：</>\n"
+"- 道路救援<Warning>已禁用</>（需要帮助请调用 /rescue）\n"
+"- 传送<Warning>已禁用</>\n"
+"- 自动驾驶 / AI 驾驶<Warning>已禁用</>\n"
+"- 您的个人车辆将被<Warning>清除</>\n"
+"- 您的名称会获得 <Highlight>[R]</> 标签\n"
+"\n"
+"确认请键入：<Highlight>/rp {code}</>"
+
+#: src/amc/commands/rp_rescue.py:95
+#, python-brace-format
+msgid ""
+"<EffectGood>RP Mode Enabled</>\n"
+"You may no longer use roadside recovery to reset vehicles. Call /rescue if "
+"you need help.\n"
+"Minimum RP duration: {hours}h."
+msgstr ""
+"<EffectGood>RP 模式已开启</>\n"
+"您不能再使用道路救援重置车辆。需要帮助请调用 /rescue。\n"
+"最短 RP 时长：{hours} 小时。"
+
+#: src/amc/commands/rp_rescue.py:105
 msgid "Calls for rescue service"
 msgstr "呼叫救援服务"
 
+#: src/amc/commands/rp_rescue.py:113
 msgid "You have requested a rescue less than 5 minutes ago"
 msgstr "你在不到 5 分钟前刚刚请求过救援"
 
+#: src/amc/commands/rp_rescue.py:125
 msgid "Vehicles"
 msgstr ""
+"车辆"
 
+#: src/amc/commands/rp_rescue.py:136
 #, python-brace-format
 msgid "{name} needs help!"
 msgstr ""
+"{name} 需要帮助！"
 
-#, fuzzy, python-brace-format
-#| msgid "{name} needs a rescue! {vehicle_names}. /respond {request_id}"
+#: src/amc/commands/rp_rescue.py:156
+#, python-brace-format
 msgid ""
-"{name} needs a rescue! {vehicle_names}. Respond with /respond {request_id}"
-msgstr "{name} 需要救援！{vehicle_names}。 /respond {request_id}"
+"{name} needs a rescue! {vehicle_name}. Respond with /respond {request_id}"
+msgstr ""
+"{name} 需要救援！{vehicle_name}。用 /respond {request_id} 响应"
 
-#, fuzzy
-#| msgid "<EffectGood>Request Sent</>\n"
+#: src/amc/commands/rp_rescue.py:164
 msgid "<EffectGood>Request Sent>\n"
-msgstr "<EffectGood>请求已发送</>\n"
+msgstr ""
+"<EffectGood>请求已发送</>\n"
+""
 
+#: src/amc/commands/rp_rescue.py:166
 msgid "Help is on the way."
 msgstr "救援正在路上。"
 
+#: src/amc/commands/rp_rescue.py:168
 msgid "Rescuers offline, notified Discord."
 msgstr "救援人员离线，已通知 Discord。"
 
+#: src/amc/commands/rp_rescue.py:181
 #, python-brace-format
 msgid ""
 "@here **{name}** requested rescue.\n"
@@ -680,17 +2776,21 @@ msgstr ""
 "@here **{name}** 请求救援。\n"
 "留言: {message}"
 
+#: src/amc/commands/rp_rescue.py:196
 msgid "Respond to a rescue request"
 msgstr "响应救援请求"
 
+#: src/amc/commands/rp_rescue.py:210
 msgid "Invalid or expired rescue request."
 msgstr "无效或已过期的救援请求。"
 
-#, fuzzy, python-brace-format
-#| msgid "{responder} responded to {requester}'s request!"
+#: src/amc/commands/rp_rescue.py:216
+#, python-brace-format
 msgid "{responder} is responding to {requester}'s rescue request!"
-msgstr "{responder} 响应了 {requester} 的请求！"
+msgstr ""
+"{responder} 正在响应 {requester} 的救援请求！"
 
+#: src/amc/commands/rp_rescue.py:223
 #, python-brace-format
 msgid ""
 "<Title>Rescue Response</>\n"
@@ -700,35 +2800,175 @@ msgid ""
 "Use <Highlight>/tp</> with your custom destination marker to teleport within "
 "10,000 units of {requester} for the next 10 minutes."
 msgstr ""
+"<Title>救援响应</>\n"
+"您正在响应 {requester} 的救援！\n"
+"\n"
+"<EffectGood>传送已启用</>\n"
+"使用 <Highlight>/tp</> 和您的自定义目的地标记，在接下来 10 分钟内传送到 {requester} 周围 10,000 单位内。"
 
+#: src/amc/commands/social.py:14
 msgid "Thank another player to increase their social score"
 msgstr "感谢另一位玩家以提高其社交评分"
 
+#: src/amc/commands/social.py:35
 msgid "Player not found"
 msgstr "未找到玩家"
 
+#: src/amc/commands/social.py:41
 msgid "Player not found in DB"
 msgstr "数据库中未找到玩家"
 
+#: src/amc/commands/social.py:49
 msgid "Already thanked recently."
 msgstr "最近已经感谢过了。"
 
+#: src/amc/commands/social.py:64
 msgid "Thank sent"
 msgstr "感谢已发送"
 
+#: src/amc/commands/social.py:70
 #, python-brace-format
 msgid "{sender} thanked you"
 msgstr "{sender} 感谢了你"
 
+#: src/amc/commands/teleport.py:197
+msgid "Teleport to and enter your last used vehicle (Police Only)"
+msgstr ""
+"传送并进入您上次使用的车辆（仅警察）"
+
+#: src/amc/commands/teleport.py:207
+msgid "Police Only"
+msgstr ""
+"仅警察"
+
+#: src/amc/commands/teleport.py:217
+msgid "Could not fetch vehicles"
+msgstr ""
+"无法获取车辆列表"
+
+#: src/amc/commands/teleport.py:222
+msgid "No vehicles found"
+msgstr ""
+"未找到车辆"
+
+#: src/amc/commands/teleport.py:227
+msgid "No police vehicle found"
+msgstr ""
+"未找到警车"
+
+#: src/amc/commands/teleport.py:232
+msgid "Could not determine vehicle location"
+msgstr ""
+"无法确定车辆位置"
+
+#: src/amc/commands/teleport.py:246
+#, python-brace-format
+msgid "Could not enter vehicle: {error}"
+msgstr ""
+"无法进入车辆：{error}"
+
+#: src/amc/commands/teleport.py:254
 msgid "Teleport to coordinates (Admin Only)"
 msgstr "传送至坐标 (仅限管理员)"
 
+#: src/amc/commands/teleport.py:259 src/amc/commands/teleport.py:279
+#: src/amc/commands/teleport.py:381
 msgid "Admin Only"
 msgstr "仅限管理员"
 
+#: src/amc/commands/teleport.py:272
+msgid "Teleport another player to coordinates (Admin Only)"
+msgstr ""
+"将另一名玩家传送到坐标（仅管理员）"
+
+#: src/amc/commands/teleport.py:319
+#, python-brace-format
+msgid ""
+"<Title>Teleported</>\n"
+"\n"
+"You have been teleported to coordinates {x}, {y}, {z} by {admin}."
+msgstr ""
+"<Title>已传送</>\n"
+"\n"
+"{admin} 已将您传送到坐标 {x}, {y}, {z}。"
+
+#: src/amc/commands/teleport.py:325
+#, python-brace-format
+msgid "Teleported {player} to coordinates {x}, {y}, {z}"
+msgstr ""
+"已将 {player} 传送到坐标 {x}, {y}, {z}"
+
+#: src/amc/commands/teleport.py:333
+msgid "Teleport another player to a location (Admin Only)"
+msgstr ""
+"将另一名玩家传送到某地点（仅管理员）"
+
+#: src/amc/commands/teleport.py:366
+#, python-brace-format
+msgid ""
+"<Title>Player not found</>\n"
+"\n"
+"Could not find a player named {name}."
+msgstr ""
+"<Title>未找到玩家</>\n"
+"\n"
+"无法找到名为 {name} 的玩家。"
+
+#: src/amc/commands/teleport.py:374
+msgid ""
+"Teleport to a player (/tpto <player>). Admins may teleport one player to "
+"another (/tpto <player> <player>) (Admin Only)"
+msgstr ""
+"传送到玩家（/tpto <player>）。管理员可将一名玩家传送到另一名玩家（/tpto <player> <player>）（仅管理员）"
+
+#: src/amc/commands/teleport.py:409
+#, python-brace-format
+msgid ""
+"<Title>Teleported</>\n"
+"\n"
+"You have been teleported to {name} by {admin}."
+msgstr ""
+"<Title>已传送</>\n"
+"\n"
+"{admin} 已将您传送到 {name}。"
+
+#: src/amc/commands/teleport.py:414
+#, python-brace-format
+msgid "Teleported {player_a} to {player_b}"
+msgstr ""
+"已将 {player_a} 传送到 {player_b}"
+
+#: src/amc/commands/teleport.py:422 src/amc/commands/teleport.py:666
+msgid "Teleporting is disabled while in RP mode."
+msgstr ""
+"RP 模式下已禁用传送。"
+
+#: src/amc/commands/teleport.py:430
+msgid "Teleporting to a player is restricted while on police duty."
+msgstr ""
+"警察执勤时限制传送到玩家。"
+
+#: src/amc/commands/teleport.py:439
+#, python-brace-format
+msgid "Could not determine {name}'s position."
+msgstr ""
+"无法确定 {name} 的位置。"
+
+#: src/amc/commands/teleport.py:455
 msgid "Teleport to a location"
 msgstr "传送至地点"
 
+#: src/amc/commands/teleport.py:504
+msgid "This teleport location is restricted while on police duty."
+msgstr ""
+"警察执勤时限制此传送点。"
+
+#: src/amc/commands/teleport.py:560 src/amc/commands/teleport.py:674
+msgid "Custom destination teleport is restricted while on police duty."
+msgstr ""
+"警察执勤时限制自定义目的地传送。"
+
+#: src/amc/commands/teleport.py:590
 #, python-brace-format
 msgid ""
 "<Title>Rescue Teleport Restricted</>\n"
@@ -737,7 +2977,13 @@ msgid ""
 "\n"
 "Move your custom destination marker closer to the requester."
 msgstr ""
+"<Title>救援传送受限</>\n"
+"目的地距离 {requester} {distance:.0f} 单位。\n"
+"最大允许距离：<Highlight>10,000 单位</>。\n"
+"\n"
+"请将自定义目的地标记移近 {requester}。"
 
+#: src/amc/commands/teleport.py:614
 #, python-brace-format
 msgid ""
 "<Title>Teleport</>\n"
@@ -752,17 +2998,79 @@ msgstr ""
 "\n"
 "{locations}"
 
+#: src/amc/commands/teleport.py:627 src/amc/commands/teleport.py:682
+msgid "Teleporting is blocked right now."
+msgstr ""
+"传送当前已被阻止。"
+
+#: src/amc/commands/teleport.py:653
+msgid "Teleport to your map destination marker (paid per km, from bank)"
+msgstr ""
+"传送到您的地图目的地标记（按公里付费，从银行扣除）"
+
+#: src/amc/commands/teleport.py:662
+msgid "Could not determine your position — try again."
+msgstr ""
+"无法确定您的位置 — 请重试。"
+
+#: src/amc/commands/teleport.py:692
+msgid ""
+"<Title>Teleport to Marker</>\n"
+"No destination marker set. Place a marker on the map first (set "
+"destination), then use <Highlight>/tp2marker</>."
+msgstr ""
+"<Title>传送到标记</>\n"
+"未设置目的地标记。请先在地图上放置标记（设置目的地），然后使用 <Highlight>/tp2marker</>。"
+
+#: src/amc/commands/teleport.py:710
+msgid ""
+"<Title>Teleport to Marker</>\n"
+"Distance: <Highlight>{km:.1f} km</> ({mode})\n"
+"Cost: <Money>{cost:,}</> from your bank (balance: <Money>{balance:,}</>)\n"
+"<Warning>Cargo and trailers will be reset!</>\n"
+"To confirm, type: <Highlight>/tp2marker {code}</>"
+msgstr ""
+"<Title>传送到标记</>\n"
+"距离：<Highlight>{km:.1f} 公里</>（{mode}）\n"
+"费用：<Money>{cost:,}</> 从您的银行扣除（余额：<Money>{balance:,}</>）\n"
+"<Warning>货物和拖车将被重置！</>\n"
+"确认请键入：<Highlight>/tp2marker {code}</>"
+
+#: src/amc/commands/teleport.py:731
+msgid "Insufficient bank balance — {cost:,} required."
+msgstr ""
+"银行余额不足 — 需要 {cost:,}。"
+
+#: src/amc/commands/teleport.py:748
+msgid "Teleport failed — your fee has been refunded."
+msgstr ""
+"传送失败 — 费用已退还。"
+
+#: src/amc/commands/teleport.py:753
+msgid "{name} teleported {km:.1f} km to their map marker ({mode}) for {cost:,}"
+msgstr ""
+"{name} 传送了 {km:.1f} 公里到地图标记（{mode}），花费 {cost:,}"
+
+#: src/amc/commands/teleport.py:757
+msgid "on foot"
+msgstr ""
+"步行"
+
+#: src/amc/commands/teleport.py:757
+msgid "by vehicle"
+msgstr ""
+"驾车"
+
+#: src/amc/commands/vehicles.py:42
 msgid "Despawn your vehicle"
 msgstr "移除你的车辆"
 
+#: src/amc/commands/vehicles.py:76
 msgid "Check a player's vehicle for custom parts"
 msgstr ""
+"检查玩家车辆的改装部件"
 
-#, fuzzy
-#| msgid ""
-#| "<Title>Player not found</>\n"
-#| "\n"
-#| "Please make sure you typed the name correctly."
+#: src/amc/commands/vehicles.py:89 src/amc/commands/vehicles.py:193
 msgid ""
 "<Title>Player not found</>\n"
 "\n"
@@ -770,21 +3078,30 @@ msgid ""
 msgstr ""
 "<Title>未找到玩家</>\n"
 "\n"
-"请确保名字拼写正确。"
+"无法找到该名称的玩家。"
 
+#: src/amc/commands/vehicles.py:112 src/amc/commands/vehicles.py:214
 msgid ""
 "<Title>Error</>\n"
 "\n"
 "Failed to fetch vehicle data. Is the player online?"
 msgstr ""
+"<Title>错误</>\n"
+"\n"
+"获取车辆数据失败。玩家在线吗？"
 
+#: src/amc/commands/vehicles.py:119 src/amc/commands/vehicles.py:221
 #, python-brace-format
 msgid ""
 "<Title>No Vehicle</>\n"
 "\n"
 "{name} has no active vehicle."
 msgstr ""
+"<Title>没有车辆</>\n"
+"\n"
+"{name} 没有当前车辆。"
 
+#: src/amc/commands/vehicles.py:143
 #, python-brace-format
 msgid ""
 "\n"
@@ -792,7 +3109,12 @@ msgid ""
 "\n"
 "{parts}"
 msgstr ""
+"\n"
+"{count} 个改装部件：\n"
+"\n"
+"{parts}"
 
+#: src/amc/commands/vehicles.py:150
 #, python-brace-format
 msgid ""
 "\n"
@@ -800,14 +3122,23 @@ msgid ""
 "\n"
 "{parts}"
 msgstr ""
+"\n"
+"{count} 个不兼容部件：\n"
+"\n"
+"{parts}"
 
+#: src/amc/commands/vehicles.py:159
 #, python-brace-format
 msgid ""
 "<Title>Mod Check</>\n"
 "\n"
 "<Bold>{name}</> — {vehicle}{issues}"
 msgstr ""
+"<Title>改装检查</>\n"
+"\n"
+"<Bold>{name}</> — {vehicle}{issues}"
 
+#: src/amc/commands/vehicles.py:169
 #, python-brace-format
 msgid ""
 "<Title>Parts Check</>\n"
@@ -816,89 +3147,274 @@ msgid ""
 "\n"
 "All stock parts."
 msgstr ""
+"<Title>部件检查</>\n"
+"\n"
+"<Bold>{name}</> — {vehicle}\n"
+"\n"
+"全部为原厂部件。"
 
-msgid "Company"
-msgstr "公司"
-
-msgid "Companies"
-msgstr "公司"
-
-msgid "Entered"
-msgstr "已进入"
-
-msgid "Exited"
-msgstr "已退出"
-
-msgid "Bought"
-msgstr "已购买"
-
-msgid "Sold"
-msgstr "已售出"
-
-msgid "Percentage"
+#: src/amc/commands/vehicles.py:181
+msgid "List all parts on a player's vehicle"
 msgstr ""
+"列出玩家车辆上的所有部件"
 
-msgid "Flat Amount"
-msgstr ""
-
+#: src/amc/commands/vehicles.py:233
+#, python-brace-format
 msgid ""
-"<Title>ASEAN Server Subsidies</>\n"
+"<Title>Parts List</>\n"
 "\n"
+"<Bold>{name}</> — {vehicle}\n"
+"\n"
+"No parts found."
 msgstr ""
-"<Title>ASEAN 服务器补贴</>\n"
+"<Title>部件列表</>\n"
 "\n"
+"<Bold>{name}</> — {vehicle}\n"
+"\n"
+"未找到部件。"
 
-msgid "<Title>Wrecker Subsidies</>\n"
-msgstr "<Title>拖车补贴</>\n"
-
+#: src/amc/commands/vehicles.py:314
+#, python-brace-format
 msgid ""
-"<Bold>Flipped Vehicle</> - <Money>2,000</> + <Money>100%</> of payment\n"
-"<Bold>Other Tow Requests</> - <Money>2,000</> + <Money>50%</> of payment\n"
+"<Title>Parts Check</>\n"
 "\n"
-"<Title>Body Damage Bonus</>\n"
-"<Secondary>Tow requests include a body damage bonus up to <Money>55%</> of "
-"base payment.</>\n"
-"<Secondary>Keep the towed vehicle's body intact for maximum bonus!</>\n"
+"<Bold>{name}</> — {vehicle}"
 msgstr ""
-"<Bold>翻车</> - <Money>2,000</> + <Money>100%</> 的报酬\n"
-"<Bold>其他拖车请求</> - <Money>2,000</> + <Money>50%</> 的报酬\n"
+"<Title>部件检查</>\n"
 "\n"
-"<Title>车身损伤奖金</>\n"
-"<Secondary>拖车请求包含车身损伤奖金，最高可达基础报酬的 <Money>55%</>。</>\n"
-"<Secondary>保持被拖车辆车身完好以获得最大奖金！</>\n"
+"<Bold>{name}</> — {vehicle}"
 
-msgid "Create from Template"
+#: src/amc/commands/vehicles.py:327
+msgid "Stop renting out your vehicle"
+msgstr "停止出租你的车辆"
+
+#: src/amc/commands/vehicles.py:340
+msgid ""
+"<Title>Removing rentals</>\n"
+"Usage: /unrental, /unrental 2345, /unrental all"
 msgstr ""
+"<Title>移除租赁</>\n"
+"用法: /unrental, /unrental 2345, /unrental all"
 
-msgid "Select an existing template to pre-fill the job details."
+#: src/amc/commands/vehicles.py:349
+msgid "Rentals removed"
+msgstr "租赁已移除"
+
+#: src/amc/commands/vehicles.py:354
+msgid "Mark vehicle as for rental"
+msgstr "标记车辆为可出租"
+
+#: src/amc/commands/vehicles.py:400
+msgid ""
+"<Title>Rental System</>\n"
+"You have multiple rentals. Sit in the original vehicle and run /rental to "
+"move it."
 msgstr ""
+"<Title>出租系统</>\n"
+"您有多个出租车辆。坐进原始车辆并运行 /rental 来移动它。"
 
-msgid "Select a template..."
+#: src/amc/commands/vehicles.py:448
+#, python-brace-format
+msgid ""
+"<Title>Rental System</>\n"
+"#{id} - {name} moved to your current position."
 msgstr ""
+"<Title>出租系统</>\n"
+"#{id} - {name} 已移动到您当前位置。"
 
-msgid "Continue with Template"
+#: src/amc/commands/vehicles.py:482
+msgid ""
+"<Title>Rental System</>\n"
+"No rentable vehicle found. Sit in your vehicle and run /rental."
 msgstr ""
+"<Title>出租系统</>\n"
+"未找到可出租的车辆。坐进您的车辆并运行 /rental。"
 
-msgid "Create from Scratch"
+#: src/amc/commands/vehicles.py:499
+msgid ""
+"<Title>Rental System</>\n"
+"Only the company owner can rent out corporation vehicles."
 msgstr ""
+"<Title>出租系统</>\n"
+"只有公司所有者可以出租公司车辆。"
 
-msgid "Start with a blank form."
+#: src/amc/commands/vehicles.py:555
+#, python-brace-format
+msgid ""
+"<Title>Marked as rental</>\n"
+"Players can /rent these:\n"
+"\n"
+"{names}{note}"
 msgstr ""
+"<Title>已标记为出租</>\n"
+"玩家可以用 /rent 租用这些：\n"
+"\n"
+"{names}{note}"
 
-msgid "Create Blank Job"
+#: src/amc/commands/vehicles.py:563
+msgid "Rent a vehicle"
+msgstr "租用车辆"
+
+#: src/amc/commands/vehicles.py:583
+msgid ""
+"<Title>Rentals</>\n"
+"No rentals found."
 msgstr ""
+"<Title>租赁</>\n"
+"未找到可租用的车辆。"
 
-msgid "Delete all Features"
+#: src/amc/commands/vehicles.py:606
+#, python-brace-format
+msgid ""
+"<Title>Available Rentals</>\n"
+"Type /rent [id] to rent.\n"
+"\n"
+"{names}"
 msgstr ""
+"<Title>可用租赁</>\n"
+"输入 /rent [id] 进行租用。\n"
+"\n"
+"{names}"
 
+#: src/amc/commands/vehicles.py:614
+msgid "Player info not found"
+msgstr ""
+"未找到玩家信息"
+
+#: src/amc/commands/vehicles.py:626
+#, python-brace-format
+msgid "Brought to you by {company}"
+msgstr "由 {company} 为你提供"
+
+#: src/amc/commands/vehicles.py:632
+msgid "Rental not found"
+msgstr "未找到此租赁项"
+
+#: src/amc/commands/wanted.py:21
+msgid "List wanted criminals"
+msgstr ""
+"列出通缉犯"
+
+#: src/amc/commands/wanted.py:76
+msgid "No wanted criminals"
+msgstr ""
+"没有通缉犯"
+
+#: src/amc/commands/wanted.py:150
+msgid "Criminal leaderboard — top 10 by criminal score"
+msgstr ""
+"犯罪排行榜 — 按犯罪分排名前 10"
+
+#: src/amc/commands/wanted.py:169
+msgid "No criminals yet"
+msgstr ""
+"暂无罪犯"
+
+#: src/amc/command_framework.py:217
+msgid ""
+"<Title>Command Deprecated</>\n"
+"This command is no longer available."
+msgstr ""
+"<Title>命令已弃用</>\n"
+"此命令已不再可用。"
+
+#: src/amc/command_framework.py:271
+#, python-brace-format
+msgid ""
+"<Title>Error</>\n"
+"{error}"
+msgstr ""
+"<Title>错误</>\n"
+"{error}"
+
+#: src/amc/command_framework.py:292
+#, python-brace-format
+msgid ""
+"<Title>Usage</>\n"
+"{usage}"
+msgstr ""
+"<Title>用法</>\n"
+"{usage}"
+
+#: src/amc_backend/settings.py:249
 msgid "English"
 msgstr "英语"
 
+#: src/amc_backend/settings.py:250
 msgid "Indonesian"
 msgstr "印尼语"
 
+#: src/amc_backend/settings.py:251
 msgid "Simplified Chinese"
-msgstr "简体中文"
+msgstr ""
+"简体中文"
+
+#: src/amc_backend/settings.py:252
+msgid "Russian"
+msgstr ""
+"俄语"
+
+#, python-brace-format
+#~ msgid "Garage spawned! Tag: {tag}"
+#~ msgstr "车库已生成！标签: {tag}"
+
+#~ msgid "Automatically grid players for event"
+#~ msgstr "自动为活动安排玩家位置"
+
+#, python-brace-format
+#~ msgid ""
+#~ "\n"
+#~ "<Secondary>Party Bonus:</> <EffectBad>None (solo)</>\n"
+#~ "<Secondary>Join a party for +{rate_pct}% per member!</>"
+#~ msgstr ""
+#~ "\n"
+#~ "<Secondary>组队加成:</> <EffectBad>无 (单人)</>\n"
+#~ "<Secondary>加入队伍可获得每人 +{rate_pct}% 加成！</>"
+
+#~ msgid "Company"
+#~ msgstr "公司"
+
+#~ msgid "Companies"
+#~ msgstr "公司"
+
+#~ msgid "Entered"
+#~ msgstr "已进入"
+
+#~ msgid "Exited"
+#~ msgstr "已退出"
+
+#~ msgid "Bought"
+#~ msgstr "已购买"
+
+#~ msgid "Sold"
+#~ msgstr "已售出"
+
+#~ msgid ""
+#~ "<Title>ASEAN Server Subsidies</>\n"
+#~ "\n"
+#~ msgstr ""
+#~ "<Title>ASEAN 服务器补贴</>\n"
+#~ "\n"
+
+#~ msgid "<Title>Wrecker Subsidies</>\n"
+#~ msgstr "<Title>拖车补贴</>\n"
+
+#~ msgid ""
+#~ "<Bold>Flipped Vehicle</> - <Money>2,000</> + <Money>100%</> of payment\n"
+#~ "<Bold>Other Tow Requests</> - <Money>2,000</> + <Money>50%</> of payment\n"
+#~ "\n"
+#~ "<Title>Body Damage Bonus</>\n"
+#~ "<Secondary>Tow requests include a body damage bonus up to <Money>55%</> "
+#~ "of base payment.</>\n"
+#~ "<Secondary>Keep the towed vehicle's body intact for maximum bonus!</>\n"
+#~ msgstr ""
+#~ "<Bold>翻车</> - <Money>2,000</> + <Money>100%</> 的报酬\n"
+#~ "<Bold>其他拖车请求</> - <Money>2,000</> + <Money>50%</> 的报酬\n"
+#~ "\n"
+#~ "<Title>车身损伤奖金</>\n"
+#~ "<Secondary>拖车请求包含车身损伤奖金，最高可达基础报酬的 <Money>55%</>。</"
+#~ ">\n"
+#~ "<Secondary>保持被拖车辆车身完好以获得最大奖金！</>\n"
 
 #, python-format
 #~ msgid "%d jobs was successfully created."
@@ -930,9 +3446,6 @@ msgstr "简体中文"
 #~ msgstr ""
 #~ "<Title>角色扮演 (RP) 模式已启用</>\n"
 #~ "<EffectGood>已启用！</>"
-
-#~ msgid "<Title>Roleplay Mode Disabled</>"
-#~ msgstr "<Title>角色扮演 (RP) 模式已禁用</>"
 
 #~ msgid "To turn off, resend with code:"
 #~ msgstr "如需关闭，请带上代码重新发送:"
@@ -972,80 +3485,6 @@ msgstr "简体中文"
 
 #~ msgid "Register your vehicles"
 #~ msgstr "登记你的车辆"
-
-#, python-brace-format
-#~ msgid ""
-#~ "<Title>Vehicles Registered!</>\n"
-#~ "\n"
-#~ "{names}"
-#~ msgstr ""
-#~ "<Title>车辆已登记！</>\n"
-#~ "\n"
-#~ "{names}"
-
-#~ msgid "Stop renting out your vehicle"
-#~ msgstr "停止出租你的车辆"
-
-#~ msgid ""
-#~ "<Title>Removing rentals</>\n"
-#~ "Usage: /unrental, /unrental 2345, /unrental all"
-#~ msgstr ""
-#~ "<Title>移除租赁</>\n"
-#~ "用法: /unrental, /unrental 2345, /unrental all"
-
-#~ msgid "Rentals removed"
-#~ msgstr "租赁已移除"
-
-#~ msgid "Mark vehicle as for rental"
-#~ msgstr "标记车辆为可出租"
-
-#~ msgid ""
-#~ "<Title>Rental System</>\n"
-#~ "Only Corporation vehicles can be rented out."
-#~ msgstr ""
-#~ "<Title>租赁系统</>\n"
-#~ "只有公司车辆可以出租。"
-
-#, python-brace-format
-#~ msgid ""
-#~ "<Title>Marked as rental</>\n"
-#~ "Players can /rent these:\n"
-#~ "\n"
-#~ "{names}"
-#~ msgstr ""
-#~ "<Title>已标记为可出租</>\n"
-#~ "玩家可以租用这些车辆 (/rent):\n"
-#~ "\n"
-#~ "{names}"
-
-#~ msgid "Rent a vehicle"
-#~ msgstr "租用车辆"
-
-#~ msgid ""
-#~ "<Title>Rentals</>\n"
-#~ "No rentals found."
-#~ msgstr ""
-#~ "<Title>租赁</>\n"
-#~ "未找到可租用的车辆。"
-
-#, python-brace-format
-#~ msgid ""
-#~ "<Title>Available Rentals</>\n"
-#~ "Type /rent [id] to rent.\n"
-#~ "\n"
-#~ "{names}"
-#~ msgstr ""
-#~ "<Title>可用租赁</>\n"
-#~ "输入 /rent [id] 进行租用。\n"
-#~ "\n"
-#~ "{names}"
-
-#, python-brace-format
-#~ msgid "Brought to you by {company}"
-#~ msgstr "由 {company} 为你提供"
-
-#~ msgid "Rental not found"
-#~ msgstr "未找到此租赁项"
 
 #~ msgid "Sell a vehicle"
 #~ msgstr "出售车辆"
@@ -1122,3 +3561,59 @@ msgstr "简体中文"
 
 #~ msgid "Check if you are inside a forbidden shortcut zone"
 #~ msgstr "检查你是否处于禁止的捷径区域内"
+
+
+#: src/amc/commands/general.py
+msgid "General"
+msgstr ""
+"通用"
+
+#: src/amc/commands/general.py
+msgid "Admin"
+msgstr ""
+"管理员"
+
+#: src/amc/commands/general.py
+msgid "Vehicle Management"
+msgstr ""
+"车辆管理"
+
+#: src/amc/commands/general.py
+msgid "Finance"
+msgstr ""
+"财务"
+
+#: src/amc/commands/general.py
+msgid "Events"
+msgstr ""
+"赛事"
+
+#: src/amc/commands/general.py
+msgid "Faction"
+msgstr ""
+"派系"
+
+#: src/amc/commands/general.py
+msgid "Teleportation"
+msgstr ""
+"传送"
+
+#: src/amc/commands/general.py
+msgid "RP & Rescue"
+msgstr ""
+"RP 与救援"
+
+#: src/amc/commands/general.py
+msgid "Decals"
+msgstr ""
+"贴花"
+
+#: src/amc/commands/general.py
+msgid "Jobs"
+msgstr ""
+"工作"
+
+#: src/amc/commands/general.py
+msgid "Social"
+msgstr ""
+"社交"

@@ -80,6 +80,9 @@ async def _disqualify_illegal_starters(
         allowed_types = scheduled_event.allowed_vehicle_types
     else:
         allowed_types = tt_class.allowed_vehicle_types
+    # Empty list = no vehicle-type restriction (Yuuka 2026-12-08: modded
+    # vehicles carry no gamedata vehicle_type, so a default Small/Pickup
+    # whitelist DQ'd them as unverifiable).  Set a list to restrict.
     event_guid = game_event.guid
     disqualified: list[str] = []
 
@@ -111,13 +114,18 @@ async def _disqualify_illegal_starters(
                 continue
 
             violations = evaluate_tt_parts(parts, tt_class)
-            vehicle_type = vehicle_type_for((vehicle or {}).get("fullName"))
-            if vehicle_type not in allowed_types:
-                # Fail-closed: an unknown blueprint can't be verified, so it
-                # is a violation like the unknown-parts rule (Yuuka
-                # 2026-09-29: Small and Pickup only in underground races;
-                # 2026-10-02: allowed types are per-class data).
-                violations = violations + [vehicle_type_violation(vehicle_type, allowed_types)]
+            if allowed_types:
+                vehicle_type = vehicle_type_for((vehicle or {}).get("fullName"))
+                if vehicle_type not in allowed_types:
+                    # Fail-closed when a restriction IS configured: an
+                    # unknown blueprint can't be verified, so it is a
+                    # violation like the unknown-parts rule (Yuuka
+                    # 2026-09-29: Small and Pickup only in underground races;
+                    # 2026-10-02: allowed types are per-class data;
+                    # 2026-12-08: empty list = unrestricted, check skipped).
+                    violations = violations + [
+                        vehicle_type_violation(vehicle_type, allowed_types)
+                    ]
             if not violations:
                 continue
             candidates.append((guid, player_name, unique_net_id, violations, vehicle))

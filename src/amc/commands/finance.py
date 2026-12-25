@@ -187,8 +187,14 @@ async def cmd_donate(ctx: CommandContext, amount: str, verification_code: str = 
 
     await ctx.reply(_("Donated {amount_int:,}!").format(amount_int=amount_int))
     await ctx.announce(
-        f"Thank you {ctx.character.name} for donating {amount_int:,} to the treasury!"
-        f" (Total donations: {ctx.character.total_donations:,})"
+        _(
+            "Thank you {name} for donating {amount:,} to the treasury! "
+            "(Total donations: {total:,})"
+        ).format(
+            name=ctx.character.name,
+            amount=amount_int,
+            total=ctx.character.total_donations,
+        )
     )
 
 
@@ -573,7 +579,9 @@ async def cmd_workforgov(ctx: CommandContext, verification_code: str = ""):
         )
     )
     await ctx.announce(
-        f"{character.name} is now working as a Government Employee (GOV{character.gov_employee_level})!"
+        _("{name} is now working as a Government Employee (GOV{level})!").format(
+            name=character.name, level=character.gov_employee_level
+        )
     )
 
 

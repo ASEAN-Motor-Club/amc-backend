@@ -136,7 +136,14 @@ async def on_player_profit(
             actual_income += rp_bonus
 
     loan_repayment = await repay_loan_for_profit(character, actual_income, session)
-    savings = actual_income - loan_repayment
+    # The subsidy is paid straight into the player's wallet and never swept into
+    # the bank. The wallet leg is booked by Steam ID, but a sweep is booked to a
+    # CHARACTER — so sweeping a subsidy credits whichever character the resolver
+    # picked for the event (a player's newest-login character, not necessarily
+    # the one driving), and the player sees the money leave the wallet without it
+    # appearing on the character they are actually playing. Only game-earned
+    # income is saved.
+    savings = actual_income - loan_repayment - subsidy
     # Fraud-marked batches never sweep earnings into the bank: the money
     # stays in the wallet where clawbacks can reach it.
     if savings > 0 and not fraud_marked:

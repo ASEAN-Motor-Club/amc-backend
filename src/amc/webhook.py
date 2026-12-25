@@ -36,6 +36,7 @@ import amc.handlers.chat  # noqa: F401
 import amc.handlers.customization  # noqa: F401
 import amc.handlers.house  # noqa: F401
 import amc.handlers.delivery_activity  # noqa: F401
+import amc.handlers.depot_resupply  # noqa: F401
 
 # ---------------------------------------------------------------------------
 # Backward-compatible re-exports — symbols imported by other modules or

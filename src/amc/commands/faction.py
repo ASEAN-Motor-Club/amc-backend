@@ -372,13 +372,20 @@ async def perform_arrest(
         )
         if total_confiscated > 0:
             await announce(
-                f"{names_arrested} arrested by {officer_character.name}! "
-                f"${total_confiscated:,} confiscated.",
+                gettext(
+                    "{names} arrested by {officer}! ${amount:,} confiscated."
+                ).format(
+                    names=names_arrested,
+                    officer=officer_character.name,
+                    amount=total_confiscated,
+                ),
                 http_client,
             )
         else:
             await announce(
-                f"{names_arrested} arrested by {officer_character.name}!",
+                gettext("{names} arrested by {officer}!").format(
+                    names=names_arrested, officer=officer_character.name
+                ),
                 http_client,
             )
 
