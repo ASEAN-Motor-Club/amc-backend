@@ -31,6 +31,7 @@ from amc.fire_department import (
     deactivate_fire_duty,
     fire_incident_status,
     get_fire_salary_multiplier,
+    get_fire_weekly_bonuses,
     is_fire_duty,
     location_coords,
     place_for_coords,
@@ -305,7 +306,13 @@ async def _show_fire_board(ctx: CommandContext):
         for i, (name, responses) in enumerate(week_rows, start=1):
             plural = "" if responses == 1 else "s"
             lines.append(f"{i}. {name} — <Bold>{responses}</> fire{plural}")
-        lines.append(_("<Small>Top 3 each week win a bonus.</>"))
+        b1, b2, b3, rest = await get_fire_weekly_bonuses()
+        lines.append(
+            _(
+                "<Small>Weekly bonus: {b1:,} / {b2:,} / {b3:,} for the top 3, "
+                "{rest:,} for every other responder.</>"
+            ).format(b1=b1, b2=b2, b3=b3, rest=rest)
+        )
 
     lines.extend(await _fire_duty_section(ctx))
 

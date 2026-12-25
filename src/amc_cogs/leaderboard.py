@@ -21,7 +21,11 @@ from amc.models import (
     PlayerStatusLog,
     PlayerRestockDepotLog,
 )
-from amc.fire_department import calculate_fire_level, current_week_start
+from amc.fire_department import (
+    calculate_fire_level,
+    current_week_start,
+    get_fire_weekly_bonuses,
+)
 from amc.sessions import MAX_SESSION
 from amc.gov_employee import (
     calculate_gov_level,
@@ -208,7 +212,11 @@ class LeaderboardCog(commands.Cog):
             )
         else:
             week_value = "No fires responded to yet this week."
-        week_value += "\n*Top 3 each week win a bonus.*"
+        b1, b2, b3, rest = await get_fire_weekly_bonuses()
+        week_value += (
+            f"\n*Top 3 each week win {b1:,} / {b2:,} / {b3:,}; "
+            f"other responders get {rest:,}.*"
+        )
         embed.add_field(name="📅 This Week", value=week_value, inline=False)
 
         return embed

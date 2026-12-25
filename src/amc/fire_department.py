@@ -56,9 +56,10 @@ FIRE_REWARD_LABEL = "Fire Response Reward"
 FIRE_WEEKLY_BONUS_LABEL = "Weekly Fire Response Bonus"
 
 # Weekly leaderboard prize: the top 3 responders of the week that just ended
-# are paid this (rank 1, 2, 3). BankPolicy values override; these are the
-# fallbacks when the policy row is unreadable, mirroring fire_reward_amount.
-FIRE_WEEKLY_BONUS_DEFAULTS = (100_000, 60_000, 40_000)
+# are paid this (rank 1, 2, 3), and every other responder gets the flat rest
+# bonus. BankPolicy values override; these are the fallbacks when the policy
+# row is unreadable, mirroring fire_reward_amount.
+FIRE_WEEKLY_BONUS_DEFAULTS = (80_000, 60_000, 40_000, 10_000)
 FIRE_WEEKLY_PAYOUT_RANKS = 3
 
 # Rank: one FD level per this many cells of fire extinguished. Infinite scale,
@@ -850,13 +851,15 @@ async def _credit_weekly_response(character, week_start, cells: int):
     return row
 
 
-async def _fire_weekly_bonuses() -> tuple[int, int, int]:
+async def get_fire_weekly_bonuses() -> tuple[int, int, int, int]:
+    """(rank1, rank2, rank3, every-other-responder) weekly bonus amounts."""
     try:
         policy = await sync_to_async(BankPolicy.load)()
         return (
             policy.fire_weekly_bonus_1,
             policy.fire_weekly_bonus_2,
             policy.fire_weekly_bonus_3,
+            policy.fire_weekly_bonus_rest,
         )
     except Exception:
         logger.warning(
@@ -868,7 +871,7 @@ async def _fire_weekly_bonuses() -> tuple[int, int, int]:
 async def award_weekly_fire_responders(
     now=None, http_client=None, http_client_mod=None
 ):
-    """Pay the top-3 responders of the week that just ended.
+    """Pay last week's responders: top 3 by rank, flat bonus for the rest.
 
     The week is the previous game-local Mon–Sun bucket; rows already carrying
     an awarded_rank are skipped, so a retried cron can never pay twice.
@@ -889,10 +892,12 @@ async def award_weekly_fire_responders(
     if not rows:
         return []
 
-    bonuses = await _fire_weekly_bonuses()
+    bonuses = await get_fire_weekly_bonuses()
     paid = []
-    for rank, row in enumerate(rows[:FIRE_WEEKLY_PAYOUT_RANKS], start=1):
-        amount = bonuses[rank - 1]
+    for rank, row in enumerate(rows, start=1):
+        amount = (
+            bonuses[rank - 1] if rank <= FIRE_WEEKLY_PAYOUT_RANKS else bonuses[-1]
+        )
         if amount <= 0:
             continue
         character = row.character
@@ -921,7 +926,7 @@ async def award_weekly_fire_responders(
 
 
 async def reward_weekly_fire_responders(ctx):
-    """Cron entry: award the previous week's top-3 fire responders.
+    """Cron entry: award the previous week's fire responders.
 
     Runs daily just after local midnight; only the previous complete week is
     eligible and awarded rows are skipped, so the first run of a new week pays
@@ -941,9 +946,16 @@ async def reward_weekly_fire_responders(ctx):
     if http_client is None:
         return
     try:
-        winners = ", ".join(f"#{rank} {character.name}" for character, rank, _ in paid)
+        top = [p for p in paid if p[1] <= FIRE_WEEKLY_PAYOUT_RANKS]
+        others = len(paid) - len(top)
+        message = (
+            "🔥 Weekly Fire Response top 3: "
+            + ", ".join(f"#{rank} {character.name}" for character, rank, _ in top)
+        )
+        if others:
+            message += f" (+{others} more responders)"
         await announce(
-            f"🔥 Weekly Fire Response top {len(paid)}: {winners}",
+            message,
             http_client,
         )
     except Exception:
