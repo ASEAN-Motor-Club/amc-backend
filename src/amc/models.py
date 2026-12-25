@@ -1025,6 +1025,12 @@ class FireIncident(models.Model):
     # "extinguished" | "expired"
     closed_reason = models.CharField(max_length=16, blank=True, default="")
     reward_total = models.PositiveBigIntegerField(default=0)
+    # Identity precedence: which signal minted this incident's AMC id (the pk).
+    # "announcement" (spotting-announcement pair) outranks "poll" (/fire/list).
+    first_source = models.CharField(max_length=16, default="poll")
+    # Nearest place name and spotting time from the announcement, when seen.
+    place = models.CharField(max_length=100, blank=True, default="")
+    spotted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [

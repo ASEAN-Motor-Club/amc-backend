@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 from datetime import timedelta
 
 from asgiref.sync import sync_to_async
@@ -34,7 +35,13 @@ from django.utils import timezone
 
 from amc.game_server import announce, game_api_request, get_players_with_location
 from amc.mod_server import transfer_money
-from amc.models import Character, FireDutySession, FireIncident, FireIncidentResponder
+from amc.models import (
+    Character,
+    FireDutySession,
+    FireIncident,
+    FireIncidentResponder,
+    ServerLog,
+)
 from amc.pipeline.profit import on_player_profit
 from amc.player_tags import refresh_player_name
 from amc_finance.models import BankPolicy
@@ -243,6 +250,99 @@ def parse_location(location: str | None) -> tuple[float, float, float] | None:
 
 def _distance(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
     return math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2)
+
+
+# ----------------------------------------------------- spotting announcement
+
+FIRE_SOURCE_POLL = "poll"
+FIRE_SOURCE_ANNOUNCEMENT = "announcement"
+FIRE_SPOT_LINE_PREFIX = "Large fire spotted. Fire="
+FIRE_SPOT_CHAT_PREFIX = "[CHAT] A large fire has been spotted!"
+
+_FIRE_ID_RE = re.compile(r"Fire=(-?\d+)")
+_FIRE_SPOT_CHAT_RE = re.compile(
+    r'\[CHAT\] A large fire has been spotted! Near (?P<place>.+?) '
+    r'<mt_link target="WorldMapLocation" '
+    r'value="(?P<x>-?[\d.]+),(?P<y>-?[\d.]+),(?P<z>-?[\d.]+),'
+)
+
+
+def normalize_fire_id(value: int) -> int:
+    """Game log lines print fire ids signed; /fire/list serves them unsigned."""
+    return int(value) & 0xFFFFFFFF
+
+
+def parse_fire_spotted_chat(
+    text: str,
+) -> tuple[str, tuple[float, float, float]] | None:
+    """Pull the place name and world coordinates out of the spotting chat line."""
+    match = _FIRE_SPOT_CHAT_RE.search(text or "")
+    if match is None:
+        return None
+    return (
+        match.group("place").strip(),
+        (
+            float(match.group("x")),
+            float(match.group("y")),
+            float(match.group("z")),
+        ),
+    )
+
+
+async def ingest_fire_spotted_announcement(timestamp) -> FireIncident | None:
+    """Create or annotate an incident from the game's spotting announcement.
+
+    ID precedence: the announcement pair outranks the /fire/list poll. It is
+    two ServerLog lines at the same timestamp — ``Large fire spotted.
+    Fire=<id>`` (game id, signed) and ``[CHAT] A large fire has been spotted!
+    Near <place> <mt_link value="X,Y,Z,...">`` (place + coordinates). When a
+    fire is announced before the poller has seen it, this mints the AMC fire
+    id (the row's primary key) and the poller matches it later by (fire_id,
+    proximity) as usual. Whichever half arrives second completes the pair,
+    so both log-event handlers may call this.
+    """
+    stamped = ServerLog.objects.filter(timestamp=timestamp)
+    id_row = await stamped.filter(text__startswith=FIRE_SPOT_LINE_PREFIX).afirst()
+    chat_row = await stamped.filter(text__startswith=FIRE_SPOT_CHAT_PREFIX).afirst()
+    if id_row is None or chat_row is None:
+        return None
+    id_match = _FIRE_ID_RE.search(id_row.text)
+    parsed = parse_fire_spotted_chat(chat_row.text)
+    if id_match is None or parsed is None:
+        return None
+    fire_id = normalize_fire_id(int(id_match.group(1)))
+    place, location = parsed
+
+    candidates = [
+        incident
+        async for incident in FireIncident.objects.filter(
+            fire_id=fire_id, closed_at__isnull=True
+        )
+    ]
+    incident = _match_incident(candidates, location, 0)
+    if incident is None:
+        return await FireIncident.objects.acreate(
+            fire_id=fire_id,
+            x=location[0],
+            y=location[1],
+            z=location[2],
+            peak_cells=0,
+            first_seen=timestamp,
+            last_seen=timestamp,
+            first_source=FIRE_SOURCE_ANNOUNCEMENT,
+            place=place,
+            spotted_at=timestamp,
+        )
+    update = []
+    if incident.spotted_at is None:
+        incident.spotted_at = timestamp
+        update.append("spotted_at")
+    if not incident.place:
+        incident.place = place
+        update.append("place")
+    if update:
+        await incident.asave(update_fields=update)
+    return incident
 
 
 # ---------------------------------------------------------------- poller

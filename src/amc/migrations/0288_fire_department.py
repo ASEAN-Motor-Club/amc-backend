@@ -4,7 +4,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("amc", "0279_chat_translation"),
+        ("amc", "0287_add_house_plots_0721"),
     ]
 
     operations = [

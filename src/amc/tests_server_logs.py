@@ -15,6 +15,9 @@ from amc.server_logs import (
     PlayerLevelChangedLogEvent,
     CompanyAddedLogEvent,
     AnnouncementLogEvent,
+    FireSpottedLogEvent,
+    FireExtinguishedLogEvent,
+    FireSpottedAnnouncementLogEvent,
     ServerStartedLogEvent,
     AFKChangedLogEvent,
     UnknownLogEntry,
@@ -630,3 +633,45 @@ class ProcessLogEventTestCase(TestCase):
                 id=self.character.id, driver_level=event.level_value
             ).aexists()
         )
+
+
+class FireLogParsingTestCase(SimpleTestCase):
+    """Fire spotting / extinguish lines become typed events (not Unknown)."""
+
+    def test_large_fire_spotted_line(self):
+        _log, event = parse_log_line(
+            "2026-12-09T10:00:00.000Z amc-peripheral mt-server /log "
+            "[2026.12.09-07.26.11] Large fire spotted. Fire=1123306248"
+        )
+        assert isinstance(event, FireSpottedLogEvent)
+        self.assertEqual(event.fire_id, 1123306248)
+
+    def test_fire_spotted_line_keeps_negative_id(self):
+        _log, event = parse_log_line(
+            "2026-12-09T10:00:00.000Z amc-peripheral mt-server /log "
+            "[2026.12.09-07.25.41] Large fire spotted. Fire=-1173125547"
+        )
+        assert isinstance(event, FireSpottedLogEvent)
+        self.assertEqual(event.fire_id, -1173125547)
+
+    def test_fire_extinguished_line(self):
+        _log, event = parse_log_line(
+            "2026-12-09T10:00:00.000Z amc-peripheral mt-server /log "
+            "[2026.12.09-07.26.11] Fire extinguished. Fire=-2123840098"
+        )
+        assert isinstance(event, FireExtinguishedLogEvent)
+        self.assertEqual(event.fire_id, -2123840098)
+
+    def test_large_fire_spotted_chat_announcement(self):
+        _log, event = parse_log_line(
+            "2026-12-09T10:00:00.000Z amc-peripheral mt-server /log "
+            "[2026.12.09-07.26.11] [CHAT] A large fire has been spotted! Near Ara "
+            '<mt_link target="WorldMapLocation" '
+            'value="307931.66,1111911.30,-20902.95,100000.00" '
+            'closeChatBox="1">(Open Map)</>'
+        )
+        assert isinstance(event, FireSpottedAnnouncementLogEvent)
+        self.assertEqual(event.place, "Ara")
+        self.assertAlmostEqual(event.x, 307931.66)
+        self.assertAlmostEqual(event.y, 1111911.30)
+        self.assertAlmostEqual(event.z, -20902.95)

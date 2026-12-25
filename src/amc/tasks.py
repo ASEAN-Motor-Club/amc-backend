@@ -23,6 +23,9 @@ from amc.server_logs import (
     CompanyAddedLogEvent,
     CompanyRemovedLogEvent,
     AnnouncementLogEvent,
+    FireSpottedLogEvent,
+    FireExtinguishedLogEvent,
+    FireSpottedAnnouncementLogEvent,
     SecurityAlertLogEvent,
     ServerStartedLogEvent,
     UnknownLogEntry,
@@ -50,6 +53,7 @@ from amc.models import (
 )
 from amc.game_server import announce, get_players, get_player_info
 from amc.login_reward import claim_daily_login_reward, format_streak_clause
+from amc.fire_department import ingest_fire_spotted_announcement
 from amc.police import is_police_vehicle, deactivate_police
 from amc.utils import forward_to_discord
 from amc.mod_server import (
@@ -1221,6 +1225,35 @@ async def process_log_event(
                     settings.DISCORD_GAME_CHAT_CHANNEL_ID,
                     f"📢 {message}",
                 )
+
+        case FireSpottedLogEvent(timestamp, _fire_id):
+            try:
+                await ingest_fire_spotted_announcement(timestamp)
+            except Exception:
+                logger.warning("fire announcement ingest failed", exc_info=True)
+
+        case FireSpottedAnnouncementLogEvent(timestamp, place, _x, _y, _z):
+            try:
+                await ingest_fire_spotted_announcement(timestamp)
+            except Exception:
+                logger.warning("fire announcement ingest failed", exc_info=True)
+            # These chat lines used to fall through to AnnouncementLogEvent
+            # and get forwarded to the game-chat Discord channel; keep that.
+            if (
+                discord_client
+                and ctx.get("startup_time")
+                and timestamp > ctx.get("startup_time")
+            ):
+                forward_message = (
+                    settings.DISCORD_GAME_CHAT_CHANNEL_ID,
+                    f"📢 A large fire has been spotted! Near {place}",
+                )
+
+        case FireExtinguishedLogEvent(timestamp, _fire_id):
+            # Parsed so it stops landing in UnknownLogEntry. The poller stays
+            # the closer (it owns reward attribution); this line carries no
+            # location and cannot attribute a responder on its own.
+            pass
 
         case PlayerVehicleLogEvent(
             timestamp, player_name, player_id, vehicle_name, vehicle_id

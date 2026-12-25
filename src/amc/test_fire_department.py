@@ -26,7 +26,10 @@ from amc.fire_department import (
     FIRE_RESPONSE_MIN_PRESENCE_SECONDS,
     _close_incident,
     calculate_fire_level,
+    ingest_fire_spotted_announcement,
     is_eligible_for_reward,
+    normalize_fire_id,
+    parse_fire_spotted_chat,
     parse_location,
     presence_radius,
 )
@@ -37,6 +40,7 @@ from amc.models import (
     FireIncidentResponder,
     JobPostingConfig,
     Player,
+    ServerLog,
 )
 from amc.player_tags import build_display_name, strip_all_tags
 from amc_finance.models import BankPolicy
@@ -327,6 +331,11 @@ class FireRewardTest(FireDbTestCase):
 
 class FirePollerTest(FireDbTestCase):
     """monitor_fires creates incidents from /fire/list and closes them later."""
+
+    GUID = "ffee001122334455ffee001122334455"
+
+    async def _character(self):
+        return await self.create_character(8801, self.GUID)
 
     def _ctx(self):
         return {"http_client": AsyncMock(), "http_client_mod": AsyncMock()}
@@ -699,3 +708,104 @@ class FireSalaryUbiTest(FireDbTestCase):
         amount, _character, label = mock_fund.await_args.args
         self.assertEqual(label, "Fire Department Salary")
         self.assertEqual(amount, ACTIVE_GRANT_AMOUNT * 3)
+
+
+class FireSpottingAnnouncementTest(FireDbTestCase):
+    """Spotting announcement mints the AMC fire id (precedence 1)."""
+
+    SIGNED_ID = -1173125547
+    UNSIGNED_ID = 3121841749
+    X, Y, Z = 307931.66, 1111911.30, -20902.95
+
+    def setUp(self):
+        super().setUp()
+        self.ts = timezone.now().replace(microsecond=0)
+
+    def tearDown(self):
+        super().tearDown()
+        asyncio.run(ServerLog.objects.all().adelete())
+
+    async def _seed_log(self, text):
+        await ServerLog.objects.acreate(
+            timestamp=self.ts,
+            hostname="amc-peripheral",
+            tag="mt-server",
+            log_path="/log",
+            text=text,
+        )
+
+    async def _seed_pair(self, place="Ara"):
+        await self._seed_log(f"Large fire spotted. Fire={self.SIGNED_ID}")
+        await self._seed_log(
+            f"[CHAT] A large fire has been spotted! Near {place} "
+            '<mt_link target="WorldMapLocation" '
+            f'value="{self.X},{self.Y},{self.Z},100000.00" '
+            'closeChatBox="1">(Open Map)</>'
+        )
+
+    def test_pair_mints_incident_with_announcement_precedence(self):
+        async def body():
+            await self._seed_pair()
+            incident = await ingest_fire_spotted_announcement(self.ts)
+            assert incident is not None
+            self.assertEqual(incident.fire_id, self.UNSIGNED_ID)
+            self.assertEqual(incident.place, "Ara")
+            self.assertEqual(incident.first_source, "announcement")
+            self.assertEqual(incident.spotted_at, self.ts)
+            self.assertAlmostEqual(incident.x, self.X)
+            self.assertAlmostEqual(incident.z, self.Z)
+            self.assertEqual(await FireIncident.objects.acount(), 1)
+
+        asyncio.run(body())
+
+    def test_incomplete_pair_mints_nothing(self):
+        async def body():
+            await self._seed_log(
+                "[CHAT] A large fire has been spotted! Near Ara "
+                '<mt_link target="WorldMapLocation" '
+                'value="1.0,2.0,3.0,100000.00" closeChatBox="1">'
+                "(Open Map)</>"
+            )
+            self.assertIsNone(await ingest_fire_spotted_announcement(self.ts))
+            self.assertEqual(await FireIncident.objects.acount(), 0)
+
+        asyncio.run(body())
+
+    def test_existing_poll_incident_gets_annotated_not_duplicated(self):
+        async def body():
+            existing = await FireIncident.objects.acreate(
+                fire_id=self.UNSIGNED_ID,
+                x=self.X,
+                y=self.Y,
+                z=self.Z,
+                peak_cells=120,
+                first_seen=self.ts - timedelta(minutes=5),
+                last_seen=self.ts,
+                first_source="poll",
+            )
+            await self._seed_pair()
+            incident = await ingest_fire_spotted_announcement(self.ts)
+            assert incident is not None
+            self.assertEqual(incident.pk, existing.pk)
+            self.assertEqual(incident.first_source, "poll")
+            self.assertEqual(incident.place, "Ara")
+            self.assertEqual(incident.spotted_at, self.ts)
+            self.assertEqual(await FireIncident.objects.acount(), 1)
+
+        asyncio.run(body())
+
+    def test_signed_log_id_normalizes_to_api_uint(self):
+        self.assertEqual(normalize_fire_id(self.SIGNED_ID), self.UNSIGNED_ID)
+        self.assertEqual(normalize_fire_id(1123306248), 1123306248)
+
+    def test_parse_fire_spotted_chat_extracts_place_and_coords(self):
+        parsed = parse_fire_spotted_chat(
+            "[CHAT] A large fire has been spotted! Near Ara "
+            '<mt_link target="WorldMapLocation" '
+            'value="307931.66,1111911.30,-20902.95,100000.00" '
+            'closeChatBox="1">(Open Map)</>'
+        )
+        assert parsed is not None
+        self.assertEqual(parsed[0], "Ara")
+        self.assertEqual(parsed[1], (307931.66, 1111911.30, -20902.95))
+        self.assertIsNone(parse_fire_spotted_chat("hello"))
