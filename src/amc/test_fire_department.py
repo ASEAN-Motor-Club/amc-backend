@@ -46,6 +46,7 @@ from amc.models import (
     FireDutySession,
     FireIncident,
     FireIncidentResponder,
+    FirePlaceSample,
     FireWeeklyResponse,
     JobPostingConfig,
     Player,
@@ -138,6 +139,7 @@ class FireDbTestCase(TestCase):
 
     async def _cleanup(self):
         await FireIncident.objects.all().adelete()
+        await FirePlaceSample.objects.all().adelete()
         await Character.objects.filter(guid__in=TEST_GUIDS).adelete()
         await Player.objects.filter(unique_id__in=PLAYED_IDS).adelete()
 
@@ -901,6 +903,99 @@ class FireBoardCommandTest(FireDbTestCase):
         text = asyncio.run(body())
         self.assertIn("No fires burning right now.", text)
         self.assertNotIn("Fire Leaderboard", text)
+
+    def test_board_shows_place_for_fire_without_announcement(self):
+        from amc.commands.fire import cmd_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            await FirePlaceSample.objects.acreate(
+                place="Gapa", x=10_000.0, y=0.0, z=0.0
+            )
+            incident = await self.create_incident(
+                fire_id=7, peak_cells=120, x=10_000.0
+            )
+            ctx = self._ctx(character, {"X": 0.0, "Y": 0.0, "Z": 0.0})
+            await cmd_fire(ctx)
+            return ctx.reply.await_args.args[0], incident
+
+        text, incident = asyncio.run(body())
+        self.assertIn(f"#{incident.id}", text)
+        self.assertIn("Near Gapa", text)
+
+    def test_board_prefers_the_announced_place_over_the_sample(self):
+        from amc.commands.fire import cmd_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            await FirePlaceSample.objects.acreate(
+                place="Gapa", x=10_000.0, y=0.0, z=0.0
+            )
+            incident = await self.create_incident(
+                fire_id=7, peak_cells=120, x=10_000.0
+            )
+            incident.place = "Ara"
+            await incident.asave(update_fields=["place"])
+            ctx = self._ctx(character)
+            await cmd_fire(ctx)
+            return ctx.reply.await_args.args[0]
+
+        text = asyncio.run(body())
+        self.assertIn("Near Ara", text)
+        self.assertNotIn("Near Gapa", text)
+
+    def test_place_lookup_ignores_distant_samples(self):
+        from amc.fire_department import place_for_coords
+
+        async def body():
+            await FirePlaceSample.objects.acreate(
+                place="Gapa", x=0.0, y=0.0, z=0.0
+            )
+            near = await place_for_coords(100.0, 100.0, 0.0)
+            far = await place_for_coords(900_000.0, 0.0, 0.0)
+            return near, far
+
+        near, far = asyncio.run(body())
+        self.assertEqual(near, "Gapa")
+        self.assertEqual(far, "")
+
+    def test_board_shows_fire_duty_state_and_benefits(self):
+        from amc.commands.fire import cmd_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            ctx = self._ctx(character)
+            await cmd_fire(ctx)
+            off = ctx.reply.await_args.args[0]
+            await FireDutySession.objects.acreate(character=character)
+            await cmd_fire(ctx)
+            on = ctx.reply.await_args.args[0]
+            return off, on
+
+        off, on = asyncio.run(body())
+        self.assertIn("Fire Duty", off)
+        self.assertIn("You are off duty.", off)
+        self.assertIn("UBI", off)
+        self.assertIn("Response reward", off)
+        self.assertIn("Type /fireduty to go on duty.", off)
+        self.assertIn("You are on duty ([AMC FD]).", on)
+        self.assertIn("Type /fireduty to go off duty.", on)
+
+    def test_board_intro_explains_respond_and_duty(self):
+        from amc.commands.fire import cmd_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            await self.create_incident(fire_id=7, peak_cells=120, x=10_000.0)
+            ctx = self._ctx(character, {"X": 0.0, "Y": 0.0, "Z": 0.0})
+            await cmd_fire(ctx)
+            return ctx.reply.await_args.args[0]
+
+        text = asyncio.run(body())
+        self.assertIn("Fire Department", text)
+        self.assertIn("/fire <id>", text)
+        self.assertIn("/fireduty", text)
+        self.assertIn("0.1 km away", text)
 
 
 class FireWeeklyAwardTest(FireDbTestCase):
