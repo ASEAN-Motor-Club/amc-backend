@@ -2,7 +2,7 @@ import asyncio
 import random
 from django.utils import timezone
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, F, OuterRef
+from django.db.models import Exists, F, Max, OuterRef
 from django.contrib.gis.geos import Point
 from django.core.cache import cache
 from django.conf import settings
@@ -403,6 +403,23 @@ def get_welcome_message(
         return None, False
 
     return f"{greeting}{streak_clause}", False
+
+
+async def _previous_login_before(player, character, timestamp):
+    """Account-wide most recent login strictly before ``timestamp``.
+
+    The greeting is built after ``process_login_event`` has opened a status
+    log for THIS login (starting at ``timestamp``), so reading the latest
+    status log would always yield this login and the "> 1 hour" / "> 7 days"
+    greeting branches could never fire. Ask for the session that started
+    before the current login instead. ``character.last_online`` is only a
+    fallback for characters whose sessions were never logged.
+    """
+    previous = await PlayerStatusLog.objects.filter(
+        character__player_id=player.unique_id,
+        timespan__startswith__lt=timestamp,
+    ).aaggregate(last=Max("timespan__startswith"))
+    return (previous or {}).get("last") or character.last_online
 
 
 async def _resolve_guid_from_game_server(http_client, player_id, force_refresh=False):
@@ -1442,14 +1459,14 @@ async def process_log_event(
                 # Deterministic — no LLM gating on login.
                 try:
                     welcome_name = player.forced_name or character.name
-                    # Greeting uses the account's most recent login, not this
-                    # character row's stale last_online — an old duplicate
-                    # character must not produce "Long time no see".
-                    latest_character = await player.get_latest_character()
-                    greeting_last_online = (
-                        latest_character.last_login
-                        if latest_character
-                        else character.last_online
+                    # Greeting uses the account's most recent login BEFORE this
+                    # one: this login's status log is already open (see
+                    # process_login_event above), so "latest login" would be
+                    # now, and the character row's own last_online is stale for
+                    # an old duplicate character (which would wrongly say
+                    # "Long time no see").
+                    greeting_last_online = await _previous_login_before(
+                        player, character, timestamp
                     )
                     # Daily login reward (per Steam account, one per calendar
                     # day). Claim before building the greeting so the
