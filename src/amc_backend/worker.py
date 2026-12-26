@@ -48,6 +48,7 @@ from amc_finance.services import (  # noqa: E402
 )
 from amc_finance.loans import evaluate_credit_scores  # noqa: E402
 from amc.active_role import active_role_cron  # noqa: E402
+from amc.firefighter_role import firefighter_role_cron  # noqa: E402
 from amc.treasury_target import recalibrate_treasury_target  # noqa: E402
 
 REDIS_SETTINGS = RedisSettings(**settings.REDIS_SETTINGS)
@@ -315,6 +316,10 @@ class WorkerSettings:
         # DISCORD_ACTIVE_ROLE_ID is configured.
         # pyrefly: ignore [bad-argument-type]
         cron(active_role_cron, hour=1, minute=37, second=0),
+        # Firefighter role sync — every 10 minutes; no-ops unless
+        # DISCORD_FIREFIGHTER_ROLE_ID is configured.
+        # pyrefly: ignore [bad-argument-type]
+        cron(firefighter_role_cron, minute=set(range(0, 60, 10)), second=0),
         # pyrefly: ignore [bad-argument-type]
         cron(send_event_embeds, second=set(range(0, 60, 10))),
         # pyrefly: ignore [bad-argument-type]
