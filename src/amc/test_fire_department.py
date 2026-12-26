@@ -24,7 +24,6 @@ from django.utils import timezone
 
 from amc.fire_department import (
     FIRE_RESPONSE_DAILY_CAP,
-    FIRE_RESPONSE_MIN_PRESENCE_SECONDS,
     FIRE_STATUS_BEING_SPRAYED,
     FIRE_STATUS_BURNING,
     FIRE_STATUS_RESPONDING,
@@ -84,18 +83,24 @@ class FireHelpersTest(TestCase):
         self.assertEqual(presence_radius(0), 1_500.0)
         self.assertEqual(presence_radius(2_000), 4_000.0)
 
-    def test_declared_responder_needs_only_one_observation(self):
-        """A /respond claim pays on a short fire the 30 s floor would miss."""
-        self.assertTrue(is_eligible_for_reward(0, 0, declared=True, observed=True))
-        self.assertFalse(is_eligible_for_reward(0, 0, declared=True, observed=False))
+    def test_only_a_spray_report_credits_a_response(self):
+        """Presence and /respond claims do not count — only a captured spray."""
+        self.assertTrue(is_eligible_for_reward(0, 0, spray_reported=True))
+        self.assertTrue(
+            is_eligible_for_reward(120, 0, declared=True, spray_reported=True)
+        )
+        self.assertFalse(is_eligible_for_reward(120, 0, declared=True, observed=True))
+        self.assertFalse(is_eligible_for_reward(120, 0, observed=True))
 
     def test_reward_eligibility(self):
         self.assertFalse(is_eligible_for_reward(10, 0))
-        self.assertTrue(is_eligible_for_reward(FIRE_RESPONSE_MIN_PRESENCE_SECONDS, 0))
-        self.assertFalse(is_eligible_for_reward(FIRE_RESPONSE_MIN_PRESENCE_SECONDS, 99))
+        self.assertTrue(is_eligible_for_reward(0, 0, spray_reported=True))
+        self.assertFalse(
+            is_eligible_for_reward(0, 99, spray_reported=True)
+        )
         self.assertFalse(
             is_eligible_for_reward(
-                FIRE_RESPONSE_MIN_PRESENCE_SECONDS, FIRE_RESPONSE_DAILY_CAP
+                0, FIRE_RESPONSE_DAILY_CAP, spray_reported=True
             )
         )
 
@@ -186,6 +191,7 @@ class FireRewardTest(FireDbTestCase):
                 first_seen=now - timedelta(seconds=120),
                 last_seen=now,
                 observed=True,
+                spray_reported=True,
             )
             await self._close(incident, now)
             return current_week_start(now)
