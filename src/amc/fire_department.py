@@ -88,6 +88,11 @@ FIRE_DECLARE_RADIUS_UNITS = 500_000.0
 FIRE_RESPONSE_DAILY_CAP = 10
 # How long an untracked incident may stay open before the poller gives up on it.
 INCIDENT_MAX_AGE_HOURS = 6
+# A game-server restart makes /fire/list briefly come back empty; the poller
+# closes the open incidents, then the same fires reappear on the next tick.
+# A fire closed this recently is the SAME incident, not a new one: reopen it
+# (same AMC id, no duplicate row, no second "fire spotted" announcement).
+INCIDENT_REOPEN_WINDOW_MINUTES = 15
 
 
 async def is_fire_duty(character) -> bool:
@@ -490,6 +495,10 @@ async def monitor_fires(ctx):
         candidates = by_fire_id.get(fire_id, [])
         incident = _match_incident(candidates, location, radius)
         if incident is None:
+            incident = await _reopen_recent_incident(fire_id, location, radius, now)
+            if incident is not None:
+                by_fire_id.setdefault(fire_id, []).append(incident)
+        if incident is None:
             incident = await FireIncident.objects.acreate(
                 fire_id=fire_id,
                 x=location[0],
@@ -518,6 +527,32 @@ async def monitor_fires(ctx):
             logger.warning("fire poller: responder tracking failed", exc_info=True)
 
     await _close_vanished(seen, ctx, http_client, http_client_mod, now)
+
+
+async def _reopen_recent_incident(fire_id, location, radius, now):
+    """Reuse the incident a fire had before a restart closed it.
+
+    A game-server restart serves one or two empty /fire/list ticks; the poller
+    closes every open incident and the same fires come back right after. The
+    closed row (same fire_id, same spot, closed within the reopen window) is
+    that fire, not a new one: clear the close and keep the same AMC id, so no
+    duplicate row and no second "fire spotted" announcement.
+    """
+    horizon = now - timedelta(minutes=INCIDENT_REOPEN_WINDOW_MINUTES)
+    closed = [
+        incident
+        async for incident in FireIncident.objects.filter(
+            fire_id=fire_id, closed_at__gte=horizon
+        ).order_by("-closed_at")
+    ]
+    incident = _match_incident(closed, location, radius)
+    if incident is None:
+        return None
+    incident.closed_at = None
+    incident.closed_reason = ""
+    incident.last_seen = now
+    await incident.asave(update_fields=["closed_at", "closed_reason", "last_seen"])
+    return incident
 
 
 def _match_incident(candidates, location, radius):
