@@ -22,7 +22,6 @@ from amc.models import (
     PlayerRestockDepotLog,
 )
 from amc.fire_department import (
-    calculate_fire_level,
     current_week_start,
     get_fire_weekly_bonuses,
 )
@@ -176,21 +175,18 @@ class LeaderboardCog(commands.Cog):
         )
 
         all_rows = [
-            (name, responses, cells)
-            async for name, responses, cells in Character.objects.filter(
+            (name, responses)
+            async for name, responses in Character.objects.filter(
                 fire_responses__gt=0
             )
             .order_by("-fire_responses", "name")
-            .values_list("name", "fire_responses", "fire_cells_extinguished")[
-                :FIRE_BOARD_LIMIT
-            ]
+            .values_list("name", "fire_responses")[:FIRE_BOARD_LIMIT]
         ]
         if all_rows:
             all_value = "\n".join(
                 f"{i}. **{name or 'Unknown'}** — {responses} "
-                f"fire{'s' if responses != 1 else ''} "
-                f"(FD{calculate_fire_level(cells)})"
-                for i, (name, responses, cells) in enumerate(all_rows, 1)
+                f"fire{'s' if responses != 1 else ''}"
+                for i, (name, responses) in enumerate(all_rows, 1)
             )
         else:
             all_value = "No fire responses yet."

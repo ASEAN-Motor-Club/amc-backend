@@ -66,10 +66,6 @@ FIRE_WEEKLY_BONUS_LABEL = "Weekly Fire Response Bonus"
 FIRE_WEEKLY_BONUS_DEFAULTS = (80_000, 60_000, 40_000, 10_000)
 FIRE_WEEKLY_PAYOUT_RANKS = 3
 
-# Rank: one FD level per this many cells of fire extinguished. Infinite scale,
-# same shape as POLICE_LEVEL_STEP / GOV_LEVEL_STEP.
-FIRE_LEVEL_STEP = 1_000
-
 # Poller cadence. One /fire/list + one /player/list per tick (both are cached
 # for 1s upstream), so 30s costs nothing and still catches short engagements.
 POLL_SECONDS = 30
@@ -93,11 +89,6 @@ FIRE_RESPONSE_MIN_PRESENCE_SECONDS = 30
 FIRE_RESPONSE_DAILY_CAP = 10
 # How long an untracked incident may stay open before the poller gives up on it.
 INCIDENT_MAX_AGE_HOURS = 6
-
-
-def calculate_fire_level(cells_extinguished: int) -> int:
-    """FD rank from lifetime cells extinguished (level 1 at zero)."""
-    return (int(cells_extinguished or 0) // FIRE_LEVEL_STEP) + 1
 
 
 async def is_fire_duty(character) -> bool:

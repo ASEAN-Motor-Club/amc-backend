@@ -25,7 +25,6 @@ from amc.fire_department import (
     FIRE_STATUS_SPOTTED,
     FIRE_WEEKLY_PAYOUT_RANKS,
     activate_fire_duty,
-    calculate_fire_level,
     current_week_start,
     deactivate_fire_duty,
     fire_incident_status,
@@ -100,12 +99,11 @@ async def cmd_fireduty(ctx: CommandContext):
             "<Title>Fire Department</>\n\n"
             "You are now on fire duty as <Highlight>[AMC FD]</>.\n"
             "<Small>Salary: {multiplier}x UBI while on duty</>\n"
-            "<Small>Rank: FD{level} ({cells:,} cells extinguished)</>\n"
+            "<Small>Cells extinguished: {cells:,}</>\n"
             "<Small>Use /firetruck to deploy an engine on the spot.</>\n\n"
             "<Small>Type /fireduty again to go off duty.</>"
         ).format(
             multiplier=f"{multiplier.normalize():f}".rstrip("0").rstrip("."),
-            level=calculate_fire_level(character.fire_cells_extinguished),
             cells=character.fire_cells_extinguished,
         )
     )
@@ -255,24 +253,19 @@ async def _show_fire_board(ctx: CommandContext):
         lines.append(_("No fires burning right now."))
 
     leader = [
-        (name, responses, cells)
-        async for name, responses, cells in Character.objects.filter(
+        (name, responses)
+        async for name, responses in Character.objects.filter(
             fire_responses__gt=0
         )
         .order_by("-fire_responses", "name")
-        .values_list("name", "fire_responses", "fire_cells_extinguished")[
-            :FIRE_LEADERBOARD_LIMIT
-        ]
+        .values_list("name", "fire_responses")[:FIRE_LEADERBOARD_LIMIT]
     ]
     if leader:
         lines.append("")
         lines.append(_("<Title>Fire Leaderboard</>"))
-        for i, (name, responses, cells) in enumerate(leader, start=1):
+        for i, (name, responses) in enumerate(leader, start=1):
             plural = "" if responses == 1 else "s"
-            lines.append(
-                f"{i}. {name} — <Bold>{responses}</> fire{plural} "
-                f"<Secondary>(FD{calculate_fire_level(cells)})</>"
-            )
+            lines.append(f"{i}. {name} — <Bold>{responses}</> fire{plural}")
 
         me = getattr(ctx, "character", None)
         if me is not None:
