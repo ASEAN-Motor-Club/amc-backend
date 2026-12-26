@@ -548,6 +548,57 @@ class FirePollerTest(FireDbTestCase):
         self.assertTrue(responder.spray_reported)
         self.assertEqual(responder.character.guid, self.GUID)
 
+    @patch("amc.fire_department.announce", new_callable=AsyncMock)
+    @patch("amc.fire_department.get_players_with_location", new_callable=AsyncMock)
+    @patch("amc.fire_department.game_api_request", new_callable=AsyncMock)
+    def test_first_spray_raises_one_game_chat_alarm(
+        self, mock_api, mock_players, mock_announce
+    ):
+        """A fire reported as being sprayed raises one alarm line, once."""
+        from amc.fire_department import monitor_fires
+
+        async def body():
+            await self._character()
+            mock_players.return_value = []
+            mock_api.return_value = {
+                "succeeded": True,
+                "data": {
+                    "num_fires": 1,
+                    "fires": [
+                        {
+                            "fire_id": 556,
+                            "location": "X=0 Y=0 Z=0",
+                            "num_cells": 40,
+                            "fire_radius": 900.0,
+                            "extinguish_started": True,
+                            "num_extinguishing_players": 1,
+                            "extinguishing_players": [
+                                {
+                                    "unique_id": "76561198039953945",
+                                    "character_guid": self.GUID,
+                                    "character_name": "[G37L14] Aisyah",
+                                }
+                            ],
+                        }
+                    ],
+                },
+            }
+            # Two polls with the same sprayer: alarm only on the first.
+            await monitor_fires(self._ctx())
+            await monitor_fires(self._ctx())
+
+        asyncio.run(body())
+
+        incident = FireIncident.objects.get(fire_id=556)
+        mock_announce.assert_awaited_once()
+        args, kwargs = mock_announce.await_args
+        message = args[0]
+        self.assertIn("Firefighters required", message)
+        self.assertIn("Aisyah", message)
+        self.assertIn(f"Type /fire {incident.id} to respond.", message)
+        self.assertIn("40 cells", message)
+        self.assertEqual(kwargs.get("color"), "FF0000")
+
     @patch("amc.fire_department.game_api_request", new_callable=AsyncMock)
     def test_api_failure_does_not_raise(self, mock_api):
         from amc.fire_department import monitor_fires

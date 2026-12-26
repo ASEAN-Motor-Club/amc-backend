@@ -612,6 +612,31 @@ async def _announce_new_fire(cells, http_client, primed: bool):
         logger.warning("fire poller: announce failed", exc_info=True)
 
 
+async def _announce_spray_start(incident, character_name, http_client):
+    """Game-chat alarm the first time a fire is reported as being sprayed.
+
+    One line per incident: the fire is real and somebody is already fighting
+    it, so anyone nearby should come help. Deliberately not gated on fire duty
+    or on the poller's primed flag — an alarm is not recruitment — and the
+    persisted ``spray_reported`` responder rows keep it to once per incident
+    across worker restarts.
+    """
+    try:
+        place = incident.place or await place_for_coords(
+            incident.x, incident.y, incident.z
+        )
+        where = f" near {place}" if place else ""
+        await announce(
+            f"🚨 ALARM: Firefighters required! {character_name} is spraying a fire"
+            f"{where} ({incident.peak_cells:,} cells). "
+            f"Type /fire {incident.id} to respond.",
+            http_client,
+            color="FF0000",
+        )
+    except Exception:
+        logger.warning("fire poller: spray alarm failed", exc_info=True)
+
+
 async def _mark_responder(incident, character, now, *, spray_reported=False):
     """Upsert one responder row, never downgrading what was already known."""
     responder = await FireIncidentResponder.objects.filter(
@@ -684,6 +709,9 @@ async def _track_responders(
             by_unique_id[str(c.player.unique_id)] = c
 
     # The game naming a sprayer beats anything we can infer from distance.
+    alarm = bool(sprayers) and not await FireIncidentResponder.objects.filter(
+        incident=incident, spray_reported=True
+    ).aexists()
     for sprayer in sprayers:
         character = characters.get(sprayer.get("guid") or "") or by_unique_id.get(
             sprayer.get("unique_id") or ""
@@ -694,6 +722,9 @@ async def _track_responders(
             )
             continue
         await _mark_responder(incident, character, now, spray_reported=True)
+        if alarm:
+            alarm = False
+            await _announce_spray_start(incident, character.name, http_client)
 
     if not players:
         return
