@@ -605,6 +605,100 @@ class FirePollerTest(FireDbTestCase):
         self.assertIn("40 cells", message)
         self.assertEqual(kwargs.get("color"), "FF6B35")
 
+    @patch("amc.fire_department.announce", new_callable=AsyncMock)
+    @patch("amc.fire_department.get_players_with_location", new_callable=AsyncMock)
+    @patch("amc.fire_department.game_api_request", new_callable=AsyncMock)
+    def test_fire_that_reappears_after_restart_reuses_its_incident(
+        self, mock_api, mock_players, mock_announce
+    ):
+        """A restart empties one /fire/list tick; the same fire must not mint
+        a duplicate incident row or re-announce itself."""
+        from amc.fire_department import monitor_fires
+
+        snapshot = {
+            "succeeded": True,
+            "data": {
+                "num_fires": 1,
+                "fires": [
+                    {
+                        "fire_id": 777,
+                        "location": "X=10 Y=20 Z=30",
+                        "num_cells": 5,
+                        "fire_radius": 300.0,
+                    }
+                ],
+            },
+        }
+        empty = {"succeeded": True, "data": {"num_fires": 0, "fires": []}}
+
+        async def body():
+            character = await self._character()
+            await FireDutySession.objects.acreate(character=character)
+            mock_players.return_value = []
+            # tick 1: fire appears (first poll is unprimed → no announce yet)
+            mock_api.return_value = snapshot
+            await monitor_fires(self._ctx())
+            incident = await FireIncident.objects.aget(fire_id=777)
+            # tick 2: server restart → empty snapshot → incident closed
+            mock_api.return_value = empty
+            await monitor_fires(self._ctx())
+            await incident.arefresh_from_db()
+            self.assertIsNotNone(incident.closed_at)
+            # tick 3: same fire is back → same row reopened, no duplicate
+            mock_api.return_value = snapshot
+            await monitor_fires(self._ctx())
+            await incident.arefresh_from_db()
+            self.assertIsNone(incident.closed_at)
+            self.assertEqual(incident.closed_reason, "")
+            self.assertEqual(
+                await FireIncident.objects.filter(fire_id=777).acount(), 1
+            )
+
+        asyncio.run(body())
+        mock_announce.assert_not_awaited()
+
+    @patch("amc.fire_department.announce", new_callable=AsyncMock)
+    @patch("amc.fire_department.get_players_with_location", new_callable=AsyncMock)
+    @patch("amc.fire_department.game_api_request", new_callable=AsyncMock)
+    def test_incident_closed_long_ago_is_not_reused(
+        self, mock_api, mock_players, _mock_announce
+    ):
+        """Past the reopen window a fire on the same spot is a new incident."""
+        from amc.fire_department import monitor_fires
+
+        async def body():
+            now = timezone.now()
+            await FireIncident.objects.acreate(
+                fire_id=778,
+                x=10.0,
+                y=20.0,
+                z=30.0,
+                peak_cells=5,
+                first_seen=now - timedelta(hours=2),
+                last_seen=now - timedelta(hours=2),
+                closed_at=now - timedelta(hours=2),
+                closed_reason="extinguished",
+            )
+            mock_players.return_value = []
+            mock_api.return_value = {
+                "succeeded": True,
+                "data": {
+                    "num_fires": 1,
+                    "fires": [
+                        {
+                            "fire_id": 778,
+                            "location": "X=10 Y=20 Z=30",
+                            "num_cells": 5,
+                            "fire_radius": 300.0,
+                        }
+                    ],
+                },
+            }
+            await monitor_fires(self._ctx())
+
+        asyncio.run(body())
+        self.assertEqual(FireIncident.objects.filter(fire_id=778).count(), 2)
+
     @patch("amc.fire_department.game_api_request", new_callable=AsyncMock)
     def test_api_failure_does_not_raise(self, mock_api):
         from amc.fire_department import monitor_fires
