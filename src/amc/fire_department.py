@@ -631,7 +631,7 @@ async def _announce_spray_start(incident, character_name, http_client):
             f"{where} ({incident.peak_cells:,} cells). "
             f"Type /fire {incident.id} to respond.",
             http_client,
-            color="FF0000",
+            color="FF6B35",
         )
     except Exception:
         logger.warning("fire poller: spray alarm failed", exc_info=True)
