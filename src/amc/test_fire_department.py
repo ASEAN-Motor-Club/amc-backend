@@ -597,7 +597,7 @@ class FirePollerTest(FireDbTestCase):
         self.assertIn("Aisyah", message)
         self.assertIn(f"Type /fire {incident.id} to respond.", message)
         self.assertIn("40 cells", message)
-        self.assertEqual(kwargs.get("color"), "FF0000")
+        self.assertEqual(kwargs.get("color"), "FF6B35")
 
     @patch("amc.fire_department.game_api_request", new_callable=AsyncMock)
     def test_api_failure_does_not_raise(self, mock_api):
