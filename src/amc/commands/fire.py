@@ -181,7 +181,7 @@ async def cmd_fire(ctx: CommandContext, fire_id: int | None = None):
 
 
 async def _show_fire_board(ctx: CommandContext):
-    """`/fire` popup: active fires first, then the leaderboard and this week's top 3."""
+    """`/fire` popup: fire duty, active fires, then the leaderboard and weekly top 3."""
     incidents = [
         incident
         async for incident in FireIncident.objects.filter(closed_at__isnull=True)
@@ -206,13 +206,10 @@ async def _show_fire_board(ctx: CommandContext):
         _("<Title>Fire Department</>"),
         _("A large fire reported in town is listed below."),
         _("Respond with <Highlight>/fire <id></> to claim a fire."),
-        _(
-            "Type <Highlight>/fireduty</> to go on duty: [AMC FD] tag and "
-            "higher UBI salary."
-        ),
-        "",
-        _("<Title>Active Fires</>"),
     ]
+    lines.extend(await _fire_duty_section(ctx))
+    lines.append("")
+    lines.append(_("<Title>Active Fires</>"))
     if incidents:
         for incident in incidents[:FIRE_LIST_LIMIT]:
             status = FIRE_STATUS_LABELS[
@@ -313,8 +310,6 @@ async def _show_fire_board(ctx: CommandContext):
             ).format(b1=b1, b2=b2, b3=b3, rest=rest)
         )
 
-    lines.extend(await _fire_duty_section(ctx))
-
     await ctx.reply("\n".join(lines))
 
 
@@ -335,7 +330,9 @@ async def _fire_duty_section(ctx: CommandContext) -> list[str]:
         )
     )
     if on_duty:
-        lines.append(_("<Small>Use /firetruck to deploy an engine on the spot.</>"))
+        lines.append(_("<Small>Spawn engine: /firetruck</>"))
+    else:
+        lines.append(_("<Small>Spawn engine: /firetruck (on duty only)</>"))
     lines.append(
         _("<Small>Type /fireduty to go off duty.</>")
         if on_duty
