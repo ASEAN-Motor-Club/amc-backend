@@ -251,14 +251,19 @@ class RoleplayCog(commands.Cog):
             )
             return
 
-        await announce(
-            f"{user.display_name} responded to {rescue_request.character.name}'s rescue request!",
-            self.bot.http_client_game,
-        )
         try:
             player = await Player.objects.aget(discord_user_id=user.id)
         except Player.DoesNotExist:
             print(f"User {user.id} has not verified yet responded to a rescue request")
             return
+
+        if rescue_request.character.player_id == player.unique_id:
+            # Reacting to your own rescue request is not a response.
+            return
+
+        await announce(
+            f"{user.display_name} responded to {rescue_request.character.name}'s rescue request!",
+            self.bot.http_client_game,
+        )
 
         await rescue_request.responders.aadd(player)
