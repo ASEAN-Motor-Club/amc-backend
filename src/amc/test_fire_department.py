@@ -1040,8 +1040,27 @@ class FireBoardCommandTest(FireDbTestCase):
         self.assertIn("UBI", off)
         self.assertNotIn("Response reward", off)
         self.assertIn("Type /fireduty to go on duty.", off)
+        self.assertIn("Spawn engine: /firetruck (on duty only)", off)
         self.assertIn("You are on duty ([AMC FD]).", on)
         self.assertIn("Type /fireduty to go off duty.", on)
+        self.assertIn("Spawn engine: /firetruck", on)
+        self.assertNotIn("(on duty only)", on)
+
+    def test_board_puts_fire_duty_above_active_fires(self):
+        from amc.commands.fire import cmd_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            incident = await self.create_incident(
+                fire_id=7, peak_cells=120, x=10_000.0
+            )
+            ctx = self._ctx(character, {"X": 0.0, "Y": 0.0, "Z": 0.0})
+            await cmd_fire(ctx)
+            return ctx.reply.await_args.args[0], incident.id
+
+        text, incident_id = asyncio.run(body())
+        self.assertLess(text.index("Fire Duty"), text.index("Active Fires"))
+        self.assertLess(text.index("Active Fires"), text.index(f"#{incident_id}"))
 
     def test_board_lists_players_spraying_each_fire(self):
         """Water-spray detection names who is on which fire; presence alone does not."""
