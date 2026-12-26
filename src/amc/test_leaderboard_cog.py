@@ -159,7 +159,8 @@ class LeaderboardCogTestCase(TestCase):
         embed = await self.cog.build_fire_leaderboard_embed()
         self.assertIn("Fire Department", embed.title)
         fields = {field.name: field.value for field in embed.fields}
-        self.assertIn("1. **Ace** — 5 fires (FD6)", fields["🏆 All-Time"])
+        self.assertIn("1. **Ace** — 5 fires", fields["🏆 All-Time"])
+        self.assertNotIn("FD", fields["🏆 All-Time"])
         self.assertIn("1. **Ace** — 3 fires", fields["📅 This Week"])
         self.assertIn(
             "Top 3 each week win 80,000 / 60,000 / 40,000; "

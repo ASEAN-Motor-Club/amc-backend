@@ -31,7 +31,6 @@ from amc.fire_department import (
     FIRE_STATUS_SPOTTED,
     _close_incident,
     award_weekly_fire_responders,
-    calculate_fire_level,
     current_week_start,
     fire_incident_status,
     ingest_fire_spotted_announcement,
@@ -68,12 +67,6 @@ TEST_GUIDS = (
 
 
 class FireHelpersTest(TestCase):
-    def test_level_scales_with_cells(self):
-        self.assertEqual(calculate_fire_level(0), 1)
-        self.assertEqual(calculate_fire_level(999), 1)
-        self.assertEqual(calculate_fire_level(1_000), 2)
-        self.assertEqual(calculate_fire_level(5_500), 6)
-
     def test_display_name_carries_amc_fd_only_on_duty(self):
         self.assertEqual(
             build_display_name("Aisyah", fire_duty=True), "[AMC FD] Aisyah"
@@ -946,7 +939,7 @@ class FireBoardCommandTest(FireDbTestCase):
         self.assertLess(text.index("Ace"), text.index("Rookie"))
         self.assertIn("5 fire", text)
         self.assertIn("Rookie — <Bold>2</> fires", text)
-        self.assertIn("FD6", text)
+        self.assertNotIn("(FD", text)
         self.assertIn("Your record: 5 fires responded", text)
         self.assertIn("This Week", text)
         self.assertIn("1. Ace — <Bold>3</> fires", text)
@@ -1061,6 +1054,25 @@ class FireBoardCommandTest(FireDbTestCase):
         text, incident_id = asyncio.run(body())
         self.assertLess(text.index("Fire Duty"), text.index("Active Fires"))
         self.assertLess(text.index("Active Fires"), text.index(f"#{incident_id}"))
+
+    def test_duty_confirmation_shows_cells_not_rank(self):
+        """No FD rank ladder: /fireduty reports the cell count only."""
+        from amc.commands.fire import cmd_fireduty
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            await Character.objects.filter(pk=character.pk).aupdate(
+                fire_cells_extinguished=1_086
+            )
+            character.fire_cells_extinguished = 1_086
+            ctx = self._ctx(character)
+            await cmd_fireduty(ctx)
+            return ctx.reply.await_args.args[0]
+
+        text = asyncio.run(body())
+        self.assertIn("Cells extinguished: 1,086", text)
+        self.assertNotIn("Rank:", text)
+        self.assertNotIn("FD2", text)
 
     def test_board_lists_players_spraying_each_fire(self):
         """Water-spray detection names who is on which fire; presence alone does not."""
