@@ -83,8 +83,7 @@ MATCH_LOCATION_UNITS = 1_000.0
 # How far away a /respond declaration will look for a fire to claim (5 km).
 FIRE_DECLARE_RADIUS_UNITS = 500_000.0
 
-# A drive-by past a burning field is not a response.
-FIRE_RESPONSE_MIN_PRESENCE_SECONDS = 30
+# Presence alone never counts: only a captured spray report credits a response.
 # Bound the treasury exposure of someone idling in a fire truck all day.
 FIRE_RESPONSE_DAILY_CAP = 10
 # How long an untracked incident may stay open before the poller gives up on it.
@@ -286,30 +285,18 @@ def is_eligible_for_reward(
     spray_reported: bool = False,
     daily_cap: int | None = None,
 ) -> bool:
-    """Pure gate for a response reward — kept standalone so it is testable.
+    """Pure gate for crediting a fire response — kept standalone so it is testable.
 
-    Three ways to qualify, best first:
-
-    1. ``spray_reported`` — the game itself listed the character in the fire's
-       ``extinguishing_players``. Exact, unambiguous, no duration floor: the
-       game says they sprayed it, and a geniune fire can go from first spray to
-       deleted inside 20 seconds (measured on prod), so a floor would refuse to
-       pay real work.
-    2. ``declared`` — /respond to a fire they were then seen at. Covers fires
-       that die before the next poll can catch a spray report.
-    3. presence for FIRE_RESPONSE_MIN_PRESENCE_SECONDS — the fallback for a
-       fire that closed with nobody ever named.
+    Only ``spray_reported`` qualifies: the game itself listed the character in
+    the fire's ``extinguishing_players``. Standing near a fire, a long stay, or
+    a ``/fire <id>`` declaration earns nothing — the operator's rule is that
+    only players who actually sprayed count (duty state is irrelevant, on
+    purpose: volunteers).
     """
     cap = FIRE_RESPONSE_DAILY_CAP if daily_cap is None else daily_cap
     if cap and rewarded_today >= cap:
         return False
-    if spray_reported:
-        return True
-    if not observed:
-        return False
-    if declared:
-        return True
-    return presence_seconds >= FIRE_RESPONSE_MIN_PRESENCE_SECONDS
+    return bool(spray_reported)
 
 
 async def fire_reward_amount(cells: int) -> int:
