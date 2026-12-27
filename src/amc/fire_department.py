@@ -20,6 +20,9 @@ A per-fire response reward curve (``fire_reward_per_cell`` / ``_floor`` /
 on duty is the incentive. Responses still count toward rank, leaderboard and
 the weekly counter while the reward is off.
 
+Rank (``[AMC FD SGT]`` …) is a recognition-only badge earned on lifetime cells
+extinguished; it shows in the display name only while on duty and pays nothing.
+
 Attribution uses the game's own ``/fire/list`` report: ``extinguishing_players``
 names who is spraying water, and presence at the scene is the fallback. A fire
 that closes with nobody attended expired by itself and pays nothing.
@@ -65,6 +68,43 @@ FIRE_WEEKLY_BONUS_LABEL = "Weekly Fire Response Bonus"
 # row is unreadable, mirroring fire_reward_amount.
 FIRE_WEEKLY_BONUS_DEFAULTS = (80_000, 60_000, 40_000, 10_000)
 FIRE_WEEKLY_PAYOUT_RANKS = 3
+
+# Fire rank ladder — RECOGNITION ONLY, no pay. A rank is earned on lifetime
+# cells extinguished (``Character.fire_cells_extinguished``) and shows on the
+# display name only while on duty, as ``[AMC FD <RANK>]`` (see
+# ``amc.player_tags``). Every named responder is credited the incident's
+# peak cells, so a crew shares one fire's size rather than splitting it.
+FIRE_RANK_THRESHOLDS: tuple[tuple[int, str], ...] = (
+    (50_000, "SGT"),
+    (150_000, "LT"),
+    (300_000, "CPT"),
+    (500_000, "CHIEF"),
+)
+
+
+def fire_rank(cells: int) -> str | None:
+    """Fire Department rank earned at ``cells`` lifetime cells, or None."""
+    earned = None
+    for threshold, name in FIRE_RANK_THRESHOLDS:
+        if cells >= threshold:
+            earned = name
+        else:
+            break
+    return earned
+
+
+def next_fire_rank(cells: int) -> tuple[int, str] | None:
+    """The next ``(threshold, rank)`` above ``cells``; None at the top."""
+    for threshold, name in FIRE_RANK_THRESHOLDS:
+        if cells < threshold:
+            return threshold, name
+    return None
+
+
+def fire_duty_badge(rank: str | None) -> str:
+    """On-duty display badge, e.g. ``[AMC FD SGT]`` (plain ``[AMC FD]`` at none)."""
+    return f"[AMC FD {rank}]" if rank else "[AMC FD]"
+
 
 # Poller cadence. One /fire/list + one /player/list per tick (both are cached
 # for 1s upstream), so 30s costs nothing and still catches short engagements.
@@ -789,6 +829,28 @@ async def _close_vanished(seen, ctx, http_client, http_client_mod, now):
         await _close_incident(incident, ctx, http_client, http_client_mod, now)
 
 
+async def _push_fire_rank_up(character, previous_cells: int, session):
+    """Refresh the badge when a credited fire promotes the rank.
+
+    The rank only shows while on duty, so an on-duty promotion would stay
+    invisible until the firefighter re-toggles unless the name is re-pushed.
+    """
+    if not session:
+        return
+    cells = character.fire_cells_extinguished
+    if not isinstance(cells, int):
+        return
+    if fire_rank(cells) == fire_rank(previous_cells):
+        return
+    try:
+        if await is_fire_duty(character):
+            await refresh_player_name(character, session)
+    except Exception:
+        logger.warning(
+            "fire rank name refresh failed for %s", character.name, exc_info=True
+        )
+
+
 async def _close_incident(incident, ctx, http_client, http_client_mod, now):
     responders = [
         row
@@ -860,6 +922,9 @@ async def _close_incident(incident, ctx, http_client, http_client_mod, now):
 
         responder.rewarded = True
         await responder.asave(update_fields=["rewarded"])
+        previous_cells = character.fire_cells_extinguished
+        if not isinstance(previous_cells, int):
+            previous_cells = 0
         character.fire_cells_extinguished = (
             F("fire_cells_extinguished") + incident.peak_cells
         )
@@ -867,9 +932,13 @@ async def _close_incident(incident, ctx, http_client, http_client_mod, now):
         await character.asave(
             update_fields=["fire_cells_extinguished", "fire_responses"]
         )
+        # F() leaves an expression on the instance; put the real total back —
+        # the rank check below reads it.
+        character.fire_cells_extinguished = previous_cells + incident.peak_cells
         await _credit_weekly_response(
             character, current_week_start(now), incident.peak_cells
         )
+        await _push_fire_rank_up(character, previous_cells, http_client_mod)
         paid_total += reward
 
     if paid_total:
