@@ -79,6 +79,37 @@ class FireHelpersTest(TestCase):
     def test_amc_fd_tag_is_stripped(self):
         self.assertEqual(strip_all_tags("[AMC FD] Aisyah"), "Aisyah")
 
+    def test_fire_rank_ladder(self):
+        from amc.fire_department import fire_rank, next_fire_rank
+
+        self.assertIsNone(fire_rank(0))
+        self.assertIsNone(fire_rank(49_999))
+        self.assertEqual(fire_rank(50_000), "SGT")
+        self.assertEqual(fire_rank(149_999), "SGT")
+        self.assertEqual(fire_rank(150_000), "LT")
+        self.assertEqual(fire_rank(300_000), "CPT")
+        self.assertEqual(fire_rank(500_000), "CHIEF")
+        self.assertEqual(fire_rank(9_000_000), "CHIEF")
+        self.assertEqual(next_fire_rank(0), (50_000, "SGT"))
+        self.assertEqual(next_fire_rank(50_000), (150_000, "LT"))
+        self.assertIsNone(next_fire_rank(500_000))
+
+    def test_rank_rides_inside_the_fire_badge_on_duty_only(self):
+        self.assertEqual(
+            build_display_name("Aisyah", fire_duty=True, fire_rank="SGT"),
+            "[AMC FD SGT] Aisyah",
+        )
+        # Rank is earned but invisible off duty.
+        self.assertEqual(
+            build_display_name("Aisyah", fire_duty=False, fire_rank="SGT"), "Aisyah"
+        )
+        # Ranked badge sits outside the compact tag run.
+        self.assertEqual(
+            build_display_name("Aisyah", police_level=2, fire_duty=True, fire_rank="LT"),
+            "[AMC FD LT] [P2] Aisyah",
+        )
+        self.assertEqual(strip_all_tags("[AMC FD SGT] Aisyah"), "Aisyah")
+
     def test_presence_radius_never_below_floor(self):
         self.assertEqual(presence_radius(0), 1_500.0)
         self.assertEqual(presence_radius(2_000), 4_000.0)
@@ -220,6 +251,59 @@ class FireRewardTest(FireDbTestCase):
         )
         self.assertEqual(weekly.responses, 1)
         self.assertEqual(weekly.cells, 80)
+
+    @patch("amc.fire_department.refresh_player_name", new_callable=AsyncMock)
+    @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
+    def test_rank_up_pushes_the_badge_while_on_duty(self, _mock_fund, mock_refresh):
+        """Crossing a rank threshold re-pushes the name for an on-duty firefighter."""
+
+        async def body():
+            character = await self._character()
+            await Character.objects.filter(pk=character.pk).aupdate(
+                fire_cells_extinguished=49_950
+            )
+            character.fire_cells_extinguished = 49_950
+            await FireDutySession.objects.acreate(character=character)
+            incident = await self.create_incident(peak_cells=80)
+            now = timezone.now()
+            await FireIncidentResponder.objects.acreate(
+                incident=incident,
+                character=character,
+                first_seen=now - timedelta(seconds=60),
+                last_seen=now,
+                spray_reported=True,
+            )
+            await self._close(incident, now)
+            return await Character.objects.aget(pk=character.pk)
+
+        character = asyncio.run(body())
+        self.assertEqual(character.fire_cells_extinguished, 50_030)
+        mock_refresh.assert_awaited_once()
+
+    @patch("amc.fire_department.refresh_player_name", new_callable=AsyncMock)
+    @patch("amc.fire_department.send_fund_to_player_wallet", new_callable=AsyncMock)
+    def test_rank_up_does_not_push_off_duty(self, _mock_fund, mock_refresh):
+        """Off duty there is no badge to update — no name push on promotion."""
+
+        async def body():
+            character = await self._character()
+            await Character.objects.filter(pk=character.pk).aupdate(
+                fire_cells_extinguished=49_950
+            )
+            character.fire_cells_extinguished = 49_950
+            incident = await self.create_incident(peak_cells=80)
+            now = timezone.now()
+            await FireIncidentResponder.objects.acreate(
+                incident=incident,
+                character=character,
+                first_seen=now - timedelta(seconds=60),
+                last_seen=now,
+                spray_reported=True,
+            )
+            await self._close(incident, now)
+
+        asyncio.run(body())
+        mock_refresh.assert_not_awaited()
 
     @patch("amc.fire_department.on_player_profit", new_callable=AsyncMock)
     @patch("amc.fire_department.transfer_money", new_callable=AsyncMock)
@@ -1206,8 +1290,27 @@ class FireBoardCommandTest(FireDbTestCase):
         self.assertLess(text.index("Fire Duty"), text.index("Active Fires"))
         self.assertLess(text.index("Active Fires"), text.index(f"#{incident_id}"))
 
-    def test_duty_confirmation_shows_cells_not_rank(self):
-        """No FD rank ladder: /fireduty reports the cell count only."""
+    def test_duty_confirmation_shows_rank_badge_and_next_milestone(self):
+        """Ranks are recognition only: /fireduty shows the badge and next milestone."""
+        from amc.commands.fire import cmd_fireduty
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            await Character.objects.filter(pk=character.pk).aupdate(
+                fire_cells_extinguished=60_000
+            )
+            character.fire_cells_extinguished = 60_000
+            ctx = self._ctx(character)
+            await cmd_fireduty(ctx)
+            return ctx.reply.await_args.args[0], ctx.announce.await_args.args[0]
+
+        text, announcement = asyncio.run(body())
+        self.assertIn("Cells extinguished: 60,000", text)
+        self.assertIn("[AMC FD SGT]", text)
+        self.assertIn("Rank: SGT — next LT at 150,000 cells", text)
+        self.assertIn("[AMC FD SGT]", announcement)
+
+    def test_duty_confirmation_without_rank_points_at_first_milestone(self):
         from amc.commands.fire import cmd_fireduty
 
         async def body():
@@ -1222,8 +1325,26 @@ class FireBoardCommandTest(FireDbTestCase):
 
         text = asyncio.run(body())
         self.assertIn("Cells extinguished: 1,086", text)
-        self.assertNotIn("Rank:", text)
+        self.assertIn("Next rank: SGT at 50,000 cells", text)
+        self.assertNotIn("Rank: SGT", text)
         self.assertNotIn("FD2", text)
+
+    def test_board_badge_carries_the_earned_rank_on_duty(self):
+        from amc.commands.fire import cmd_fire
+
+        async def body():
+            character = await self.create_character(8820, self.GUID, name="Responder")
+            await Character.objects.filter(pk=character.pk).aupdate(
+                fire_cells_extinguished=300_000
+            )
+            character.fire_cells_extinguished = 300_000
+            await FireDutySession.objects.acreate(character=character)
+            ctx = self._ctx(character)
+            await cmd_fire(ctx)
+            return ctx.reply.await_args.args[0]
+
+        text = asyncio.run(body())
+        self.assertIn("You are on duty ([AMC FD CPT]).", text)
 
     def test_board_lists_players_spraying_each_fire(self):
         """Water-spray detection names who is on which fire; presence alone does not."""

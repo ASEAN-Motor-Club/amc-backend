@@ -24,8 +24,9 @@ TAG_PATTERNS = [
     re.compile(r"\[MODS\]\s*", re.IGNORECASE),
     re.compile(r"\[MOD\]\s*", re.IGNORECASE),
     re.compile(r"\[GOV\d*\]\s*", re.IGNORECASE),
-    # Fire Department duty tag (multi-word, applied by /fireduty).
-    re.compile(r"\[AMC FD\]\s*", re.IGNORECASE),
+    # Fire Department duty tag (multi-word, applied by /fireduty), with the
+    # optional on-duty rank: [AMC FD] or [AMC FD SGT].
+    re.compile(r"\[AMC FD(?:\s+[A-Z]+)?\]\s*", re.IGNORECASE),
     # NOTE: [DOT] is intentionally NOT stripped — it is a permanent player tag.
 ]
 
@@ -62,6 +63,7 @@ def build_display_name(
     rp_mode: bool = False,
     police_on_duty: bool = False,
     fire_duty: bool = False,
+    fire_rank: str | None = None,
     guild_abbreviation: str | None = None,
     muted: bool = False,
     login_streak: int = 0,
@@ -92,6 +94,8 @@ def build_display_name(
         rp_mode: Whether the character is currently in RP mode
         police_on_duty: Whether the character has an active police session
         fire_duty: Whether the character is on Fire Department duty ([AMC FD])
+        fire_rank: Fire Department rank earned (e.g. "SGT"), shown only while
+            on duty as [AMC FD SGT]
         guild_abbreviation: Active guild abbreviation (e.g. "GOP"), or None
         muted: Whether the player is currently muted
         login_streak: Consecutive-day login streak (account-wide)
@@ -133,9 +137,11 @@ def build_display_name(
 
     # [AMC FD] is a standalone prefix rather than a letter in the compact tag
     # run: it is a role badge (Fire Department), read as its own word like the
-    # permanent [DOT] tag transport members carry.
+    # permanent [DOT] tag transport members carry. An earned rank rides inside
+    # the same badge: [AMC FD SGT] — recognition only, no pay.
     if fire_duty:
-        display_name = f"[AMC FD] {display_name}"
+        badge = f"[AMC FD {fire_rank}]" if fire_rank else "[AMC FD]"
+        display_name = f"{badge} {display_name}"
 
     return display_name
 
@@ -208,10 +214,24 @@ async def refresh_player_name(
         character=character, ended_at__isnull=True
     ).aexists()
 
-    # [AMC FD]: active Fire Department duty session (free toggle).
+    # [AMC FD]: active Fire Department duty session (free toggle). The rank
+    # badge derives from lifetime cells extinguished and shows only on duty.
+    from amc.fire_department import fire_rank as fire_rank_for_cells
     from amc.fire_department import is_fire_duty as check_fire_duty
 
     fire_duty = await check_fire_duty(character)
+    fire_rank = None
+    if fire_duty:
+        cells = character.fire_cells_extinguished
+        if not isinstance(cells, int):
+            from amc.models import Character as _Character
+
+            cells = (
+                await _Character.objects.filter(pk=character.pk)
+                .values_list("fire_cells_extinguished", flat=True)
+                .aget()
+            ) or 0
+        fire_rank = fire_rank_for_cells(cells)
 
     # Determine GUILD state
     from amc.models import GuildSession
@@ -266,6 +286,7 @@ async def refresh_player_name(
         rp_mode=character.rp_mode,
         police_on_duty=police_on_duty,
         fire_duty=fire_duty,
+        fire_rank=fire_rank,
         guild_abbreviation=guild_abbreviation,
         muted=muted,
         login_streak=login_streak or 0,

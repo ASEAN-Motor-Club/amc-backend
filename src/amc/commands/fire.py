@@ -27,11 +27,14 @@ from amc.fire_department import (
     activate_fire_duty,
     current_week_start,
     deactivate_fire_duty,
+    fire_duty_badge,
     fire_incident_status,
+    fire_rank,
     get_fire_salary_multiplier,
     get_fire_weekly_bonuses,
     is_fire_duty,
     location_coords,
+    next_fire_rank,
     place_for_coords,
     respond_to_fire,
     respond_to_nearest_fire,
@@ -93,21 +96,38 @@ async def cmd_fireduty(ctx: CommandContext):
 
     await activate_fire_duty(character, ctx.http_client_mod)
     multiplier = await get_fire_salary_multiplier()
+    cells = character.fire_cells_extinguished or 0
+    rank = fire_rank(cells)
+    badge = fire_duty_badge(rank)
+    upcoming = next_fire_rank(cells)
+    if upcoming is None:
+        rank_line = _("<Small>Rank: {rank}</>").format(rank=rank)
+    elif rank is None:
+        rank_line = _("<Small>Next rank: {next_rank} at {threshold:,} cells</>").format(
+            next_rank=upcoming[1], threshold=upcoming[0]
+        )
+    else:
+        rank_line = _(
+            "<Small>Rank: {rank} — next {next_rank} at {threshold:,} cells</>"
+        ).format(rank=rank, next_rank=upcoming[1], threshold=upcoming[0])
 
     await ctx.reply(
         _(
             "<Title>Fire Department</>\n\n"
-            "You are now on fire duty as <Highlight>[AMC FD]</>.\n"
+            "You are now on fire duty as <Highlight>{badge}</>.\n"
             "<Small>Salary: {multiplier}x UBI while on duty</>\n"
             "<Small>Cells extinguished: {cells:,}</>\n"
+            "{rank_line}\n"
             "<Small>Use /firetruck to deploy an engine on the spot.</>\n\n"
             "<Small>Type /fireduty again to go off duty.</>"
         ).format(
+            badge=badge,
             multiplier=f"{multiplier.normalize():f}".rstrip("0").rstrip("."),
             cells=character.fire_cells_extinguished,
+            rank_line=rank_line,
         )
     )
-    await ctx.announce(f"{character.name} is now on fire duty ([AMC FD])!")
+    await ctx.announce(f"{character.name} is now on fire duty ({badge})!")
 
 
 @registry.register(
@@ -313,9 +333,12 @@ async def _fire_duty_section(ctx: CommandContext) -> list[str]:
         return []
     on_duty = await is_fire_duty(character)
     multiplier = await get_fire_salary_multiplier()
+    badge = fire_duty_badge(fire_rank(character.fire_cells_extinguished or 0))
     lines = ["", _("<Title>Fire Duty</>")]
     lines.append(
-        _("You are on duty ([AMC FD]).") if on_duty else _("You are off duty.")
+        _("You are on duty ({badge}).").format(badge=badge)
+        if on_duty
+        else _("You are off duty.")
     )
     lines.append(
         _("Salary: {multiplier}x UBI while on duty").format(
