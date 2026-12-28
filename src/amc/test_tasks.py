@@ -1,10 +1,12 @@
+import asyncio
 from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
+from psycopg.types.range import Range
 
-from amc.models import Character, Player
+from amc.models import Character, Player, PlayerStatusLog
 from amc.tasks import (
     _resolve_guid,
     _resolve_guid_for_login,
@@ -173,6 +175,115 @@ class GetWelcomeMessageTests(SimpleTestCase):
         )
         self.assertEqual(message, "Welcome back TestPlayer!")
         self.assertFalse(is_new)
+
+
+class WelcomeGreetingUsesPreviousLoginTests(TestCase):
+    """The login greeting compares against the PREVIOUS login, not this one.
+
+    ``process_login_event`` opens a ``PlayerStatusLog`` for the login being
+    processed before the greeting is built, so "the latest login" is always
+    this login and the "> 1 hour" / "> 7 days" greeting branches go dead.
+    These pin that the greeting reads the session that started before the
+    current login (and that it spans the player's characters).
+    """
+
+    async def _login_and_capture(self, player_id, name, guid, previous_start):
+        import amc.tasks as tasks_module
+        from amc.server_logs import PlayerLoginLogEvent
+
+        player = await Player.objects.acreate(unique_id=player_id)
+        character = await Character.objects.acreate(
+            name=name, player=player, guid=guid
+        )
+        if previous_start is not None:
+            await PlayerStatusLog.objects.acreate(
+                character=character,
+                host="main",
+                timespan=Range(
+                    previous_start, previous_start + timedelta(hours=1)
+                ),
+            )
+        event = PlayerLoginLogEvent(
+            timestamp=timezone.now(),
+            player_id=player.unique_id,
+            player_name=name,
+        )
+        announced = AsyncMock()
+        with patch.object(tasks_module, "announce", new=announced):
+            await tasks_module.process_log_event(
+                event,
+                ctx={
+                    "http_client": None,
+                    "http_client_mod": None,
+                    "startup_time": timezone.now() - timedelta(hours=1),
+                },
+            )
+            await asyncio.sleep(0)
+        return announced
+
+    async def test_long_absence_greets_long_time_no_see(self):
+        announced = await self._login_and_capture(
+            555_101, "OldTimer", "greet_guid_absent", timezone.now() - timedelta(days=10)
+        )
+        self.assertTrue(announced.await_args_list)
+        self.assertEqual(
+            announced.await_args_list[0].args[0],
+            "Long time no see! Welcome back OldTimer!",
+        )
+
+    async def test_returning_within_a_week_greets_welcome_back(self):
+        announced = await self._login_and_capture(
+            555_102, "Regular", "greet_guid_regular", timezone.now() - timedelta(hours=5)
+        )
+        self.assertTrue(announced.await_args_list)
+        self.assertEqual(
+            announced.await_args_list[0].args[0], "Welcome back Regular!"
+        )
+
+    async def test_quick_relogin_under_an_hour_is_silent(self):
+        announced = await self._login_and_capture(
+            555_103, "Relogger", "greet_guid_relog", timezone.now() - timedelta(minutes=10)
+        )
+        self.assertFalse(announced.await_args_list)
+
+    async def test_previous_login_on_another_character_counts(self):
+        """Account-wide: a session on the player's other character is the reference."""
+        import amc.tasks as tasks_module
+        from amc.server_logs import PlayerLoginLogEvent
+
+        player = await Player.objects.acreate(unique_id=555_104)
+        old_character = await Character.objects.acreate(
+            name="AltAccountChar", player=player, guid="greet_guid_alt_old"
+        )
+        await PlayerStatusLog.objects.acreate(
+            character=old_character,
+            host="main",
+            timespan=Range(
+                timezone.now() - timedelta(days=9),
+                timezone.now() - timedelta(days=9) + timedelta(hours=1),
+            ),
+        )
+        await Character.objects.acreate(
+            name="MainChar", player=player, guid="greet_guid_alt_main"
+        )
+        event = PlayerLoginLogEvent(
+            timestamp=timezone.now(),
+            player_id=player.unique_id,
+            player_name="MainChar",
+        )
+        announced = AsyncMock()
+        with patch.object(tasks_module, "announce", new=announced):
+            await tasks_module.process_log_event(
+                event,
+                ctx={
+                    "http_client": None,
+                    "http_client_mod": None,
+                    "startup_time": timezone.now() - timedelta(hours=1),
+                },
+            )
+            await asyncio.sleep(0)
+        self.assertTrue(announced.await_args_list)
+        self.assertIn("Long time no see!", announced.await_args_list[0].args[0])
 
 
 # ---------------------------------------------------------------------------
