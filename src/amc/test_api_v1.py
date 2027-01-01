@@ -42,9 +42,11 @@ from amc.models import (
     PoliceShiftLog,
     FireIncident,
     FirePlaceSample,
+    FireWeeklyResponse,
     RescueRequest,
     TeleportPoint,
 )
+from amc.fire_department import current_week_start
 from amc_finance.models import Account
 
 
@@ -710,3 +712,148 @@ class TeleportPointsAPITest(TestCase):
         self.assertEqual(len(data), 1)
         self.assertNotIn("character", data[0])
         self.assertNotIn("character_id", data[0])
+
+
+class RescueLeaderboardAPITest(TestCase):
+    """Rescue responder board: newest per-player name, self-responses skipped."""
+
+    def setUp(self):
+        self.api_client = TestAsyncClient(rescue_router)
+
+    async def test_leaderboard_empty(self):
+        response = await cast(Any, self.api_client.get("/leaderboard/"))
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["week_start"], current_week_start().isoformat())
+        self.assertEqual(data["week"], [])
+        self.assertEqual(data["all_time"], [])
+
+    async def test_leaderboard_counts_and_skips_self_responses(self):
+        requester = await sync_to_async(CharacterFactory)(name="Requester")
+        alice = await sync_to_async(CharacterFactory)(name="Alice")
+        bob = await sync_to_async(CharacterFactory)(name="Bob")
+
+        first = await RescueRequest.objects.acreate(character=requester, message="a")
+        for player in (alice.player, bob.player, requester.player):
+            await first.responders.aadd(player)
+        second = await RescueRequest.objects.acreate(character=requester, message="b")
+        await second.responders.aadd(alice.player)
+
+        response = await cast(Any, self.api_client.get("/leaderboard/"))
+        data = response.json()
+        self.assertEqual(
+            data["all_time"],
+            [{"name": "Alice", "count": 2}, {"name": "Bob", "count": 1}],
+        )
+        self.assertEqual(data["week"], data["all_time"])
+
+    async def test_leaderboard_week_excludes_older_responses(self):
+        requester = await sync_to_async(CharacterFactory)(name="Requester")
+        alice = await sync_to_async(CharacterFactory)(name="Alice")
+        old = await RescueRequest.objects.acreate(character=requester, message="old")
+        await old.responders.aadd(alice.player)
+        await RescueRequest.objects.filter(pk=old.pk).aupdate(
+            timestamp=timezone.now() - timedelta(days=8)
+        )
+        fresh = await RescueRequest.objects.acreate(character=requester, message="new")
+        await fresh.responders.aadd(alice.player)
+
+        response = await cast(Any, self.api_client.get("/leaderboard/"))
+        data = response.json()
+        self.assertEqual(data["week"], [{"name": "Alice", "count": 1}])
+        self.assertEqual(data["all_time"], [{"name": "Alice", "count": 2}])
+
+    async def test_leaderboard_uses_latest_character_name(self):
+        requester = await sync_to_async(CharacterFactory)(name="Requester")
+        old_character = await sync_to_async(CharacterFactory)(name="OldName")
+        await sync_to_async(CharacterFactory)(
+            player=old_character.player, name="NewName"
+        )
+        request_row = await RescueRequest.objects.acreate(
+            character=requester, message="rename"
+        )
+        await request_row.responders.aadd(old_character.player)
+
+        response = await cast(Any, self.api_client.get("/leaderboard/"))
+        data = response.json()
+        self.assertEqual(data["all_time"], [{"name": "NewName", "count": 1}])
+
+
+class FireLeaderboardAPITest(TestCase):
+    """Fire responder board: weekly bucket, lifetime ranking, FD rank ladder."""
+
+    def setUp(self):
+        self.api_client = TestAsyncClient(fire_router)
+
+    async def test_leaderboard_empty(self):
+        response = await cast(Any, self.api_client.get("/leaderboard/"))
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["week_start"], current_week_start().isoformat())
+        self.assertEqual(data["week"], [])
+        self.assertEqual(data["all_time"], [])
+        self.assertEqual(
+            data["ladder"],
+            [
+                {"rank": "SGT", "threshold": 50_000, "holders": []},
+                {"rank": "LT", "threshold": 150_000, "holders": []},
+                {"rank": "CPT", "threshold": 300_000, "holders": []},
+                {"rank": "CHIEF", "threshold": 500_000, "holders": []},
+            ],
+        )
+        self.assertIsNone(data["next_promotion"])
+
+    async def test_leaderboard_orders_ranks_and_ladder(self):
+        week = current_week_start()
+        veteran = await sync_to_async(CharacterFactory)(
+            name="Veteran", fire_responses=12, fire_cells_extinguished=320_000
+        )
+        rookie = await sync_to_async(CharacterFactory)(
+            name="Rookie", fire_responses=3, fire_cells_extinguished=50_000
+        )
+        await FireWeeklyResponse.objects.acreate(
+            character=rookie, week_start=week, responses=4, cells=800
+        )
+        await FireWeeklyResponse.objects.acreate(
+            character=veteran, week_start=week, responses=1, cells=200
+        )
+        # A row from last week must not leak into this week's board.
+        await FireWeeklyResponse.objects.acreate(
+            character=veteran,
+            week_start=week - timedelta(days=7),
+            responses=99,
+            cells=9999,
+        )
+
+        response = await cast(Any, self.api_client.get("/leaderboard/"))
+        data = response.json()
+        self.assertEqual(
+            data["week"],
+            [
+                {"name": "Rookie", "responses": 4, "cells": 800, "rank": "SGT"},
+                {"name": "Veteran", "responses": 1, "cells": 200, "rank": "CPT"},
+            ],
+        )
+        self.assertEqual(
+            [
+                (row["name"], row["responses"], row["cells"], row["rank"])
+                for row in data["all_time"]
+            ],
+            [
+                ("Veteran", 12, 320_000, "CPT"),
+                ("Rookie", 3, 50_000, "SGT"),
+            ],
+        )
+        rungs = {rung["rank"]: rung["holders"] for rung in data["ladder"]}
+        self.assertEqual(rungs["SGT"], ["Rookie"])
+        self.assertEqual(rungs["CPT"], ["Veteran"])
+        self.assertEqual(rungs["CHIEF"], [])
+        self.assertEqual(
+            data["next_promotion"],
+            {
+                "name": "Veteran",
+                "cells": 320_000,
+                "rank": "CHIEF",
+                "threshold": 500_000,
+            },
+        )

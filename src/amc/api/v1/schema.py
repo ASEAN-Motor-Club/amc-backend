@@ -238,6 +238,57 @@ class ActiveFireSchema(Schema):
     first_seen: str
 
 
+class RescueLeaderboardEntrySchema(Schema):
+    """One row on the rescue responder board (player name + responses)."""
+
+    name: str
+    count: int
+
+
+class RescueLeaderboardSchema(Schema):
+    """Community rescue responder leaderboard, mirroring the Discord board."""
+
+    week_start: str
+    week: list[RescueLeaderboardEntrySchema]
+    all_time: list[RescueLeaderboardEntrySchema]
+
+
+class FireLeaderboardEntrySchema(Schema):
+    """One row on the firefighting responder board."""
+
+    name: str
+    responses: int
+    cells: int
+    rank: str | None = None
+
+
+class FireLadderRungSchema(Schema):
+    """One FD rank rung and the characters holding it."""
+
+    rank: str
+    threshold: int
+    holders: list[str]
+
+
+class FireNextPromotionSchema(Schema):
+    """The top character and the rung they are climbing toward."""
+
+    name: str
+    cells: int
+    rank: str
+    threshold: int
+
+
+class FireLeaderboardSchema(Schema):
+    """Firefighting responder leaderboard + FD rank ladder."""
+
+    week_start: str
+    week: list[FireLeaderboardEntrySchema]
+    all_time: list[FireLeaderboardEntrySchema]
+    ladder: list[FireLadderRungSchema]
+    next_promotion: FireNextPromotionSchema | None = None
+
+
 class TeleportPointSchema(Schema):
     name: str
     x: float

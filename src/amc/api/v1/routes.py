@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 import aiohttp
 import redis.asyncio as aioredis
@@ -28,6 +28,7 @@ from amc.api.bot_events import BOT_EVENTS_CHANNEL, _get_redis_url
 from amc.api.v1.schema import (
     ActiveFireSchema,
     ActiveRescueSchema,
+    FireLeaderboardSchema,
     CharacterDeliverySchema,
     CharacterProfileSchema,
     CharacterSessionSchema,
@@ -39,6 +40,7 @@ from amc.api.v1.schema import (
     EconomyOverviewSchema,
     NPLLoanSchema,
     PoliceStatsSchema,
+    RescueLeaderboardSchema,
     RescueRequestSchema,
     SectorDrilldownSchema,
     SectorHealthSchema,
@@ -52,7 +54,13 @@ from amc.api.v1.schema import (
 )
 from amc.chat_translation import resolve_chat_target, translate_texts
 from amc.enums import VEHICLE_DATA, CargoKey, VehicleKey
-from amc.fire_department import FIRE_PLACE_MAX_DISTANCE_UNITS
+from amc.fire_department import (
+    FIRE_PLACE_MAX_DISTANCE_UNITS,
+    FIRE_RANK_THRESHOLDS,
+    current_week_start,
+    fire_rank,
+    next_fire_rank,
+)
 from amc.models import (
     Character,
     CharacterVehicle,
@@ -60,6 +68,7 @@ from amc.models import (
     DeliveryPoint,
     DeliveryPointStorage,
     FireIncident,
+    FireWeeklyResponse,
     PlayerStatusLog,
     RescueRequest,
     ServerStatus,
@@ -743,6 +752,53 @@ async def active_rescues(request, since_minutes: int = RESCUE_ACTIVE_WINDOW_MINU
     ]
 
 
+# Responder board sizes, mirroring the Discord leaderboard's columns.
+RESCUE_BOARD_WEEK_SIZE = 5
+RESCUE_BOARD_ALL_TIME_SIZE = 10
+
+
+async def _player_display_names() -> dict[int, str]:
+    """Newest character name per player id — the board's name rule."""
+    return {
+        player_id: name
+        async for player_id, name in Character.objects.order_by("player_id", "-id")
+        .distinct("player_id")
+        .values_list("player_id", "name")
+    }
+
+
+@rescue_router.get("/leaderboard/", response=RescueLeaderboardSchema)
+async def rescue_leaderboard(request):
+    """Rescue responder leaderboard: this week's top 5 and the all-time top 10.
+
+    Counted per player from rescue responses; answering your own request does
+    not count, matching the Discord leaderboard.
+    """
+    week_start = current_week_start()
+    week_from = timezone.make_aware(datetime.combine(week_start, time.min))
+    answered = RescueRequest.responders.through.objects.exclude(
+        rescuerequest__character__player_id=F("player_id")
+    )
+    names = await _player_display_names()
+
+    async def board(queryset, limit):
+        rows = [
+            {"name": names.get(row["player_id"], "Unknown"), "count": row["count"]}
+            async for row in queryset.values("player_id").annotate(count=Count("*"))
+        ]
+        rows.sort(key=lambda row: (-row["count"], row["name"]))
+        return rows[:limit]
+
+    return {
+        "week_start": week_start.isoformat(),
+        "week": await board(
+            answered.filter(rescuerequest__timestamp__gte=week_from),
+            RESCUE_BOARD_WEEK_SIZE,
+        ),
+        "all_time": await board(answered, RESCUE_BOARD_ALL_TIME_SIZE),
+    }
+
+
 # The fire layer on the web map. An open incident is one the poller last saw
 # within this window; a stale open row (poller down) must not keep a fire on the
 # map, and a closed row is out the moment the poller closes it.
@@ -803,6 +859,95 @@ async def active_fires(request, since_minutes: int = FIRE_ACTIVE_WINDOW_MINUTES)
         }
         async for fire in incidents
     ]
+
+
+# Fire responder board columns, matching the Discord leaderboard.
+FIRE_BOARD_WEEK_SIZE = 5
+FIRE_BOARD_ALL_TIME_SIZE = 10
+
+
+@fire_router.get("/leaderboard/", response=FireLeaderboardSchema)
+async def fire_leaderboard(request):
+    """Firefighting responder leaderboard + the FD rank ladder.
+
+    Weekly rows come from ``FireWeeklyResponse`` (the same bucket the weekly
+    payout reads); all-time ranks on the lifetime counters of ``Character``.
+    A responder's rank comes from their lifetime extinguished cells.
+    """
+    week_start = current_week_start()
+
+    def entry(name, responses, cells, lifetime_cells):
+        return {
+            "name": name,
+            "responses": responses,
+            "cells": cells,
+            "rank": fire_rank(lifetime_cells),
+        }
+
+    week = [
+        entry(
+            row.character.name,
+            row.responses,
+            row.cells,
+            row.character.fire_cells_extinguished,
+        )
+        async for row in FireWeeklyResponse.objects.filter(
+            week_start=week_start, responses__gt=0
+        )
+        .select_related("character")
+        .order_by("-responses", "-cells", "character_id")[:FIRE_BOARD_WEEK_SIZE]
+    ]
+    all_time = [
+        entry(
+            character.name,
+            character.fire_responses,
+            character.fire_cells_extinguished,
+            character.fire_cells_extinguished,
+        )
+        async for character in Character.objects.filter(fire_responses__gt=0).order_by(
+            "-fire_responses", "name"
+        )[:FIRE_BOARD_ALL_TIME_SIZE]
+    ]
+
+    # Ladder: each rung lists the characters holding that rank, biggest first.
+    holders: dict[str, list[str]] = {
+        rank: [] for _threshold, rank in FIRE_RANK_THRESHOLDS
+    }
+    async for character in Character.objects.filter(
+        fire_cells_extinguished__gte=FIRE_RANK_THRESHOLDS[0][0]
+    ).order_by("-fire_cells_extinguished", "name"):
+        rank = fire_rank(character.fire_cells_extinguished)
+        if rank:
+            holders[rank].append(character.name)
+    ladder = [
+        {"rank": rank, "threshold": threshold, "holders": holders[rank]}
+        for threshold, rank in FIRE_RANK_THRESHOLDS
+    ]
+
+    top = [
+        character
+        async for character in Character.objects.filter(
+            fire_cells_extinguished__gt=0
+        ).order_by("-fire_cells_extinguished", "name")[:1]
+    ]
+    next_promotion = None
+    if top:
+        climbed = next_fire_rank(top[0].fire_cells_extinguished)
+        if climbed:
+            next_promotion = {
+                "name": top[0].name,
+                "cells": top[0].fire_cells_extinguished,
+                "rank": climbed[1],
+                "threshold": climbed[0],
+            }
+
+    return {
+        "week_start": week_start.isoformat(),
+        "week": week,
+        "all_time": all_time,
+        "ladder": ladder,
+        "next_promotion": next_promotion,
+    }
 
 
 teleport_router = Router()
