@@ -216,6 +216,28 @@ class RescueRequestSchema(Schema):
     location: dict | None = None
 
 
+class ActiveRescueSchema(Schema):
+    """One live rescue request for the map's rescue layer (no player names)."""
+
+    id: int
+    timestamp: str
+    message: str
+    location: dict | None = None
+    responder_count: int
+
+
+class ActiveFireSchema(Schema):
+    """One fire currently burning, for the map's live fire layer."""
+
+    id: int
+    x: float
+    y: float
+    z: float
+    place: str
+    cells: int
+    first_seen: str
+
+
 class TeleportPointSchema(Schema):
     name: str
     x: float

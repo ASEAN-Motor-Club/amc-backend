@@ -20,6 +20,7 @@ from amc.api.v1.routes import (
     server_router,
     police_router,
     rescue_router,
+    fire_router,
     teleport_router,
 )
 from amc.factories import (
@@ -39,6 +40,8 @@ from amc.models import (
     PolicePatrolLog,
     PolicePenaltyLog,
     PoliceShiftLog,
+    FireIncident,
+    FirePlaceSample,
     RescueRequest,
     TeleportPoint,
 )
@@ -499,6 +502,148 @@ class RescueAPITest(TestCase):
         # Privacy: no character or player names
         self.assertNotIn("character_name", data[0])
         self.assertNotIn("player", data[0])
+
+
+class ActiveRescuesAPITest(TestCase):
+    """The map's live rescue layer: only recent requests, and never a name."""
+
+    def setUp(self):
+        self.api_client = TestAsyncClient(rescue_router)
+
+    async def test_active_empty(self):
+        response = await cast(Any, self.api_client.get("/active/"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
+
+    async def test_active_window_excludes_old_requests(self):
+        character = await sync_to_async(CharacterFactory)()
+        fresh = await RescueRequest.objects.acreate(
+            character=character,
+            message="Stuck on the hill",
+            location=Point(100, 200, 300),
+        )
+        stale = await RescueRequest.objects.acreate(
+            character=character,
+            message="Old request",
+            location=Point(400, 500, 600),
+        )
+        await RescueRequest.objects.filter(pk=stale.pk).aupdate(
+            timestamp=timezone.now() - timedelta(minutes=30)
+        )
+
+        response = await cast(Any, self.api_client.get("/active/"))
+        data = response.json()
+        ids = [row["id"] for row in data]
+        self.assertIn(fresh.id, ids)
+        self.assertNotIn(stale.id, ids)
+
+        row = next(r for r in data if r["id"] == fresh.id)
+        self.assertEqual(row["message"], "Stuck on the hill")
+        self.assertEqual(row["location"], {"x": 100.0, "y": 200.0, "z": 300.0})
+        self.assertEqual(row["responder_count"], 0)
+        # Privacy: no character or player identity leaves the endpoint.
+        self.assertNotIn("character", row)
+        self.assertNotIn("player", row)
+
+    async def test_responder_count(self):
+        character = await sync_to_async(CharacterFactory)()
+        responder = await sync_to_async(PlayerFactory)()
+        request_row = await RescueRequest.objects.acreate(
+            character=character,
+            message="Need a tow",
+            location=Point(10, 20, 30),
+        )
+        await request_row.responders.aadd(responder)
+
+        response = await cast(Any, self.api_client.get("/active/"))
+        data = response.json()
+        row = next(r for r in data if r["id"] == request_row.id)
+        self.assertEqual(row["responder_count"], 1)
+
+
+class ActiveFiresAPITest(TestCase):
+    """The map's live fire layer: open, recently-seen fires with a place."""
+
+    def setUp(self):
+        self.api_client = TestAsyncClient(fire_router)
+
+    async def _fire(self, **overrides):
+        now = timezone.now()
+        fields = {
+            "fire_id": 4133727198,
+            "x": 1000.0,
+            "y": 2000.0,
+            "z": 30.0,
+            "peak_cells": 42,
+            "first_seen": now,
+            "last_seen": now,
+        }
+        fields.update(overrides)
+        return await FireIncident.objects.acreate(**fields)
+
+    async def test_active_empty(self):
+        response = await cast(Any, self.api_client.get("/active/"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
+
+    async def test_open_fire_reports_cells_and_announced_place(self):
+        fire = await self._fire(place="Gwangjin", peak_cells=940)
+        response = await cast(Any, self.api_client.get("/active/"))
+        data = response.json()
+        row = next(r for r in data if r["id"] == fire.id)
+        self.assertEqual(row["place"], "Gwangjin")
+        self.assertEqual(row["cells"], 940)
+        self.assertEqual(row["x"], 1000.0)
+        self.assertEqual(row["y"], 2000.0)
+        self.assertEqual(row["z"], 30.0)
+        self.assertEqual(row["first_seen"], fire.first_seen.isoformat())
+
+    async def test_place_falls_back_to_nearest_sample(self):
+        await FirePlaceSample.objects.acreate(place="Gapa", x=1000.0, y=2000.0, z=30.0)
+        await FirePlaceSample.objects.acreate(
+            place="Seongsan", x=900000.0, y=900000.0, z=0.0
+        )
+        fire = await self._fire(place="")
+        response = await cast(Any, self.api_client.get("/active/"))
+        data = response.json()
+        row = next(r for r in data if r["id"] == fire.id)
+        self.assertEqual(row["place"], "Gapa")
+
+    async def test_place_is_empty_beyond_the_sample_range(self):
+        # A sample further away than the 3 km lookup radius is not a guess.
+        await FirePlaceSample.objects.acreate(
+            place="Faraway", x=1000.0 + 3_000_001.0, y=2000.0, z=30.0
+        )
+        fire = await self._fire(place="")
+        response = await cast(Any, self.api_client.get("/active/"))
+        data = response.json()
+        row = next(r for r in data if r["id"] == fire.id)
+        self.assertEqual(row["place"], "")
+
+    async def test_closed_and_stale_fires_are_excluded(self):
+        now = timezone.now()
+        open_fire = await self._fire(peak_cells=900)
+        closed_fire = await self._fire(
+            closed_at=now, closed_reason="extinguished", peak_cells=500
+        )
+        stale_fire = await self._fire(
+            last_seen=now - timedelta(minutes=90), peak_cells=700
+        )
+
+        response = await cast(Any, self.api_client.get("/active/"))
+        ids = [row["id"] for row in response.json()]
+        self.assertIn(open_fire.id, ids)
+        self.assertNotIn(closed_fire.id, ids)
+        self.assertNotIn(stale_fire.id, ids)
+
+    async def test_biggest_fire_first(self):
+        small = await self._fire(peak_cells=10)
+        big = await self._fire(peak_cells=800)
+
+        response = await cast(Any, self.api_client.get("/active/"))
+        data = response.json()
+        cells = [row["cells"] for row in data if row["id"] in (small.id, big.id)]
+        self.assertEqual(cells, [800, 10])
 
 
 # ═══════════════════════════════════════════════════════════════

@@ -20,6 +20,7 @@ api_v1.add_router("/supply-chain-events/", "amc.api.v1.routes.supply_chain_route
 api_v1.add_router("/server/", "amc.api.v1.routes.server_router")
 api_v1.add_router("/police/", "amc.api.v1.routes.police_router")
 api_v1.add_router("/rescue/", "amc.api.v1.routes.rescue_router")
+api_v1.add_router("/fire/", "amc.api.v1.routes.fire_router")
 api_v1.add_router("/teleports/", "amc.api.v1.routes.teleport_router")
 
 # Phase 7: Treasury

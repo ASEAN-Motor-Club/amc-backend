@@ -8,8 +8,17 @@ import redis.asyncio as aioredis
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Avg, BigIntegerField, Max, Sum
+from django.db.models import (
+    Avg,
+    BigIntegerField,
+    Count,
+    F,
+    Max,
+    Sum,
+    Value,
+)
 from django.db.models.expressions import RawSQL
+from django.db.models.functions import Coalesce, NullIf
 from django.http import StreamingHttpResponse
 from django.utils import timezone
 from ninja import Router
@@ -17,6 +26,8 @@ from ninja.errors import HttpError
 
 from amc.api.bot_events import BOT_EVENTS_CHANNEL, _get_redis_url
 from amc.api.v1.schema import (
+    ActiveFireSchema,
+    ActiveRescueSchema,
     CharacterDeliverySchema,
     CharacterProfileSchema,
     CharacterSessionSchema,
@@ -41,12 +52,14 @@ from amc.api.v1.schema import (
 )
 from amc.chat_translation import resolve_chat_target, translate_texts
 from amc.enums import VEHICLE_DATA, CargoKey, VehicleKey
+from amc.fire_department import FIRE_PLACE_MAX_DISTANCE_UNITS
 from amc.models import (
     Character,
     CharacterVehicle,
     Delivery,
     DeliveryPoint,
     DeliveryPointStorage,
+    FireIncident,
     PlayerStatusLog,
     RescueRequest,
     ServerStatus,
@@ -690,6 +703,105 @@ async def recent_rescues(request, limit: int = 20):
             ),
         }
         async for r in rescues
+    ]
+
+
+# The rescue layer on the web map: the in-game request expires after 5 minutes
+# and the map drops the marker 10 minutes after it was made — the window is the
+# same one the board counts, so both read from the request's own timestamp.
+RESCUE_ACTIVE_WINDOW_MINUTES = 10
+
+
+@rescue_router.get("/active/", response=list[ActiveRescueSchema])
+async def active_rescues(request, since_minutes: int = RESCUE_ACTIVE_WINDOW_MINUTES):
+    """Rescue requests from the last few minutes, for the map's live layer.
+
+    Anonymized like ``/recent/`` — no player or character names. The window is
+    bounded by the request timestamp so the client can hide stale markers with
+    the same rule.
+    """
+    cutoff = timezone.now() - timedelta(minutes=since_minutes)
+    rescues = (
+        RescueRequest.objects.filter(timestamp__gte=cutoff)
+        .annotate(responder_count=Count("responders"))
+        .order_by("-timestamp")[:50]
+    )
+
+    return [
+        {
+            "id": r.id,
+            "timestamp": r.timestamp.isoformat(),
+            "message": r.message or "",
+            "responder_count": r.responder_count,
+            "location": (
+                {"x": r.location.x, "y": r.location.y, "z": r.location.z}
+                if r.location
+                else None
+            ),
+        }
+        async for r in rescues
+    ]
+
+
+# The fire layer on the web map. An open incident is one the poller last saw
+# within this window; a stale open row (poller down) must not keep a fire on the
+# map, and a closed row is out the moment the poller closes it.
+FIRE_ACTIVE_WINDOW_MINUTES = 30
+
+
+fire_router = Router()
+
+
+@fire_router.get("/active/", response=list[ActiveFireSchema])
+async def active_fires(request, since_minutes: int = FIRE_ACTIVE_WINDOW_MINUTES):
+    """Fires currently burning, for the map's live fire layer.
+
+    ``place`` is the incident's announced place when it has one, else the
+    nearest ``FirePlaceSample`` within ``FIRE_PLACE_MAX_DISTANCE_UNITS``
+    (the same coordinate→place rule the in-game ``/fire`` board uses).
+    """
+    cutoff = timezone.now() - timedelta(minutes=since_minutes)
+    # Same nearest-announcement rule the in-game /fire board uses
+    # (fire_department.place_for_coords), expressed in SQL so the lookup is one
+    # query: the incident's own announced place wins, else the nearest sample
+    # inside the 3 km lookup radius, else no place at all.
+    nearest_place = RawSQL(
+        """(
+            SELECT ps.place FROM amc_fireplacesample ps
+            WHERE (ps.x - amc_fireincident.x) * (ps.x - amc_fireincident.x)
+                + (ps.y - amc_fireincident.y) * (ps.y - amc_fireincident.y)
+                + (ps.z - amc_fireincident.z) * (ps.z - amc_fireincident.z)
+                <= %s * %s
+            ORDER BY (ps.x - amc_fireincident.x) * (ps.x - amc_fireincident.x)
+                + (ps.y - amc_fireincident.y) * (ps.y - amc_fireincident.y)
+                + (ps.z - amc_fireincident.z) * (ps.z - amc_fireincident.z)
+            LIMIT 1
+        )""",
+        (FIRE_PLACE_MAX_DISTANCE_UNITS, FIRE_PLACE_MAX_DISTANCE_UNITS),
+    )
+    incidents = (
+        FireIncident.objects.filter(closed_at__isnull=True, last_seen__gte=cutoff)
+        .annotate(nearest_place=nearest_place)
+        .annotate(
+            place_name=Coalesce(
+                NullIf(F("place"), Value("")), F("nearest_place"), Value("")
+            )
+        )
+        .order_by("-peak_cells", "first_seen")
+        .values("id", "x", "y", "z", "place_name", "peak_cells", "first_seen")[:50]
+    )
+
+    return [
+        {
+            "id": fire["id"],
+            "x": fire["x"],
+            "y": fire["y"],
+            "z": fire["z"],
+            "place": fire["place_name"],
+            "cells": fire["peak_cells"],
+            "first_seen": fire["first_seen"].isoformat(),
+        }
+        async for fire in incidents
     ]
 
 
