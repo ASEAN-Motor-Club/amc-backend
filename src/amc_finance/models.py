@@ -271,6 +271,26 @@ class BankPolicy(models.Model):
         help_text="Weekly bonus for every other fire responder (0 disables).",
     )
 
+    # Weekly Police Department leaderboard bonus — paid daily to the
+    # responders of the week that just ended: top 3 by rank plus a flat bonus
+    # for every other responder (0 disables that prize).
+    police_weekly_bonus_1 = models.PositiveIntegerField(
+        default=80_000,
+        help_text="Weekly bonus for the #1 police responder.",
+    )
+    police_weekly_bonus_2 = models.PositiveIntegerField(
+        default=60_000,
+        help_text="Weekly bonus for the #2 police responder.",
+    )
+    police_weekly_bonus_3 = models.PositiveIntegerField(
+        default=40_000,
+        help_text="Weekly bonus for the #3 police responder.",
+    )
+    police_weekly_bonus_rest = models.PositiveIntegerField(
+        default=10_000,
+        help_text="Weekly bonus for every other police responder (0 disables).",
+    )
+
     wealth_tax_multiplier = models.DecimalField(
         max_digits=6,
         decimal_places=3,

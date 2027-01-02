@@ -23,10 +23,12 @@ from amc.models import (
     Confiscation,
     PolicePatrolLog,
     PolicePenaltyLog,
+    PoliceResponse,
     PoliceSession,
     PoliceShiftLog,
     Wanted,
 )
+from amc.police_duty import credit_police_response
 from amc.mod_server import (
     clear_suspect,
     despawn_player_cargo,
@@ -63,7 +65,7 @@ async def handle_patrol_arrived(event, player, character, ctx):
             area_bonus_payment = payments[patrol_point_id]["AreaBonusPayment"]
 
     timestamp = _parse_timestamp(event)
-    await PolicePatrolLog.objects.acreate(
+    patrol_log = await PolicePatrolLog.objects.acreate(
         timestamp=timestamp,
         player=player,
         patrol_point_id=patrol_point_id,
@@ -71,6 +73,21 @@ async def handle_patrol_arrived(event, player, character, ctx):
         area_bonus_payment=area_bonus_payment,
         data=event.get("data"),
     )
+    if character is not None:
+        try:
+            await credit_police_response(
+                character,
+                PoliceResponse.Kind.PATROL,
+                patrol_point_id=patrol_point_id,
+                source_id=patrol_log.pk,
+                moment=timestamp,
+            )
+        except Exception:
+            logger.warning(
+                "police response credit failed for patrol point %s",
+                patrol_point_id,
+                exc_info=True,
+            )
     return 0, 0, 0, 0
 
 
@@ -128,7 +145,7 @@ async def _clear_wanted_on_pullover(officer_character, suspect_character, ctx):
 async def handle_police_penalty(event, player, character, ctx):
     timestamp = _parse_timestamp(event)
     warning_only = event["data"].get("bWarningOnly", False)
-    await PolicePenaltyLog.objects.acreate(
+    penalty_log = await PolicePenaltyLog.objects.acreate(
         timestamp=timestamp,
         player=player,
         warning_only=warning_only,
@@ -155,6 +172,23 @@ async def handle_police_penalty(event, player, character, ctx):
     ).aexists()
     if not is_on_duty and not is_ai_pullover:
         return 0, 0, 0, 0
+
+    # Credit the on-duty human officer's pull-over as a police response.
+    # AI pull-overs never credit an officer (the caller is the suspect).
+    if is_on_duty and not is_ai_pullover:
+        try:
+            await credit_police_response(
+                character,
+                PoliceResponse.Kind.PULLOVER,
+                source_id=penalty_log.pk,
+                moment=timestamp,
+            )
+        except Exception:
+            logger.warning(
+                "police response credit failed for pull-over %s",
+                penalty_log.pk,
+                exc_info=True,
+            )
 
     if not suspect_guid:
         return 0, 0, 0, 0

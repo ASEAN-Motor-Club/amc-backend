@@ -39,6 +39,7 @@ from amc.api.v1.schema import (
     DonationsLeaderboardSchema,
     EconomyOverviewSchema,
     NPLLoanSchema,
+    PoliceLeaderboardSchema,
     PoliceStatsSchema,
     RescueLeaderboardSchema,
     RescueRequestSchema,
@@ -688,6 +689,42 @@ async def police_stats(request, days: int = 7):
         "total_patrols": total_patrols,
         "total_penalties": total_penalties,
         "active_shifts": active_shifts,
+    }
+
+
+# Police responder board columns, matching the in-game /patrol board.
+POLICE_BOARD_WEEK_SIZE = 5
+POLICE_BOARD_ALL_TIME_SIZE = 10
+
+
+@police_router.get("/leaderboard/", response=PoliceLeaderboardSchema)
+async def police_leaderboard(request):
+    """Police duty response leaderboard (patrols + pull-overs, on-duty only).
+
+    Weekly rows come from ``PoliceWeeklyResponse`` (the same bucket the
+    weekly payout reads); all-time ranks on ``Character.police_responses``.
+    """
+    from amc.models import PoliceWeeklyResponse
+
+    week_start = current_week_start()
+    week = [
+        {"name": row.character.name, "responses": row.responses}
+        async for row in PoliceWeeklyResponse.objects.filter(
+            week_start=week_start, responses__gt=0
+        )
+        .select_related("character")
+        .order_by("-responses", "character_id")[:POLICE_BOARD_WEEK_SIZE]
+    ]
+    all_time = [
+        {"name": character.name, "responses": character.police_responses}
+        async for character in Character.objects.filter(
+            police_responses__gt=0
+        ).order_by("-police_responses", "name")[:POLICE_BOARD_ALL_TIME_SIZE]
+    ]
+    return {
+        "week_start": week_start.isoformat(),
+        "week": week,
+        "all_time": all_time,
     }
 
 

@@ -5,7 +5,13 @@ from django.utils import timezone
 
 from amc.command_framework import registry, CommandContext
 from amc.game_server import get_players
-from amc.models import Character, Wanted, WantedSystemConfig
+from amc.models import (
+    Character,
+    PoliceSession,
+    PoliceWeeklyResponse,
+    Wanted,
+    WantedSystemConfig,
+)
 from amc.mod_server import (
     get_player,
     get_player_customization,
@@ -415,3 +421,83 @@ async def cmd_setwanted(ctx: CommandContext, target_player_name: str):
     )
 
 
+# Rows shown in each /patrol board section.
+PATROL_BOARD_LIMIT = 5
+
+
+@registry.register(
+    "/patrol",
+    description=gettext_lazy(
+        "Police duty board: on-duty officers, this week's responses and leaderboards"
+    ),
+    category="Faction",
+    featured=True,
+)
+async def cmd_patrol(ctx: CommandContext):
+    """``/patrol`` — police duty panel, on-duty roster, weekly + all-time boards."""
+    from amc.fire_department import current_week_start
+    from amc.police_duty import get_police_weekly_bonuses
+
+    character = getattr(ctx, "character", None)
+    lines: list[str] = [_("<Title>Police Department</>")]
+
+    if character is not None:
+        on_duty = await is_police(character)
+        lines.append(_("You are on duty.") if on_duty else _("You are off duty."))
+        lines.append(_("<Small>Type /police to toggle police duty.</>"))
+        lines.append(
+            _("<Small>Responses: {count}</>").format(
+                count=character.police_responses or 0
+            )
+        )
+
+    on_duty_names = [
+        name
+        async for name in PoliceSession.objects.filter(
+            ended_at__isnull=True,
+            character__last_online__gte=timezone.now() - timedelta(seconds=60),
+        ).values_list("character__name", flat=True)
+    ]
+    lines.append("")
+    lines.append(_("<Title>On Duty</>"))
+    if on_duty_names:
+        lines.append(", ".join(sorted(on_duty_names)))
+    else:
+        lines.append(_("No officers on duty."))
+
+    leader = [
+        (name, responses)
+        async for name, responses in Character.objects.filter(police_responses__gt=0)
+        .order_by("-police_responses", "name")
+        .values_list("name", "police_responses")[:PATROL_BOARD_LIMIT]
+    ]
+    if leader:
+        lines.append("")
+        lines.append(_("<Title>Police Leaderboard</>"))
+        for i, (name, responses) in enumerate(leader, start=1):
+            plural = "" if responses == 1 else "s"
+            lines.append(f"{i}. {name} — <Bold>{responses}</> response{plural}")
+
+    week_rows = [
+        (name, responses)
+        async for name, responses in PoliceWeeklyResponse.objects.filter(
+            week_start=current_week_start(), responses__gt=0
+        )
+        .order_by("-responses", "character_id")
+        .values_list("character__name", "responses")[:PATROL_BOARD_LIMIT]
+    ]
+    if week_rows:
+        lines.append("")
+        lines.append(_("<Title>This Week</>"))
+        for i, (name, responses) in enumerate(week_rows, start=1):
+            plural = "" if responses == 1 else "s"
+            lines.append(f"{i}. {name} — <Bold>{responses}</> response{plural}")
+        b1, b2, b3, rest = await get_police_weekly_bonuses()
+        lines.append(
+            _(
+                "<Small>Weekly bonus: {b1:,} / {b2:,} / {b3:,} for the top 3, "
+                "{rest:,} for every other responder.</>"
+            ).format(b1=b1, b2=b2, b3=b3, rest=rest)
+        )
+
+    await ctx.reply("\n".join(lines))

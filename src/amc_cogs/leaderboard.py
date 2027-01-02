@@ -20,11 +20,13 @@ from amc.models import (
     PlayerVehicleLog,
     PlayerStatusLog,
     PlayerRestockDepotLog,
+    PoliceWeeklyResponse,
 )
 from amc.fire_department import (
     current_week_start,
     get_fire_weekly_bonuses,
 )
+from amc.police_duty import get_police_weekly_bonuses
 from amc.sessions import MAX_SESSION
 from amc.gov_employee import (
     calculate_gov_level,
@@ -166,10 +168,10 @@ class LeaderboardCog(commands.Cog):
         self.daily_fire_leaderboard.cancel()
 
     async def build_fire_leaderboard_embed(self) -> discord.Embed:
-        """Daily Fire Department notice: all-time board + this week's top."""
+        """Daily Civil Defense notice: fire + police boards (all-time + week)."""
         embed = discord.Embed(
-            title="🔥 Fire Department Leaderboard",
-            description="Fires responded to",
+            title="🛟🚒🚓 Civil Defense Leaderboard",
+            description="Fires responded to · Police duty responses",
             color=discord.Color.orange(),
             timestamp=timezone.now(),
         )
@@ -214,6 +216,51 @@ class LeaderboardCog(commands.Cog):
             f"other responders get {rest:,}.*"
         )
         embed.add_field(name="📅 This Week", value=week_value, inline=False)
+
+        police_all = [
+            (name, responses)
+            async for name, responses in Character.objects.filter(
+                police_responses__gt=0
+            )
+            .order_by("-police_responses", "name")
+            .values_list("name", "police_responses")[:FIRE_BOARD_LIMIT]
+        ]
+        if police_all:
+            police_all_value = "\n".join(
+                f"{i}. **{name or 'Unknown'}** — {responses} "
+                f"response{'s' if responses != 1 else ''}"
+                for i, (name, responses) in enumerate(police_all, 1)
+            )
+        else:
+            police_all_value = "No police responses yet."
+        embed.add_field(
+            name="🚓 Police — All-Time", value=police_all_value, inline=False
+        )
+
+        police_week = [
+            (name, responses)
+            async for name, responses in PoliceWeeklyResponse.objects.filter(
+                week_start=current_week_start(), responses__gt=0
+            )
+            .order_by("-responses", "character_id")
+            .values_list("character__name", "responses")[:FIRE_WEEK_BOARD_LIMIT]
+        ]
+        if police_week:
+            police_week_value = "\n".join(
+                f"{i}. **{name or 'Unknown'}** — {responses} "
+                f"response{'s' if responses != 1 else ''}"
+                for i, (name, responses) in enumerate(police_week, 1)
+            )
+        else:
+            police_week_value = "No police responses yet this week."
+        p1, p2, p3, prest = await get_police_weekly_bonuses()
+        police_week_value += (
+            f"\n*Top 3 each week win {p1:,} / {p2:,} / {p3:,}; "
+            f"other responders get {prest:,}.*"
+        )
+        embed.add_field(
+            name="🚓 Police — This Week", value=police_week_value, inline=False
+        )
 
         return embed
 
