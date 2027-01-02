@@ -32,6 +32,7 @@ from amc.fire_department import (  # noqa: E402
     monitor_fires,
     reward_weekly_fire_responders,
 )
+from amc.police_duty import reward_weekly_police_responders  # noqa: E402
 from amc.jobs import monitor_jobs  # noqa: E402
 from amc.status import monitor_server_status, check_start_event_health  # noqa: E402
 from amc.gov_employee import expire_gov_employees  # noqa: E402
@@ -281,6 +282,11 @@ class WorkerSettings:
         # awarded rows are skipped, so Monday pays and the rest no-op.
         # pyrefly: ignore [bad-argument-type]
         cron(reward_weekly_fire_responders, hour=0, minute=5, second=0),
+        # Police Department weekly top-3 responder payout — daily just after
+        # local midnight; only the previous complete week is eligible and
+        # awarded rows are skipped, so Monday pays and the rest no-op.
+        # pyrefly: ignore [bad-argument-type]
+        cron(reward_weekly_police_responders, hour=0, minute=6, second=0),
         # pyrefly: ignore [bad-argument-type]
         # Delivery telemetry — pricing context snapshot for cargo rows
         # pyrefly: ignore [bad-argument-type]

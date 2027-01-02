@@ -141,6 +141,7 @@ class LeaderboardCogTestCase(TestCase):
     async def test_daily_fire_leaderboard_embed(self):
         """Daily notice carries the all-time board and this week's top."""
         from amc.fire_department import current_week_start
+        from amc.models import PoliceWeeklyResponse
 
         player = await Player.objects.acreate(unique_id=4, discord_user_id=104)
         ace = await Character.objects.acreate(
@@ -148,6 +149,7 @@ class LeaderboardCogTestCase(TestCase):
             name="Ace",
             fire_responses=5,
             fire_cells_extinguished=5_000,
+            police_responses=4,
         )
         await FireWeeklyResponse.objects.acreate(
             character=ace,
@@ -155,9 +157,14 @@ class LeaderboardCogTestCase(TestCase):
             responses=3,
             cells=300,
         )
+        await PoliceWeeklyResponse.objects.acreate(
+            character=ace,
+            week_start=current_week_start(),
+            responses=2,
+        )
 
         embed = await self.cog.build_fire_leaderboard_embed()
-        self.assertIn("Fire Department", embed.title)
+        self.assertIn("Civil Defense Leaderboard", embed.title)
         fields = {field.name: field.value for field in embed.fields}
         self.assertIn("1. **Ace** — 5 fires", fields["🏆 All-Time"])
         self.assertNotIn("FD", fields["🏆 All-Time"])
@@ -166,6 +173,13 @@ class LeaderboardCogTestCase(TestCase):
             "Top 3 each week win 80,000 / 60,000 / 40,000; "
             "other responders get 10,000.",
             fields["📅 This Week"],
+        )
+        self.assertIn("1. **Ace** — 4 responses", fields["🚓 Police — All-Time"])
+        self.assertIn("1. **Ace** — 2 responses", fields["🚓 Police — This Week"])
+        self.assertIn(
+            "Top 3 each week win 80,000 / 60,000 / 40,000; "
+            "other responders get 10,000.",
+            fields["🚓 Police — This Week"],
         )
 
     async def test_create_leaderboard_embeds(self):

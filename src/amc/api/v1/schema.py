@@ -208,6 +208,21 @@ class PoliceStatsSchema(Schema):
     active_shifts: int
 
 
+class PoliceLeaderboardEntrySchema(Schema):
+    """One row on the police duty response board."""
+
+    name: str
+    responses: int
+
+
+class PoliceLeaderboardSchema(Schema):
+    """Police duty response leaderboard: this week + all time."""
+
+    week_start: str
+    week: list[PoliceLeaderboardEntrySchema]
+    all_time: list[PoliceLeaderboardEntrySchema]
+
+
 class RescueRequestSchema(Schema):
     id: int
     timestamp: str

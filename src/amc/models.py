@@ -446,6 +446,12 @@ class Character(models.Model):
 
     # Police
     police_confiscated_total = models.PositiveBigIntegerField(default=0)
+    # Police Department — lifetime count of credited duty responses: patrol
+    # point arrivals (deduped per point per PATROL_DEDUPE_HOURS) plus
+    # on-duty pull-over penalties. Drives the /patrol all-time board and the
+    # weekly bonus tiebreak; the [P<level>] badge still comes from
+    # police_confiscated_total.
+    police_responses = models.PositiveBigIntegerField(default=0)
 
     # Fire Department — lifetime cells of fire extinguished while tracked by the
     # /fire/list poller (drives the FD rank shown by /fireduty).
@@ -2616,6 +2622,75 @@ class PoliceShiftLog(models.Model):
     )
     action = models.CharField(max_length=5, choices=Action)
     data = models.JSONField(null=True, blank=True)
+
+
+@final
+class PoliceResponse(models.Model):
+    """One credited on-duty police response.
+
+    Written by `amc.police_duty.credit_police_response` when an officer with
+    an open `PoliceSession` arrives at a patrol point or answers a pull-over.
+    Patrol arrivals are deduped per (character, patrol_point_id) over
+    `police_duty.PATROL_DEDUPE_HOURS`; pull-overs are one row per penalty
+    event. `source_id` points at the `PolicePatrolLog` / `PolicePenaltyLog`
+    row that produced the credit.
+    """
+
+    class Kind(models.TextChoices):
+        PATROL = "patrol", "Patrol point"
+        PULLOVER = "pullover", "Pull-over"
+
+    character = models.ForeignKey(
+        Character, on_delete=models.CASCADE, related_name="police_response_log"
+    )
+    kind = models.CharField(max_length=16, choices=Kind)
+    patrol_point_id = models.IntegerField(null=True, blank=True)
+    source_id = models.BigIntegerField(null=True, blank=True)
+    credited_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["character", "patrol_point_id", "credited_at"],
+                name="police_resp_point_idx",
+            ),
+            models.Index(fields=["credited_at"], name="police_resp_time_idx"),
+        ]
+
+    @override
+    def __str__(self):
+        return f"{self.character_id} {self.kind} @ {self.credited_at}"
+
+
+@final
+class PoliceWeeklyResponse(models.Model):
+    """Credited police responses bucketed by game-local week.
+
+    The separate 1-week counter behind the weekly top-3 payout (mirrors
+    FireWeeklyResponse). `awarded_rank`/`awarded_amount` record the payout so
+    a retried cron cannot pay twice.
+    """
+
+    character = models.ForeignKey(
+        Character, on_delete=models.CASCADE, related_name="police_weekly_responses"
+    )
+    # Monday of the game-local (Asia/Bangkok) week the responses fall in.
+    week_start = models.DateField()
+    responses = models.PositiveIntegerField(default=0)
+    awarded_rank = models.PositiveSmallIntegerField(null=True, blank=True)
+    awarded_amount = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        unique_together = (("character", "week_start"),)
+        indexes = [
+            models.Index(
+                fields=["week_start", "-responses"], name="police_weekly_board_idx"
+            ),
+        ]
+
+    @override
+    def __str__(self):
+        return f"{self.character_id} week {self.week_start}: {self.responses} duties"
 
 
 @final
